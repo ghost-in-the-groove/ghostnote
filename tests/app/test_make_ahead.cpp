@@ -321,9 +321,10 @@ TEST_CASE("Make ahead: a tab docked elsewhere is not made in the lower panel too
     CHECK_FALSE(loader->property("active").toBool());
 }
 
-TEST_CASE("Make ahead: a menu has its rows in the order it has when made at once",
+TEST_CASE("Make ahead: a menu is made as it opens, with its rows in the same order either way",
           "[app][make-ahead]") {
     const App app(2);
+    app.panels->show(QStringLiteral("piano-roll"));
     QObject* loader = app.named("lowerPanelLoader");
     REQUIRE(loader != nullptr);
     const auto made = [&](bool inSlices) {
@@ -331,13 +332,14 @@ TEST_CASE("Make ahead: a menu has its rows in the order it has when made at once
         loader->setProperty("asynchronous", inSlices);
         loader->setProperty("active", true);
         REQUIRE(settle([&] { return app.heldBy("lowerPanelLoader") != nullptr; }, 60000));
+        CHECK(menusIn(app, "lowerPanelLoader").isEmpty());
+        const std::vector<QQuickItem*> buttons = itemsIn(app, "lowerPanelLoader", "rollShowButton");
+        REQUIRE(buttons.size() == 1);
+        REQUIRE(QMetaObject::invokeMethod(buttons.front(), "clicked"));
         return menusIn(app, "lowerPanelLoader");
     };
     const QList<QStringList> atOnce = made(false);
-    CHECK(std::ranges::any_of(atOnce, [](const QStringList& rows) {
-        return rows.contains(QStringLiteral("ppp")) &&
-               rows.indexOf(QStringLiteral("ppp")) < rows.indexOf(QStringLiteral("fff"));
-    }));
+    REQUIRE_FALSE(atOnce.isEmpty());
     CHECK(made(true) == atOnce);
 }
 

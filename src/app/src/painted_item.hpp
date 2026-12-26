@@ -17,11 +17,24 @@ class PaintedItem : public QQuickPaintedItem {
 public:
     using QQuickPaintedItem::QQuickPaintedItem;
 
+    /// Paints it again: now, or as it shows. Shown again with nothing changed
+    /// meanwhile, it is as it was left and paints nothing.
+    void update() {
+        if (isVisible()) {
+            QQuickPaintedItem::update();
+        } else {
+            waiting_ = true;
+        }
+    }
+
 protected:
+    /// Something changed while it was out of sight.
+    [[nodiscard]] bool waiting() const noexcept { return waiting_; }
+
     void itemChange(ItemChange change, const ItemChangeData& value) override {
         QQuickPaintedItem::itemChange(change, value);
         if (change == ItemVisibleHasChanged && value.boolValue && waiting_) {
-            update();
+            QQuickPaintedItem::update();
         }
     }
 

@@ -5,11 +5,11 @@
 #pragma once
 
 #include "lower_panel.hpp"
+#include "painted_item.hpp"
 #include "roll_guide.hpp"
 #include <QColor>
 #include <QFont>
 #include <QPointer>
-#include <QQuickPaintedItem>
 #include <QRectF>
 #include <QString>
 #include <QtQmlIntegration>
@@ -32,7 +32,7 @@ class ScoreDocument;
 
 /// Painted ruler: a click moves playback, a drag over the measures repeats
 /// them, and a click on a sign selects its notes.
-class RollGuideView : public QQuickPaintedItem {
+class RollGuideView : public PaintedItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(RollGuideView)
     Q_MOC_INCLUDE("score_document.hpp")

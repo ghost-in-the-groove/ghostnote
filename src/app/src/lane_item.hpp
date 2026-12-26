@@ -4,6 +4,8 @@
 
 #include "painted_item.hpp"
 #include <QFocusEvent>
+#include <QLinearGradient>
+#include <QPainter>
 #include <QtQml/qqmlregistration.h>
 
 namespace ghostnote::app {
@@ -29,6 +31,18 @@ signals:
     void focusReasonChanged();
 
 protected:
+    /// A line of dashes right across at `y`. A dashed pen strokes each of them:
+    /// three such lines took most of the time of the dynamics lane.
+    void drawDashes(QPainter* painter, qreal y, const QColor& colour) const {
+        QLinearGradient dashes(0.0, 0.0, 6.0, 0.0); // 5 long, 1 apart
+        dashes.setSpread(QGradient::RepeatSpread);
+        dashes.setStops({{0.0, colour},
+                         {0.83, colour},
+                         {0.84, QColor(Qt::transparent)},
+                         {1.0, QColor(Qt::transparent)}});
+        painter->fillRect(QRectF(0.0, y - 0.5, width(), 1.0), dashes);
+    }
+
     /// A press of the pointer gives it the keyboard.
     void takeByHand() {
         forceActiveFocus(Qt::MouseFocusReason);

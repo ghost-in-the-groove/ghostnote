@@ -467,6 +467,9 @@ TEST_CASE("SE-21: a track's row menu offers its rhythm switch only for tablature
     sight->setParentItem(window.contentItem());
     QCoreApplication::processEvents();
 
+    auto* later = sight->findChild<QObject*>(QStringLiteral("sightRowMenuLoader"));
+    REQUIRE(later != nullptr);
+    later->setProperty("active", true);
     auto* menu = sight->findChild<QObject*>(QStringLiteral("sightRowMenu"));
     REQUIRE(menu != nullptr);
     auto* control = menu->findChild<QObject*>(QStringLiteral("trackRowTabRhythm"));

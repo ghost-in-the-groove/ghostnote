@@ -283,7 +283,7 @@ Item {
             Keys.onSpacePressed: root.document.focusTrack(index)
             Keys.onReturnPressed: root.document.focusTrack(index)
             Keys.onEnterPressed: root.document.focusTrack(index)
-            Keys.onMenuPressed: rowMenu.openFor(index, row)
+            Keys.onMenuPressed: rowMenu.made().openFor(index, row)
             // F2, a command elsewhere, is the name's here.
             Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_F2 && event.modifiers === Qt.NoModifier && !strip
             Keys.onPressed: event => {
@@ -306,7 +306,7 @@ Item {
                 acceptedButtons: Qt.RightButton
                 onTapped: point => {
                     if (point.position.x < root.side)
-                        rowMenu.openFor(row.index, null);
+                        rowMenu.made().openFor(row.index, null);
                 }
             }
             TrackHand {
@@ -346,13 +346,13 @@ Item {
                 Accessible.name: qsTr("Select %1").arg(row.modelData.name)
                 ToolTip.text: qsTr("%1 · Right-click to change colour or icon").arg(row.modelData.name)
                 onClicked: root.document.focusTrack(row.index)
-                Keys.onMenuPressed: trackColours.openFor(row.index, tile)
+                Keys.onMenuPressed: trackColours.made().openFor(row.index, tile)
 
                 TapHandler {
                     acceptedButtons: Qt.RightButton
                     // Its own press: the row's menu does not open over the colours.
                     gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: trackColours.openFor(row.index, tile)
+                    onTapped: trackColours.made().openFor(row.index, tile)
                 }
             }
             TrackNameLabel {
@@ -523,7 +523,7 @@ Item {
                     root.document.focusTrack(track);
                 root.seekRequested(seconds);
             }
-            onMenuRequested: track => rowMenu.openFor(track, null)
+            onMenuRequested: track => rowMenu.made().openFor(track, null)
             onRowResizeStarted: rowIndex => root.beginRowResize(rowIndex)
             onRowResizeUpdated: deltaY => root.updateRowResize(deltaY)
             onRowResizeReset: root.resetRowHeight()
@@ -542,10 +542,10 @@ Item {
             panSide: root.panSide
             above: root.above
             below: root.below
-            onMenuRequested: (track, under) => rowMenu.openFor(track, under)
-            onColoursRequested: (track, under) => trackColours.openFor(track, under)
+            onMenuRequested: (track, under) => rowMenu.made().openFor(track, under)
+            onColoursRequested: (track, under) => trackColours.made().openFor(track, under)
             onSoundRequested: (track, under) => {
-                programMenu.track = track;
+                programMenu.made().track = track;
                 programMenu.popup(under, 0, under.height + 4);
             }
             onTuningRequested: track => root.tuningRequested(track)
@@ -688,31 +688,37 @@ Item {
         }
     }
 
-    ProgramMenu {
+    LaterMenu {
         id: programMenu
 
-        document: root.document
+        sourceComponent: ProgramMenu {
+            document: root.document
+        }
     }
 
-    TrackColourPopup {
+    LaterMenu {
         id: trackColours
 
-        document: root.document
+        sourceComponent: TrackColourPopup {
+            document: root.document
+        }
     }
 
-    TrackRowMenu {
+    LaterMenu {
         id: rowMenu
 
-        objectName: "lowerRowMenu"
-        document: root.document
-        names: !root.folded
-        switches: !root.folded
-        onLaneRequested: (track, parameter) => root.mixLaneRequested(track, parameter)
-        onRenameRequested: track => {
-            if (root.timeline)
-                (tracksView.itemAtIndex(track) as Item)?.["rename"]();
-            else
-                (tableLoader.item as TracksTable)?.rename(track);
+        sourceComponent: TrackRowMenu {
+            objectName: "lowerRowMenu"
+            document: root.document
+            names: !root.folded
+            switches: !root.folded
+            onLaneRequested: (track, parameter) => root.mixLaneRequested(track, parameter)
+            onRenameRequested: track => {
+                if (root.timeline)
+                    (tracksView.itemAtIndex(track) as Item)?.["rename"]();
+                else
+                    (tableLoader.item as TracksTable)?.rename(track);
+            }
         }
     }
 }

@@ -18,8 +18,13 @@ Item {
     property bool playing: false
     /// A press writes its note, or takes it away.
     property bool editing: false
-    readonly property bool menuOpen: menu.item?.opened ?? false
+    readonly property bool menuOpen: menu.opened
     readonly property alias view: view
+    /// The size the instrument is painted at. It is stretched from there to its
+    /// room while an edge moves, and painted once as that stops or a tenth away
+    /// (as TrackTimeline).
+    property size painted
+    readonly property size room: Qt.size(width, height - foot.height)
     /// Sustain, sostenuto and una corda, held down.
     property list<bool> pedals: [false, false, false]
     readonly property bool pedalled: foot.shown && view.kind === "keyboard" && view.options.pedals === true
@@ -29,30 +34,48 @@ Item {
     signal audition(int midi, int string, int fret, bool rings, bool soft)
 
     function toggleMenu(button: Item) {
-        if (menuOpen) {
-            closeMenu();
-            return;
-        }
-        menu.active = true;
-        const show = menu.item as InstrumentShow;
-        show.parent = button;
-        show.open();
-    }
-    function closeMenu() {
-        (menu.item as InstrumentShow)?.close();
+        if (menuOpen)
+            menu.close();
+        else
+            menu.openBy(button);
     }
 
-    onTrackChanged: {
+    function letGo() {
         editing = false;
         pedals = [false, false, false];
+    }
+    onTrackChanged: letGo()
+    onVisibleChanged: {
+        if (!visible)
+            letGo();
+    }
+
+    Component.onCompleted: painted = room
+    onRoomChanged: {
+        const near = Math.abs(room.width - painted.width) <= painted.width / 10
+                     && Math.abs(room.height - painted.height) <= painted.height / 10;
+        if (!edgeMoves.running || !near)
+            painted = room;
+        edgeMoves.restart();
+    }
+
+    Timer {
+        id: edgeMoves
+
+        interval: 150
+        onTriggered: root.painted = root.room
     }
 
     InstrumentView {
         id: view
 
         objectName: "instrumentView"
-        width: parent.width
-        height: parent.height - foot.height
+        width: root.painted.width
+        height: root.painted.height
+        transform: Scale {
+            xScale: view.width > 0 ? root.room.width / view.width : 1
+            yScale: view.height > 0 ? root.room.height / view.height : 1
+        }
         document: root.document
         editor: root.editor
         axis: root.axis
@@ -202,11 +225,9 @@ Item {
         }
     }
 
-    // Made the first time it is asked for.
-    Loader {
+    LaterMenu {
         id: menu
 
-        active: false
         sourceComponent: InstrumentShow {
             view: root.view
             document: root.document

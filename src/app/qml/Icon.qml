@@ -25,6 +25,9 @@ Item {
         scale: Math.min(root.width, root.height) / 24
         anchors.centerIn: parent
         preferredRendererType: Shape.CurveRenderer
+        // The pictures of instruments are long outlines: worked out beside the
+        // frame, they do not hold up the first one of a panel full of them.
+        asynchronous: root.solid
 
         ShapePath {
             strokeColor: root.solid ? "transparent" : root.color

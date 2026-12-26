@@ -27,7 +27,7 @@ Rectangle {
     readonly property bool guitar: (lane?.fretted ?? false) && (roll?.guitar ?? false)
     readonly property int chosen: document?.rollSelectionCount ?? 0
     /// What the lane says of the notes selected.
-    readonly property var notes: chosen > 0 && lane ? lane.chosenNotes : ({})
+    readonly property var notes: visible && chosen > 0 && lane ? lane.chosenNotes : ({})
     readonly property bool roomy: width >= 900
     readonly property bool compact: width < 720 || (chosen > 0 && width < 1180)
     /// The technique as buttons, or in a menu.
@@ -113,24 +113,28 @@ Rectangle {
             Accessible.role: Accessible.Button
             onClicked: gridMenu.popup(compactGrid, 0, height)
 
-            AppMenu {
+            LaterMenu {
                 id: gridMenu
 
-                previewTitle: strip.label(strip.gridDen)
-                previewIcon: Icons.quantize
+                sourceComponent: AppMenu {
+                    id: grids
 
-                MenuRows {
-                    menu: gridMenu
-                    model: strip.divisions
+                    previewTitle: strip.label(strip.gridDen)
+                    previewIcon: Icons.quantize
 
-                    delegate: AppMenuItem {
-                        required property int modelData
+                    MenuRows {
+                        menu: grids
+                        model: strip.divisions
 
-                        text: strip.label(modelData)
-                        previewTitle: text
-                        previewDetail: gridMenu.previewTitle
-                        chosen: strip.gridDen === modelData
-                        onTriggered: strip.gridChosen(modelData)
+                        delegate: AppMenuItem {
+                            required property int modelData
+
+                            text: strip.label(modelData)
+                            previewTitle: text
+                            previewDetail: grids.previewTitle
+                            chosen: strip.gridDen === modelData
+                            onTriggered: strip.gridChosen(modelData)
+                        }
                     }
                 }
             }
@@ -147,23 +151,27 @@ Rectangle {
             Accessible.role: Accessible.Button
             onClicked: voiceMenu.popup(voiceChip, 0, height)
 
-            AppMenu {
+            LaterMenu {
                 id: voiceMenu
 
-                previewTitle: qsTr("Voice %1").arg(voiceChip.voice)
-                previewIcon: Icons.notesByClick
+                sourceComponent: AppMenu {
+                    id: voices
 
-                MenuRows {
-                    menu: voiceMenu
-                    model: 4
+                    previewTitle: qsTr("Voice %1").arg(voiceChip.voice)
+                    previewIcon: Icons.notesByClick
 
-                    delegate: AppMenuItem {
-                        required property int index
+                    MenuRows {
+                        menu: voices
+                        model: 4
 
-                        text: qsTr("Voice %1").arg(index + 1)
-                        previewTitle: text
-                        chosen: voiceChip.voice === index + 1
-                        onTriggered: strip.document?.setCaretVoice(index + 1)
+                        delegate: AppMenuItem {
+                            required property int index
+
+                            text: qsTr("Voice %1").arg(index + 1)
+                            previewTitle: text
+                            chosen: voiceChip.voice === index + 1
+                            onTriggered: strip.document?.setCaretVoice(index + 1)
+                        }
                     }
                 }
             }
@@ -369,27 +377,31 @@ Rectangle {
             Accessible.role: Accessible.Button
             onClicked: techniqueMenu.popup(techniqueMenuButton, 0, height)
 
-            AppMenu {
+            LaterMenu {
                 id: techniqueMenu
 
-                MenuRows {
-                    menu: techniqueMenu
-                    model: strip.techniques
+                sourceComponent: AppMenu {
+                    id: effects
 
-                    delegate: AppMenuItem {
-                        required property var modelData
+                    MenuRows {
+                        menu: effects
+                        model: strip.techniques
 
-                        text: modelData.name
-                        iconPath: modelData.icon
-                        chosen: strip.has(modelData.effect)
-                        onTriggered: strip.editor?.toggleEffect(modelData.effect)
+                        delegate: AppMenuItem {
+                            required property var modelData
+
+                            text: modelData.name
+                            iconPath: modelData.icon
+                            chosen: strip.has(modelData.effect)
+                            onTriggered: strip.editor?.toggleEffect(modelData.effect)
+                        }
                     }
-                }
-                AppMenuItem {
-                    text: qsTr("Strum: down, up or none")
-                    shown: strip.notes.chord ?? false
-                    iconPath: Icons.pickDown
-                    onTriggered: strip.lane?.turnStrum()
+                    AppMenuItem {
+                        text: qsTr("Strum: down, up or none")
+                        shown: strip.notes.chord ?? false
+                        iconPath: Icons.pickDown
+                        onTriggered: strip.lane?.turnStrum()
+                    }
                 }
             }
         }
@@ -403,20 +415,24 @@ Rectangle {
             Accessible.role: Accessible.Button
             onClicked: dynamicMenu.popup(dynamicButton, 0, height)
 
-            AppMenu {
+            LaterMenu {
                 id: dynamicMenu
 
-                MenuRows {
-                    menu: dynamicMenu
-                    model: 8
+                sourceComponent: AppMenu {
+                    id: dynamics
 
-                    delegate: AppMenuItem {
-                        required property int index
-                        readonly property int level: 7 - index
+                    MenuRows {
+                        menu: dynamics
+                        model: 8
 
-                        text: strip.editor?.dynamicName(level) ?? ""
-                        chosen: strip.editor?.voiceDynamic === level
-                        onTriggered: strip.editor?.setVoiceDynamic(level)
+                        delegate: AppMenuItem {
+                            required property int index
+                            readonly property int level: 7 - index
+
+                            text: strip.editor?.dynamicName(level) ?? ""
+                            chosen: strip.editor?.voiceDynamic === level
+                            onTriggered: strip.editor?.setVoiceDynamic(level)
+                        }
                     }
                 }
             }

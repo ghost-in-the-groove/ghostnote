@@ -175,8 +175,8 @@ signals:
     void noteAuditionRequested(int midi, int string, int fret);
 
 protected:
-    void geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) override;
     void itemChange(ItemChange change, const ItemChangeData& value) override;
+    void geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) override;
     void hoverMoveEvent(QHoverEvent* event) override;
     void hoverLeaveEvent(QHoverEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
@@ -210,6 +210,7 @@ private:
     InstrumentArt art_;
 
     std::shared_ptr<const audio::Sequence> cachedSequence_;
+    bool stale_ = false; ///< it was to be read again while hidden
     double maxNoteDur_ = -1.0;
     InstrumentSnapshot snapshot_{};
     FretboardGeometry fretboardGeometry_{};

@@ -202,11 +202,6 @@ NotesLaneView::NotesLaneView(QQuickItem* parent) : LaneItem(parent) {
     setClip(true);
     setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton);
     setAcceptHoverEvents(true);
-    connect(this, &QQuickItem::visibleChanged, this, [this] {
-        if (!isVisible()) {
-            pendingCentre_ = true;
-        }
-    });
     connect(this, &NotesLaneView::aidsChanged, this, [this] {
         fitted_ = true; // each view starts with the rows that suit it
         scrolled_ = false;
@@ -339,9 +334,7 @@ void NotesLaneView::setPlayedMode(bool played) {
     }
     playedMode_ = played;
     cancelDrag();
-    if (isVisible()) {
-        update();
-    }
+    update();
     updateHover();
     emit playedModeChanged();
 }
@@ -393,9 +386,7 @@ void NotesLaneView::setScrollY(double scrollY) {
     if (hovering_) {
         updateHover();
     }
-    if (isVisible()) {
-        update();
-    }
+    update();
     polish(); // what is out of view is counted again
     emit scrollYChanged();
 }
@@ -415,9 +406,7 @@ bool NotesLaneView::percussion() const noexcept {
 void NotesLaneView::setTrackHues(const QVariantList& trackHues) {
     if (trackHues != trackHues_) {
         trackHues_ = trackHues;
-        if (isVisible()) {
-            update();
-        }
+        update();
         emit coloursChanged();
     }
 }
@@ -425,9 +414,7 @@ void NotesLaneView::setTrackHues(const QVariantList& trackHues) {
 void NotesLaneView::setSurface(const QColor& colour) {
     if (colour != surface_) {
         surface_ = colour;
-        if (isVisible()) {
-            update();
-        }
+        update();
         emit coloursChanged();
     }
 }
@@ -435,9 +422,7 @@ void NotesLaneView::setSurface(const QColor& colour) {
 void NotesLaneView::setLineColour(const QColor& colour) {
     if (colour != lineColour_) {
         lineColour_ = colour;
-        if (isVisible()) {
-            update();
-        }
+        update();
         emit coloursChanged();
     }
 }
@@ -445,9 +430,7 @@ void NotesLaneView::setLineColour(const QColor& colour) {
 void NotesLaneView::setInk(const QColor& colour) {
     if (colour != ink_) {
         ink_ = colour;
-        if (isVisible()) {
-            update();
-        }
+        update();
         emit coloursChanged();
     }
 }
@@ -455,9 +438,7 @@ void NotesLaneView::setInk(const QColor& colour) {
 void NotesLaneView::setAccent(const QColor& colour) {
     if (colour != accent_) {
         accent_ = colour;
-        if (isVisible()) {
-            update();
-        }
+        update();
         emit coloursChanged();
     }
 }
@@ -465,9 +446,7 @@ void NotesLaneView::setAccent(const QColor& colour) {
 void NotesLaneView::setKeyShade(const QColor& colour) {
     if (colour != keyShade_) {
         keyShade_ = colour;
-        if (isVisible()) {
-            update();
-        }
+        update();
         emit coloursChanged();
     }
 }
@@ -475,9 +454,7 @@ void NotesLaneView::setKeyShade(const QColor& colour) {
 void NotesLaneView::setFont(const QFont& font) {
     if (font != font_) {
         font_ = font;
-        if (isVisible()) {
-            update();
-        }
+        update();
         emit coloursChanged();
     }
 }
@@ -487,9 +464,7 @@ void NotesLaneView::setDimInactiveVoices(bool dim) {
         return;
     }
     dimInactiveVoices_ = dim;
-    if (isVisible()) {
-        update();
-    }
+    update();
     emit dimInactiveVoicesChanged();
 }
 
@@ -566,20 +541,19 @@ void NotesLaneView::invalidateRows() {
     ghost_.reset();
     rowsDirty_ = true;
     geometryDirty_ = true;
-    if (!isVisible()) {
-        return;
-    }
-    ensureRows();
-    polish();
     update();
+    if (isVisible()) {
+        ensureRows();
+        polish();
+    }
 }
 
 void NotesLaneView::invalidateGeometry() {
     ghost_.reset();
     geometryDirty_ = true;
+    update();
     if (isVisible()) {
         polish();
-        update();
     }
 }
 
@@ -895,9 +869,7 @@ void NotesLaneView::clampScrollY() {
         if (hovering_) {
             updateHover();
         }
-        if (isVisible()) {
-            update();
-        }
+        update();
         emit scrollYChanged();
     }
 }
@@ -925,7 +897,7 @@ void NotesLaneView::centreOnCaret() {
     }
     setScrollY(view.scrollY);
     followPending_ = true;
-    polish();
+    invalidateGeometry();
 }
 
 void NotesLaneView::scrollVerticalBy(double deltaY) {
@@ -1246,9 +1218,7 @@ void NotesLaneView::cancelDrag() {
     refusedStrings_ = 0;
     if (hadDrag) {
         invalidateGeometry();
-        if (isVisible()) {
-            update();
-        }
+        update();
         updateHover();
     }
 }
@@ -1650,20 +1620,25 @@ void NotesLaneView::itemChange(ItemChange change, const ItemChangeData& value) {
     LaneItem::itemChange(change, value);
     if (change == ItemVisibleHasChanged) {
         if (value.boolValue) {
-            ensureRows();
-            if (pendingCentre_ && height() > 0.0) {
-                centreOnCaret();
+            // The caret may be elsewhere by now; with nothing changed, it stays
+            // where it was left.
+            if (waiting()) {
+                pendingCentre_ = true;
+                ensureRows();
+                if (pendingCentre_ && height() > 0.0) {
+                    centreOnCaret();
+                }
+                invalidateGeometry();
             }
-            invalidateGeometry();
         } else {
-            pendingCentre_ = true;
             hovering_ = false;
             dropOthers();
-            ghost_.reset();
-            cancelDrag();
-            if (hoveredIndex_) {
-                hoveredIndex_.reset();
+            if (ghost_ || hoveredIndex_) {
+                update();
             }
+            ghost_.reset();
+            hoveredIndex_.reset();
+            cancelDrag();
             unsetCursor();
         }
     }
@@ -2116,9 +2091,7 @@ void NotesLaneView::mouseReleaseEvent(QMouseEvent* event) {
 
     hoverPos_ = event->position();
     updateHover();
-    if (isVisible()) {
-        update();
-    }
+    update();
     event->accept();
 }
 
@@ -2275,20 +2248,10 @@ void PitchHeaderView::setNotesLane(NotesLaneView* notesLane) {
     }
     notesLane_ = notesLane;
     if (notesLane_ != nullptr) {
-        connect(notesLane_, &NotesLaneView::rowsChanged, this, [this] {
-            if (isVisible()) {
-                update();
-            }
-        });
-        connect(notesLane_, &NotesLaneView::rowHeightChanged, this, [this] {
-            if (isVisible()) {
-                update();
-            }
-        });
+        connect(notesLane_, &NotesLaneView::rowsChanged, this, [this] { update(); });
+        connect(notesLane_, &NotesLaneView::rowHeightChanged, this, [this] { update(); });
         const auto redraw = [this] {
-            if (isVisible()) {
-                update();
-            }
+            update();
         };
         connect(notesLane_, &NotesLaneView::scrollYChanged, this, redraw);
         connect(notesLane_, &NotesLaneView::litChanged, this, redraw);
@@ -2296,18 +2259,14 @@ void PitchHeaderView::setNotesLane(NotesLaneView* notesLane) {
         connect(notesLane_, &NotesLaneView::ghostChanged, this, redraw);
         connect(notesLane_, &NotesLaneView::looksChanged, this, redraw);
     }
-    if (isVisible()) {
-        update();
-    }
+    update();
     emit notesLaneChanged();
 }
 
 void PitchHeaderView::setSurface(const QColor& colour) {
     if (colour != surface_) {
         surface_ = colour;
-        if (isVisible()) {
-            update();
-        }
+        update();
         emit coloursChanged();
     }
 }
@@ -2315,9 +2274,7 @@ void PitchHeaderView::setSurface(const QColor& colour) {
 void PitchHeaderView::setLineColour(const QColor& colour) {
     if (colour != lineColour_) {
         lineColour_ = colour;
-        if (isVisible()) {
-            update();
-        }
+        update();
         emit coloursChanged();
     }
 }
@@ -2325,9 +2282,7 @@ void PitchHeaderView::setLineColour(const QColor& colour) {
 void PitchHeaderView::setInk(const QColor& colour) {
     if (colour != ink_) {
         ink_ = colour;
-        if (isVisible()) {
-            update();
-        }
+        update();
         emit coloursChanged();
     }
 }
@@ -2335,9 +2290,7 @@ void PitchHeaderView::setInk(const QColor& colour) {
 void PitchHeaderView::setInkSoft(const QColor& colour) {
     if (colour != inkSoft_) {
         inkSoft_ = colour;
-        if (isVisible()) {
-            update();
-        }
+        update();
         emit coloursChanged();
     }
 }
@@ -2345,9 +2298,7 @@ void PitchHeaderView::setInkSoft(const QColor& colour) {
 void PitchHeaderView::setKeyShade(const QColor& colour) {
     if (colour != keyShade_) {
         keyShade_ = colour;
-        if (isVisible()) {
-            update();
-        }
+        update();
         emit coloursChanged();
     }
 }
@@ -2355,9 +2306,7 @@ void PitchHeaderView::setKeyShade(const QColor& colour) {
 void PitchHeaderView::setAccent(const QColor& colour) {
     if (colour != accent_) {
         accent_ = colour;
-        if (isVisible()) {
-            update();
-        }
+        update();
         emit coloursChanged();
     }
 }
@@ -2365,9 +2314,7 @@ void PitchHeaderView::setAccent(const QColor& colour) {
 void PitchHeaderView::setFont(const QFont& font) {
     if (font != font_) {
         font_ = font;
-        if (isVisible()) {
-            update();
-        }
+        update();
         emit coloursChanged();
     }
 }
@@ -2398,13 +2345,6 @@ void LitNotesView::setLane(NotesLaneView* lane) {
 void LitNotesView::paint(QPainter* painter) {
     if (lane_ != nullptr) {
         lane_->paintLit(painter);
-    }
-}
-
-void PitchHeaderView::itemChange(ItemChange change, const ItemChangeData& value) {
-    PaintedItem::itemChange(change, value);
-    if (change == ItemVisibleHasChanged && value.boolValue) {
-        update();
     }
 }
 

@@ -16,7 +16,7 @@ Rectangle {
 
     /// Which tab shows: "tracks", "piano-roll", "instrument", "rig" or
     /// "effects".
-    property string activeTab: "piano-roll"
+    property string activeTab
     /// The tabs it holds: those docked where it is (ADR-0421).
     property var tabs: ["tracks", "piano-roll", "instrument", "rig", "effects"]
     /// Under the score: it may span the window and takes its height from its
@@ -124,7 +124,7 @@ Rectangle {
                                      ? Theme.scaled(62) : Theme.laneHeader
     readonly property real rollGutter: Theme.scaled(32)
     /// Too low for its rows: only the song in little shows.
-    readonly property bool rollMini: rollShown && restHeight < Theme.scaled(250)
+    readonly property bool rollMini: restHeight < Theme.scaled(250)
     readonly property real slimLane: Theme.scaled(22)
     readonly property bool fretAids: rollState.guitar && (notesLaneItem?.fretted ?? false)
     /// The room for the time, and how wide it is drawn. Every width paints all
@@ -357,25 +357,15 @@ Rectangle {
         if (visible) {
             makeShown();
             showCaret();
-        } else {
-            quantizePopup.close();
-            humanizePopup.close();
-            recordingPopover.close();
-            recordingContextMenu.close();
-            instrumentPane?.closeMenu();
-            trackMenu.close();
-            tracksMenu.close();
-            rollShowMenu.close();
-            masterMenu.close();
-            masterPopup.close();
         }
     }
     function paneLoader(tab: string): Loader {
-        return tab === "tracks" ? tracksPaneLoader
+        return tab === "tracks" ? tracksPaneLoader : tab === "piano-roll" ? rollPaneLoader
+             : tab === "instrument" ? instrumentPaneLoader
              : tab === "effects" && effects ? effectsPaneLoader : null;
     }
-    // The two panes with a row or a column for each track take the longest to
-    // make: made when first shown and then kept, so that going back is at once.
+    // The panes that take the longest to make: made when first shown and then
+    // kept, so that going back is at once.
     // `ahead`, in steps between frames, as the pointer rests on the tab: a click
     // finds it made, or makes what is left.
     function makePane(tab: string, ahead: bool) {
@@ -414,30 +404,31 @@ Rectangle {
             tracksPaneLoader.active = false;
         if (!tabs.includes("effects"))
             effectsPaneLoader.active = false;
+        if (!tabs.includes("piano-roll"))
+            rollPaneLoader.active = false;
+        if (!tabs.includes("instrument"))
+            instrumentPaneLoader.active = false;
     }
     /// The loader of the pane of `tab` to make ahead, if it is docked here.
     function paneAhead(tab: string): Loader {
         return tabs.includes(tab) ? paneLoader(tab) : null;
     }
-    /// The next channels of the effects made ahead; false with none left.
+    /// More made ahead: the piano roll, the instrument, the tools of the other
+    /// tabs and the next channels of the effects; false with none left.
     function makeMore(): bool {
+        const pane = ["piano-roll", "instrument"].find(tab => paneAhead(tab)?.active === false);
+        if (pane) {
+            makePane(pane, true);
+            return true;
+        }
+        const more = [trackTools, rollTools, instrumentTools].find(each => !each.active && tabs.includes(each.tab));
+        if (more) {
+            more.kept = true;
+            return true;
+        }
         return effectsPaneLoader.item?.makeMore() ?? false;
     }
-    onActiveTabChanged: {
-        makeShown();
-        if (activeTab !== "piano-roll") {
-            quantizePopup.close();
-            humanizePopup.close();
-            recordingPopover.close();
-            recordingContextMenu.close();
-        }
-        if (activeTab !== "instrument")
-            instrumentPane?.closeMenu();
-        if (activeTab !== "tracks") {
-            masterMenu.close();
-            masterPopup.close();
-        }
-    }
+    onActiveTabChanged: makeShown()
     onRecordingControllerChanged: syncRecordingBinding()
     onRecordingLaneItemChanged: syncRecordingBinding()
     Component.onCompleted: {
@@ -494,9 +485,12 @@ Rectangle {
         following: root.playing && root.visible && (root.activeTab === "piano-roll" || root.scoreLine)
     }
 
-    TrackIconPicker {
+    LaterMenu {
         id: caretIcons
-        document: root.document
+
+        sourceComponent: TrackIconPicker {
+            document: root.document
+        }
     }
     readonly property string caretIcon: root.document?.tracks[root.document.caretTrack]?.icon ?? ""
 
@@ -742,11 +736,7 @@ Rectangle {
                 Accessible.name: qsTr("Tablature")
                 FocusRing {}
                 onContextMenuRequested: (x, y, onNote, fretted, canAddHere) => {
-                    notesContextMenu.targetLane = tabView;
-                    notesContextMenu.overNote = onNote;
-                    notesContextMenu.fretted = fretted;
-                    notesContextMenu.canAddHere = canAddHere;
-                    notesContextMenu.popup(tabView, x, y);
+                    root.openNotesMenu(tabView, x, y, onNote, fretted, canAddHere);
                 }
             }
         }
@@ -783,16 +773,17 @@ Rectangle {
 
         readonly property bool folder: root.tabLook === "folder"
         readonly property HeadTools group: root.folded ? null
-            : root.activeTab === "tracks" ? trackTools
-            : root.activeTab === "piano-roll" ? rollTools
+            : root.activeTab === "tracks" ? trackTools.item as HeadTools
+            : root.activeTab === "piano-roll" ? rollTools.item as HeadTools
             : root.activeTab === "instrument" ? (instrumentEditor.caretOnDrums ? percussionLoader.item?.controls ?? null
-                                                                               : instrumentTools)
+                                                                               : instrumentTools.item as HeadTools)
             : root.activeTab === "rig" ? rigTools
             : root.activeTab === "effects" ? effectsTools.item as HeadTools : null
         /// The master in the header, where the tools fit beside it without words.
         readonly property real masterRoom: Theme.scaled(300) + 8
         readonly property bool withMaster: root.masterPosition === "header" && root.activeTab === "tracks" && !root.folded
-                                           && free >= tabsWide(2) + contextWide + trackTools.wide(2, masterButton) + 6 + masterRoom
+                                           && free >= tabsWide(2) + contextWide
+                                                   + (trackTools.item?.besideMaster ?? 0) + 6 + masterRoom
         readonly property real free: width - panelButtons.width - 14
         readonly property real contextWide: !context.shown ? 0 : 16 + trackChip.wide
         readonly property real contextLeast: !context.shown ? 0 : 14 + trackChip.least
@@ -973,7 +964,7 @@ Rectangle {
                 onListRequested: trackMenu.opened ? trackMenu.close() : trackMenu.popup(trackChip, 0, height + 4)
                 onIconRequested: {
                     if (channel >= 0)
-                        caretIcons.openFor(channel, trackChip);
+                        caretIcons.made().openFor(channel, trackChip);
                 }
             }
         }
@@ -1006,165 +997,186 @@ Rectangle {
                 tight: head.tight
                 most: tools.most
             }
+            /// The tools of a tab, made as it first shows and then kept.
+            component TabTools: Loader {
+                required property string tab
+                property bool kept: false
 
-            Group {
+                active: root.activeTab === tab || kept
+                asynchronous: root.activeTab !== tab
+                visible: item !== null && head.group === item
+                onLoaded: kept = true
+            }
+
+            TabTools {
                 id: trackTools
 
-                visible: head.group === trackTools
-                readonly property TracksPane pane: tracksPaneLoader.item
+                tab: "tracks"
+                sourceComponent: Group {
+                    id: trackToolsRow
 
-                HeadChoice {
-                    objectName: "tracksTimeline"
-                    labels: [qsTr("Timeline"), qsTr("Table")]
-                    symbols: [Icons.timeline, Icons.table]
-                    hints: [qsTr("The mix, and the shape of the song"), qsTr("What every track is set to, to compare them")]
-                    currentIndex: trackSettings.timeline ? 0 : 1
-                    onActivated: index => trackSettings.timeline = index === 0
-                }
-                HeadZoom {
-                    prefix: "tracks"
-                    tight: head.tight
-                    shown: trackSettings.timeline
-                    onZoomOut: trackTools.pane?.zoom(1 / 1.5)
-                    onZoomIn: trackTools.pane?.zoom(1.5)
-                    onShowAll: trackTools.pane?.showWholeSong()
-                }
-                HeadTool {
-                    objectName: "lowerAddTrackButton"
-                    shown: root.document !== null
-                    path: Icons.plus
-                    text: qsTr("Add track")
-                    onClicked: root.addTrackRequested()
-                }
-                HeadTool {
-                    id: masterButton
+                    readonly property TracksPane pane: tracksPaneLoader.item
+                    readonly property bool masterShown: masterButton.shown
+                    /// What they take without words with the master beside them.
+                    readonly property real besideMaster: wide(2, masterButton)
 
-                    objectName: "masterButton"
-                    shown: root.masterPosition === "button" || (root.masterPosition === "header" && !head.withMaster)
-                    onShownChanged: {
-                        if (!shown)
-                            masterPopup.close();
+                    HeadChoice {
+                        objectName: "tracksTimeline"
+                        labels: [qsTr("Timeline"), qsTr("Table")]
+                        symbols: [Icons.timeline, Icons.table]
+                        hints: [qsTr("The mix, and the shape of the song"), qsTr("What every track is set to, to compare them")]
+                        currentIndex: trackSettings.timeline ? 0 : 1
+                        onActivated: index => trackSettings.timeline = index === 0
                     }
-                    path: Icons.sound
-                    text: qsTr("Master")
-                    opens: true
-                    checked: masterPopup.visible
-                    onClicked: masterPopup.visible ? masterPopup.close() : masterPopup.open()
-                }
-                HeadTool {
-                    id: tracksView
+                    HeadZoom {
+                        prefix: "tracks"
+                        tight: head.tight
+                        shown: trackSettings.timeline
+                        onZoomOut: trackToolsRow.pane?.zoom(1 / 1.5)
+                        onZoomIn: trackToolsRow.pane?.zoom(1.5)
+                        onShowAll: trackToolsRow.pane?.showWholeSong()
+                    }
+                    HeadTool {
+                        objectName: "lowerAddTrackButton"
+                        shown: root.document !== null
+                        path: Icons.plus
+                        text: qsTr("Add track")
+                        onClicked: root.addTrackRequested()
+                    }
+                    HeadTool {
+                        id: masterButton
 
-                    objectName: "tracksView"
-                    path: Icons.more
-                    text: qsTr("View")
-                    tip: qsTr("What the tracks show")
-                    opens: true
-                    checked: tracksMenu.opened
-                    onClicked: tracksMenu.opened ? tracksMenu.close() : tracksMenu.popup(tracksView, 0, height + 4)
+                        objectName: "masterButton"
+                        shown: root.masterPosition === "button" || (root.masterPosition === "header" && !head.withMaster)
+                        onShownChanged: {
+                            if (!shown)
+                                masterPopup.close();
+                        }
+                        path: Icons.sound
+                        text: qsTr("Master")
+                        opens: true
+                        checked: masterPopup.opened
+                        onClicked: masterPopup.opened ? masterPopup.close() : masterPopup.openBy(masterButton)
+                    }
+                    HeadTool {
+                        id: tracksView
+
+                        objectName: "tracksView"
+                        path: Icons.more
+                        text: qsTr("View")
+                        tip: qsTr("What the tracks show")
+                        opens: true
+                        checked: tracksMenu.opened
+                        onClicked: tracksMenu.opened ? tracksMenu.close() : tracksMenu.popup(tracksView, 0, height + 4)
+                    }
                 }
             }
 
-            Group {
+            TabTools {
                 id: rollTools
 
-                visible: head.group === rollTools
-                RollTools {
-                    roll: rollState
-                    lane: root.notesLaneItem
-                    icon: root.caretIcon
-                }
-                HeadChoice {
-                    objectName: "lowerNotesModeToggle"
-                    labels: [qsTr("Written"), qsTr("Played")]
-                    symbols: [Icons.written, Icons.played]
-                    hints: [KeyMap.tip(qsTr("Edit written notes and rhythm"), KeyMap.labels["roll.togglePlayedMode"] ?? ""),
-                            KeyMap.tip(qsTr("Edit played start and length"), KeyMap.labels["roll.togglePlayedMode"] ?? "")]
-                    currentIndex: root.lanes?.playedMode ? 1 : 0
-                    onActivated: index => {
-                        if (root.lanes)
-                            root.lanes.playedMode = index === 1;
+                tab: "piano-roll"
+                sourceComponent: Group {
+                    RollTools {
+                        roll: rollState
+                        lane: root.notesLaneItem
+                        icon: root.caretIcon
                     }
-                }
-                HeadSplit {
-                    id: quantizeGroup
+                    HeadChoice {
+                        objectName: "lowerNotesModeToggle"
+                        labels: [qsTr("Written"), qsTr("Played")]
+                        symbols: [Icons.written, Icons.played]
+                        hints: [KeyMap.tip(qsTr("Edit written notes and rhythm"), KeyMap.labels["roll.togglePlayedMode"] ?? ""),
+                                KeyMap.tip(qsTr("Edit played start and length"), KeyMap.labels["roll.togglePlayedMode"] ?? "")]
+                        currentIndex: root.lanes?.playedMode ? 1 : 0
+                        onActivated: index => {
+                            if (root.lanes)
+                                root.lanes.playedMode = index === 1;
+                        }
+                    }
+                    HeadSplit {
+                        id: quantizeGroup
 
-                    objectName: "lowerQuantizeGroup"
-                    actionName: "lowerQuantizeButton"
-                    optionsName: "lowerQuantizeOptionsButton"
-                    path: Icons.quantize
-                    text: qsTr("Quantize")
-                    tip: KeyMap.tip(qsTr("Quantize played starts"), KeyMap.labels["roll.quantize"] ?? "")
-                    optionsTip: qsTr("Quantize options")
-                    enabled: root.document !== null
-                    opened: quantizePopup.opened
-                    onTriggered: root.document.quantizePlayedStarts(1, root.lanes?.quantizeGridDen ?? 16,
-                                                                   root.lanes?.quantizeStrength ?? 1.0,
-                                                                   root.lanes?.quantizeSwing ?? 0.0)
-                    onOptionsClicked: quantizePopup.opened ? quantizePopup.close() : quantizePopup.open()
-                }
-                HeadSplit {
-                    id: humanizeGroup
+                        objectName: "lowerQuantizeGroup"
+                        actionName: "lowerQuantizeButton"
+                        optionsName: "lowerQuantizeOptionsButton"
+                        path: Icons.quantize
+                        text: qsTr("Quantize")
+                        tip: KeyMap.tip(qsTr("Quantize played starts"), KeyMap.labels["roll.quantize"] ?? "")
+                        optionsTip: qsTr("Quantize options")
+                        enabled: root.document !== null
+                        opened: quantizePopup.opened
+                        onTriggered: root.document.quantizePlayedStarts(1, root.lanes?.quantizeGridDen ?? 16,
+                                                                       root.lanes?.quantizeStrength ?? 1.0,
+                                                                       root.lanes?.quantizeSwing ?? 0.0)
+                        onOptionsClicked: quantizePopup.opened ? quantizePopup.close() : quantizePopup.openBy(quantizeGroup.optionsButton)
+                    }
+                    HeadSplit {
+                        id: humanizeGroup
 
-                    objectName: "lowerHumanizeGroup"
-                    actionName: "lowerHumanizeButton"
-                    optionsName: "lowerHumanizeOptionsButton"
-                    path: Icons.humanize
-                    text: qsTr("Humanize")
-                    tip: KeyMap.tip(qsTr("Humanize notes"), KeyMap.labels["roll.humanize"] ?? "")
-                    optionsTip: qsTr("Humanize options")
-                    enabled: root.document !== null
-                    opened: humanizePopup.opened
-                    onTriggered: root.document.humanizeSelectedNotes(root.lanes?.humanizeAmount ?? 0.35)
-                    onOptionsClicked: humanizePopup.opened ? humanizePopup.close() : humanizePopup.open()
-                }
-                HeadZoom {
-                    prefix: "lower"
-                    tight: head.tight
-                    canZoomOut: timeAxis.canZoomOut
-                    canZoomIn: timeAxis.canZoomIn
-                    onZoomOut: timeAxis.zoomOut()
-                    onZoomIn: timeAxis.zoomIn()
-                    onShowAll: timeAxis.showWholeSong()
-                }
-                HeadTool {
-                    id: rollShowButton
+                        objectName: "lowerHumanizeGroup"
+                        actionName: "lowerHumanizeButton"
+                        optionsName: "lowerHumanizeOptionsButton"
+                        path: Icons.humanize
+                        text: qsTr("Humanize")
+                        tip: KeyMap.tip(qsTr("Humanize notes"), KeyMap.labels["roll.humanize"] ?? "")
+                        optionsTip: qsTr("Humanize options")
+                        enabled: root.document !== null
+                        opened: humanizePopup.opened
+                        onTriggered: root.document.humanizeSelectedNotes(root.lanes?.humanizeAmount ?? 0.35)
+                        onOptionsClicked: humanizePopup.opened ? humanizePopup.close() : humanizePopup.openBy(humanizeGroup.optionsButton)
+                    }
+                    HeadZoom {
+                        prefix: "lower"
+                        tight: head.tight
+                        canZoomOut: timeAxis.canZoomOut
+                        canZoomIn: timeAxis.canZoomIn
+                        onZoomOut: timeAxis.zoomOut()
+                        onZoomIn: timeAxis.zoomIn()
+                        onShowAll: timeAxis.showWholeSong()
+                    }
+                    HeadTool {
+                        id: rollShowButton
 
-                    objectName: "rollShowButton"
-                    path: Icons.eye
-                    text: qsTr("View")
-                    tip: marked ? qsTr("Lanes (folded lanes contain automation points)")
-                                : qsTr("What the piano roll shows, and the height of its rows")
-                    opens: true
-                    marked: root.lanes?.hasHiddenWithPoints ?? false
-                    checked: rollShowMenu.opened
-                    onClicked: rollShowMenu.opened ? rollShowMenu.close()
-                                                   : rollShowMenu.popup(rollShowButton, 0, height + 4)
+                        objectName: "rollShowButton"
+                        path: Icons.eye
+                        text: qsTr("View")
+                        tip: marked ? qsTr("Lanes (folded lanes contain automation points)")
+                                    : qsTr("What the piano roll shows, and the height of its rows")
+                        opens: true
+                        marked: root.lanes?.hasHiddenWithPoints ?? false
+                        checked: rollShowMenu.opened
+                        onClicked: rollShowMenu.opened ? rollShowMenu.close()
+                                                       : rollShowMenu.popup(rollShowButton, 0, height + 4)
+                    }
                 }
             }
 
-            Group {
+            TabTools {
                 id: instrumentTools
 
-                visible: head.group === instrumentTools
-                HeadTool {
-                    objectName: "lowerInstrumentEdit"
-                    path: Icons.strokeEdit
-                    text: qsTr("Edit")
-                    tip: qsTr("Write the notes pressed at the caret, or take them away")
-                    enabled: !root.playing
-                    checked: enabled && (root.instrumentPane?.editing ?? false)
-                    onClicked: root.instrumentPane.editing = !root.instrumentPane.editing
-                }
-                HeadTool {
-                    id: instrumentShowButton
+                tab: "instrument"
+                sourceComponent: Group {
+                    HeadTool {
+                        objectName: "lowerInstrumentEdit"
+                        path: Icons.strokeEdit
+                        text: qsTr("Edit")
+                        tip: qsTr("Write the notes pressed at the caret, or take them away")
+                        enabled: !root.playing
+                        checked: enabled && (root.instrumentPane?.editing ?? false)
+                        onClicked: root.instrumentPane.editing = !root.instrumentPane.editing
+                    }
+                    HeadTool {
+                        id: instrumentShowButton
 
-                    objectName: "lowerInstrumentShowButton"
-                    path: Icons.eye
-                    text: qsTr("View")
-                    tip: qsTr("What the instrument looks like and what it shows")
-                    opens: true
-                    checked: root.instrumentPane?.menuOpen ?? false
-                    onClicked: root.instrumentPane?.toggleMenu(instrumentShowButton)
+                        objectName: "lowerInstrumentShowButton"
+                        path: Icons.eye
+                        text: qsTr("View")
+                        tip: qsTr("What the instrument looks like and what it shows")
+                        opens: true
+                        checked: root.instrumentPane?.menuOpen ?? false
+                        onClicked: root.instrumentPane?.toggleMenu(instrumentShowButton)
+                    }
                 }
             }
 
@@ -1388,35 +1400,39 @@ Rectangle {
 
     // The tracks of the song, to show another; in the Effects tab the buses
     // and the master too.
-    AppMenu {
+    LaterMenu {
         id: trackMenu
 
-        objectName: "lowerTrackMenu"
-        title: qsTr("Track")
+        sourceComponent: AppMenu {
+            id: trackList
 
-        MenuRows {
-            menu: trackMenu
-            model: !trackMenu.visible ? 0 : (root.document?.trackNames.length ?? 0) + (trackChip.desk ? 3 : 0)
+            objectName: "lowerTrackMenu"
+            title: qsTr("Track")
 
-            delegate: AppMenuItem {
-                required property int index
-                readonly property int tracks: root.document?.trackNames.length ?? 0
-                readonly property int channel: index < tracks ? index : tracks - 1 - index
+            MenuRows {
+                menu: trackList
+                model: !trackList.visible ? 0 : (root.document?.trackNames.length ?? 0) + (trackChip.desk ? 3 : 0)
 
-                text: channel >= 0 ? root.document?.trackNames[channel] ?? "" : trackChip.desk?.nameOf(channel) ?? ""
-                iconPath: channel >= 0 ? Icons.instrument(root.document?.tracks[channel]?.icon ?? "")
-                                       : trackChip.desk?.channelIcon(channel) ?? ""
-                iconSolid: channel >= 0
-                chosen: trackChip.channel === channel
-                onTriggered: root.showTrack(channel)
+                delegate: AppMenuItem {
+                    required property int index
+                    readonly property int tracks: root.document?.trackNames.length ?? 0
+                    readonly property int channel: index < tracks ? index : tracks - 1 - index
+
+                    text: channel >= 0 ? root.document?.trackNames[channel] ?? "" : trackChip.desk?.nameOf(channel) ?? ""
+                    iconPath: channel >= 0 ? Icons.instrument(root.document?.tracks[channel]?.icon ?? "")
+                                           : trackChip.desk?.channelIcon(channel) ?? ""
+                    iconSolid: channel >= 0
+                    chosen: trackChip.channel === channel
+                    onTriggered: root.showTrack(channel)
+                }
             }
-        }
-        AppMenuSeparator {}
-        AppMenuItem {
-            text: qsTr("Change icon…")
-            iconPath: Icons.notesByClick
-            enabled: trackChip.channel >= 0
-            onTriggered: caretIcons.openFor(trackChip.channel, trackChip)
+            AppMenuSeparator {}
+            AppMenuItem {
+                text: qsTr("Change icon…")
+                iconPath: Icons.notesByClick
+                enabled: trackChip.channel >= 0
+                onTriggered: caretIcons.made().openFor(trackChip.channel, trackChip)
+            }
         }
     }
 
@@ -1433,189 +1449,117 @@ Rectangle {
         onTriggered: trackSettings.rowHeight = tall
     }
 
-    AppMenu {
+    LaterMenu {
         id: tracksMenu
 
-        objectName: "tracksViewMenu"
-        title: qsTr("Tracks")
+        sourceComponent: AppMenu {
+            objectName: "tracksViewMenu"
+            title: qsTr("Tracks")
 
-        AppMenuHeading {
-            title: qsTr("Height of the rows")
-            shown: trackSettings.timeline
+            AppMenuHeading {
+                title: qsTr("Height of the rows")
+                shown: trackSettings.timeline
+            }
+            RowsHeight { text: qsTr("Shared out by the tracks"); tall: 0; shown: trackSettings.timeline }
+            RowsHeight { text: qsTr("Low"); tall: 30; shown: trackSettings.timeline }
+            RowsHeight { text: qsTr("Medium"); tall: 44; shown: trackSettings.timeline }
+            RowsHeight { text: qsTr("Tall"); tall: 72; shown: trackSettings.timeline }
+            AppMenuSeparator {
+                visible: trackSettings.timeline
+                height: visible ? implicitHeight : 0
+            }
+            AppMenuItem {
+                objectName: "tracksVolumes"
+                text: qsTr("Volume changes over the notes")
+                shown: trackSettings.timeline
+                chosen: trackSettings.volumes
+                onTriggered: trackSettings.volumes = !trackSettings.volumes
+            }
+            AppMenuHeading { title: qsTr("Master") }
+            MasterPlace { text: qsTr("In the corner"); place: "corner" }
+            MasterPlace { text: qsTr("Below the tracks"); place: "bottom" }
+            MasterPlace { text: qsTr("Above the tracks"); place: "top" }
+            MasterPlace { text: qsTr("In the header"); place: "header" }
+            MasterPlace { text: qsTr("A button only"); place: "button" }
         }
-        RowsHeight { text: qsTr("Shared out by the tracks"); tall: 0; shown: trackSettings.timeline }
-        RowsHeight { text: qsTr("Low"); tall: 30; shown: trackSettings.timeline }
-        RowsHeight { text: qsTr("Medium"); tall: 44; shown: trackSettings.timeline }
-        RowsHeight { text: qsTr("Tall"); tall: 72; shown: trackSettings.timeline }
-        AppMenuSeparator {
-            visible: trackSettings.timeline
-            height: visible ? implicitHeight : 0
-        }
-        AppMenuItem {
-            objectName: "tracksVolumes"
-            text: qsTr("Volume changes over the notes")
-            shown: trackSettings.timeline
-            chosen: trackSettings.volumes
-            onTriggered: trackSettings.volumes = !trackSettings.volumes
-        }
-        AppMenuHeading { title: qsTr("Master") }
-        MasterPlace { text: qsTr("In the corner"); place: "corner" }
-        MasterPlace { text: qsTr("Below the tracks"); place: "bottom" }
-        MasterPlace { text: qsTr("Above the tracks"); place: "top" }
-        MasterPlace { text: qsTr("In the header"); place: "header" }
-        MasterPlace { text: qsTr("A button only"); place: "button" }
     }
 
-    RollShowMenu {
+    LaterMenu {
         id: rollShowMenu
 
-        objectName: "rollShowMenu"
-        roll: rollState
-        lane: root.notesLaneItem
-        tour: root.tourOpen
-        onTourToggled: root.tourOpen = !root.tourOpen
-        Component.onCompleted: insertMenu(0, lanesMenu)
-    }
+        visible: root.rollShown
+        sourceComponent: RollShowMenu {
+            readonly property AppMenu lanes: AppMenu {
+                id: lanesMenu
+                objectName: "lowerLanesMenu"
+                title: qsTr("Lanes")
+                previewTitle: root.effectsTrackName
+                previewIcon: Icons.trackList
 
-    Sheet {
-        id: masterPopup
+                // The effects of the caret's track, with a map for each of their
+                // parameters: listed as the menu opens, not at every edit.
+                property var trackEffects: []
 
-        parent: masterButton
-        x: parent.width - width
-        y: parent.height + 4
-        width: Math.min(Theme.scaled(340), root.width - 12)
-        height: Theme.scaled(44) + topPadding + bottomPadding
-        margins: 6
-        padding: 6
-        focus: true
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
-        exit: null
+                onAboutToShow: {
+                    trackEffects = root.document && root.document.caretTrack >= 0
+                                   ? root.document.trackEffectParameters(root.document.caretTrack)
+                                   : [];
+                    fitWidth();
+                }
 
-        Item {
-            id: masterPopupHost
+                MenuRows {
+                    menu: lanesMenu
+                    model: root.lanes
 
-            anchors.fill: parent
-            visible: masterPopup.visible
-        }
-    }
+                    delegate: AppMenuItem {
+                        required property string lane
+                        required property string name
+                        required property bool shown
+                        required property bool hasPoints
 
-    AppMenu {
-        id: masterMenu
-
-        objectName: "masterPositionMenu"
-        title: qsTr("Master position")
-
-        MasterPlace { text: qsTr("In the corner"); place: "corner" }
-        MasterPlace { text: qsTr("Below the tracks"); place: "bottom" }
-        MasterPlace { text: qsTr("Above the tracks"); place: "top" }
-        MasterPlace { text: qsTr("In the header"); place: "header" }
-        MasterPlace { text: qsTr("A button only"); place: "button" }
-    }
-
-    AppMenu {
-        id: lanesMenu
-        objectName: "lowerLanesMenu"
-        title: qsTr("Lanes")
-        previewTitle: root.effectsTrackName
-        previewIcon: Icons.trackList
-
-        // The effects of the caret's track, with a map for each of their
-        // parameters: listed as the menu opens, not at every edit.
-        property var trackEffects: []
-
-        onAboutToShow: {
-            trackEffects = root.document && root.document.caretTrack >= 0
-                           ? root.document.trackEffectParameters(root.document.caretTrack)
-                           : [];
-            fitWidth();
-        }
-
-        MenuRows {
-            menu: lanesMenu
-            model: root.lanes
-
-            delegate: AppMenuItem {
-                required property string lane
-                required property string name
-                required property bool shown
-                required property bool hasPoints
-
-                text: name
-                previewTitle: chosen ? qsTr("Hide %1").arg(name) : qsTr("Show %1").arg(name)
-                previewDetail: root.effectsTrackName
-                previewIcon: chosen ? Icons.eyeOff : Icons.eye
-                chosen: shown
-                marked: !shown && hasPoints
-                onTriggered: root.lanes.show(lane, !shown)
-            }
-        }
-        AppMenuSeparator {}
-        AppMenu {
-            id: effectParametersMenu
-            previewTitle: root.effectsTrackName
-            previewIcon: Icons.tuning
-
-            title: qsTr("Effect parameters")
-            enabled: lanesMenu.trackEffects.length > 0
-
-            Instantiator {
-                model: lanesMenu.trackEffects
-
-                delegate: AppMenu {
-                    id: fxMenu
-
-                    required property var modelData
-                    readonly property var effectData: modelData
-                    readonly property var activeParams: effectData.parameters.filter(
-                        p => p.active)
-                    readonly property var moreParams: effectData.parameters.filter(
-                        p => !p.active)
-
-                    title: effectData.bypassed
-                           ? qsTr("%1 (bypassed)").arg(effectData.title)
-                           : effectData.title
-
-                    Instantiator {
-                        model: fxMenu.activeParams
-
-                        delegate: AppMenuItem {
-                            required property var modelData
-                            readonly property string fxId: "effect:"
-                                                         + fxMenu.effectData.effectId + ":"
-                                                         + modelData.name
-                            readonly property bool laneShown: root.lanes !== null
-                                                              && root.lanes.isShown(fxId)
-
-                            text: modelData.label
-                            previewTitle: chosen ? qsTr("Hide %1").arg(text) : qsTr("Show %1").arg(text)
-                            previewDetail: fxMenu.title
-                            chosen: laneShown
-                            marked: !laneShown && modelData.hasPoints
-                            onTriggered: root.lanes.toggleEffectLane(
-                                             fxMenu.effectData.effectId, modelData.name)
-                        }
-                        onObjectAdded: (index, object) => fxMenu.insertItem(index, object)
-                        onObjectRemoved: (index, object) => fxMenu.removeItem(object)
+                        text: name
+                        previewTitle: chosen ? qsTr("Hide %1").arg(name) : qsTr("Show %1").arg(name)
+                        previewDetail: root.effectsTrackName
+                        previewIcon: chosen ? Icons.eyeOff : Icons.eye
+                        chosen: shown
+                        marked: !shown && hasPoints
+                        onTriggered: root.lanes.show(lane, !shown)
                     }
+                }
+                AppMenuSeparator {}
+                AppMenu {
+                    id: effectParametersMenu
+                    previewTitle: root.effectsTrackName
+                    previewIcon: Icons.tuning
+
+                    title: qsTr("Effect parameters")
+                    enabled: lanesMenu.trackEffects.length > 0
+
                     Instantiator {
-                        model: fxMenu.moreParams.length > 0 ? [fxMenu.moreParams] : []
+                        model: lanesMenu.trackEffects
 
                         delegate: AppMenu {
-                            id: moreBandsSubmenu
+                            id: fxMenu
 
                             required property var modelData
-                            readonly property var bandList: modelData
+                            readonly property var effectData: modelData
+                            readonly property var activeParams: effectData.parameters.filter(
+                                p => p.active)
+                            readonly property var moreParams: effectData.parameters.filter(
+                                p => !p.active)
 
-                            title: qsTr("More bands")
+                            title: effectData.bypassed
+                                   ? qsTr("%1 (bypassed)").arg(effectData.title)
+                                   : effectData.title
 
                             Instantiator {
-                                model: moreBandsSubmenu.bandList
+                                model: fxMenu.activeParams
 
                                 delegate: AppMenuItem {
                                     required property var modelData
                                     readonly property string fxId: "effect:"
-                                                                 + fxMenu.effectData.effectId
-                                                                 + ":" + modelData.name
+                                                                 + fxMenu.effectData.effectId + ":"
+                                                                 + modelData.name
                                     readonly property bool laneShown: root.lanes !== null
                                                                       && root.lanes.isShown(fxId)
 
@@ -1625,169 +1569,265 @@ Rectangle {
                                     chosen: laneShown
                                     marked: !laneShown && modelData.hasPoints
                                     onTriggered: root.lanes.toggleEffectLane(
-                                                     fxMenu.effectData.effectId,
-                                                     modelData.name)
+                                                     fxMenu.effectData.effectId, modelData.name)
                                 }
-                                onObjectAdded: (index, object) => moreBandsSubmenu.insertItem(
-                                                                      index, object)
-                                onObjectRemoved: (index, object) => moreBandsSubmenu.removeItem(
-                                                                        object)
+                                onObjectAdded: (index, object) => fxMenu.insertItem(index, object)
+                                onObjectRemoved: (index, object) => fxMenu.removeItem(object)
+                            }
+                            Instantiator {
+                                model: fxMenu.moreParams.length > 0 ? [fxMenu.moreParams] : []
+
+                                delegate: AppMenu {
+                                    id: moreBandsSubmenu
+
+                                    required property var modelData
+                                    readonly property var bandList: modelData
+
+                                    title: qsTr("More bands")
+
+                                    Instantiator {
+                                        model: moreBandsSubmenu.bandList
+
+                                        delegate: AppMenuItem {
+                                            required property var modelData
+                                            readonly property string fxId: "effect:"
+                                                                         + fxMenu.effectData.effectId
+                                                                         + ":" + modelData.name
+                                            readonly property bool laneShown: root.lanes !== null
+                                                                              && root.lanes.isShown(fxId)
+
+                                            text: modelData.label
+                                            previewTitle: chosen ? qsTr("Hide %1").arg(text) : qsTr("Show %1").arg(text)
+                                            previewDetail: fxMenu.title
+                                            chosen: laneShown
+                                            marked: !laneShown && modelData.hasPoints
+                                            onTriggered: root.lanes.toggleEffectLane(
+                                                             fxMenu.effectData.effectId,
+                                                             modelData.name)
+                                        }
+                                        onObjectAdded: (index, object) => moreBandsSubmenu.insertItem(
+                                                                              index, object)
+                                        onObjectRemoved: (index, object) => moreBandsSubmenu.removeItem(
+                                                                                object)
+                                    }
+                                }
+                                onObjectAdded: (index, object) => fxMenu.insertMenu(fxMenu.count,
+                                                                                    object)
+                                onObjectRemoved: (index, object) => fxMenu.removeMenu(object)
                             }
                         }
-                        onObjectAdded: (index, object) => fxMenu.insertMenu(fxMenu.count,
-                                                                            object)
-                        onObjectRemoved: (index, object) => fxMenu.removeMenu(object)
+                        onObjectAdded: (index, object) => effectParametersMenu.insertMenu(index, object)
+                        onObjectRemoved: (index, object) => effectParametersMenu.removeMenu(object)
                     }
                 }
-                onObjectAdded: (index, object) => effectParametersMenu.insertMenu(index, object)
-                onObjectRemoved: (index, object) => effectParametersMenu.removeMenu(object)
+            }
+
+            objectName: "rollShowMenu"
+            roll: rollState
+            lane: root.notesLaneItem
+            tour: root.tourOpen
+            onTourToggled: root.tourOpen = !root.tourOpen
+            Component.onCompleted: insertMenu(0, lanesMenu)
+        }
+    }
+
+    LaterMenu {
+        id: masterPopup
+
+        // What is in it is the master of the tracks, which needs its place.
+        active: (trackTools.item?.masterShown ?? false) || status === Loader.Ready
+        visible: root.activeTab === "tracks"
+        sourceComponent: Sheet {
+            id: masterSheet
+
+            readonly property Item host: masterPopupHost
+
+            x: (parent?.width ?? 0) - width
+            y: (parent?.height ?? 0) + 4
+            width: Math.min(Theme.scaled(340), root.width - 12)
+            height: Theme.scaled(44) + topPadding + bottomPadding
+            margins: 6
+            padding: 6
+            focus: true
+            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+            exit: null
+
+            Item {
+                id: masterPopupHost
+
+                anchors.fill: parent
+                visible: masterSheet.visible
             }
         }
     }
 
-    Sheet {
+    LaterMenu {
+        id: masterMenu
+
+        visible: root.activeTab === "tracks"
+        sourceComponent: AppMenu {
+            objectName: "masterPositionMenu"
+            title: qsTr("Master position")
+
+            MasterPlace { text: qsTr("In the corner"); place: "corner" }
+            MasterPlace { text: qsTr("Below the tracks"); place: "bottom" }
+            MasterPlace { text: qsTr("Above the tracks"); place: "top" }
+            MasterPlace { text: qsTr("In the header"); place: "header" }
+            MasterPlace { text: qsTr("A button only"); place: "button" }
+        }
+    }
+
+    LaterMenu {
         id: quantizePopup
 
-        objectName: "lowerQuantizePopup"
-        parent: quantizeGroup.optionsButton
-        x: quantizeGroup.optionsButton.width - width
-        y: -height - 6
-        margins: 8
-        width: Theme.scaled(338)
-        focus: true
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+        visible: root.rollShown
+        sourceComponent: Sheet {
+            id: quantizeSheet
 
-        contentItem: ColumnLayout {
-            spacing: 10
+            objectName: "lowerQuantizePopup"
+            x: (parent?.width ?? 0) - width
+            y: -height - 6
+            margins: 8
+            width: Theme.scaled(338)
+            focus: true
+            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
 
-            Label {
-                text: qsTr("Quantize options")
-                font.pixelSize: Theme.fontBody
-                font.weight: Font.DemiBold
-                color: Theme.ink
-            }
-
-            Loader {
-                Layout.fillWidth: true
-                active: quantizePopup.visible
-                sourceComponent: TimingPreview {
-                    objectName: "quantizeTimingPreview"
-                    humanize: false
-                    amount: root.lanes?.quantizeStrength ?? 1
-                    swing: root.lanes?.quantizeSwing ?? 0
-                    division: root.lanes?.quantizeGridDen ?? 16
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
+            contentItem: ColumnLayout {
                 spacing: 10
 
                 Label {
-                    Layout.fillWidth: true
-                    text: qsTr("Grid")
-                    font.pixelSize: Theme.fontSmall
-                    color: Theme.inkSoft
+                    text: qsTr("Quantize options")
+                    font.pixelSize: Theme.fontBody
+                    font.weight: Font.DemiBold
+                    color: Theme.ink
                 }
 
-                GridLayout {
-                    columns: 3
-                    columnSpacing: 6
-                    rowSpacing: 6
+                Loader {
+                    Layout.fillWidth: true
+                    active: quantizeSheet.visible
+                    sourceComponent: TimingPreview {
+                        objectName: "quantizeTimingPreview"
+                        humanize: false
+                        amount: root.lanes?.quantizeStrength ?? 1
+                        swing: root.lanes?.quantizeSwing ?? 0
+                        division: root.lanes?.quantizeGridDen ?? 16
+                    }
+                }
 
-                    Repeater {
-                        model: [
-                            { den: 4, label: qsTr("1/4") },
-                            { den: 8, label: qsTr("1/8") },
-                            { den: 12, label: qsTr("1/8T") },
-                            { den: 16, label: qsTr("1/16") },
-                            { den: 24, label: qsTr("1/16T") },
-                            { den: 32, label: qsTr("1/32") }
-                        ]
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
 
-                        delegate: Chip {
-                            required property var modelData
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Grid")
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.inkSoft
+                    }
 
-                            objectName: "quantizeGrid_" + modelData.den
-                            Layout.preferredWidth: Theme.scaled(61)
-                            text: modelData.label
-                            on: root.lanes ? root.lanes.quantizeGridDen === modelData.den
-                                           : modelData.den === 16
-                            Accessible.role: Accessible.RadioButton
-                            Accessible.name: modelData.label
-                            onClicked: {
-                                if (root.lanes)
-                                    root.lanes.quantizeGridDen = modelData.den;
+                    GridLayout {
+                        columns: 3
+                        columnSpacing: 6
+                        rowSpacing: 6
+
+                        Repeater {
+                            model: [
+                                { den: 4, label: qsTr("1/4") },
+                                { den: 8, label: qsTr("1/8") },
+                                { den: 12, label: qsTr("1/8T") },
+                                { den: 16, label: qsTr("1/16") },
+                                { den: 24, label: qsTr("1/16T") },
+                                { den: 32, label: qsTr("1/32") }
+                            ]
+
+                            delegate: Chip {
+                                required property var modelData
+
+                                objectName: "quantizeGrid_" + modelData.den
+                                Layout.preferredWidth: Theme.scaled(61)
+                                text: modelData.label
+                                on: root.lanes ? root.lanes.quantizeGridDen === modelData.den
+                                               : modelData.den === 16
+                                Accessible.role: Accessible.RadioButton
+                                Accessible.name: modelData.label
+                                onClicked: {
+                                    if (root.lanes)
+                                        root.lanes.quantizeGridDen = modelData.den;
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            PercentControl {
-                title: qsTr("Strength (%)")
-                sliderObjectName: "quantizeStrengthSlider"
-                stepperObjectName: "quantizeStrengthStepper"
-                percent: root.lanes ? Math.round(root.lanes.quantizeStrength * 100) : 100
-                onEdited: nextPercent => {
-                    if (root.lanes)
-                        root.lanes.quantizeStrength = nextPercent / 100.0;
+                PercentControl {
+                    title: qsTr("Strength (%)")
+                    sliderObjectName: "quantizeStrengthSlider"
+                    stepperObjectName: "quantizeStrengthStepper"
+                    percent: root.lanes ? Math.round(root.lanes.quantizeStrength * 100) : 100
+                    onEdited: nextPercent => {
+                        if (root.lanes)
+                            root.lanes.quantizeStrength = nextPercent / 100.0;
+                    }
                 }
-            }
 
-            PercentControl {
-                title: qsTr("Swing (%)")
-                sliderObjectName: "quantizeSwingSlider"
-                stepperObjectName: "quantizeSwingStepper"
-                percent: root.lanes ? Math.round(root.lanes.quantizeSwing * 100) : 0
-                onEdited: nextPercent => {
-                    if (root.lanes)
-                        root.lanes.quantizeSwing = nextPercent / 100.0;
+                PercentControl {
+                    title: qsTr("Swing (%)")
+                    sliderObjectName: "quantizeSwingSlider"
+                    stepperObjectName: "quantizeSwingStepper"
+                    percent: root.lanes ? Math.round(root.lanes.quantizeSwing * 100) : 0
+                    onEdited: nextPercent => {
+                        if (root.lanes)
+                            root.lanes.quantizeSwing = nextPercent / 100.0;
+                    }
                 }
             }
         }
     }
 
-    Sheet {
+    LaterMenu {
         id: humanizePopup
 
-        objectName: "lowerHumanizePopup"
-        parent: humanizeGroup.optionsButton
-        x: humanizeGroup.optionsButton.width - width
-        y: -height - 6
-        margins: 8
-        width: Theme.scaled(338)
-        focus: true
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+        visible: root.rollShown
+        sourceComponent: Sheet {
+            id: humanizeSheet
 
-        contentItem: ColumnLayout {
-            spacing: 10
+            objectName: "lowerHumanizePopup"
+            x: (parent?.width ?? 0) - width
+            y: -height - 6
+            margins: 8
+            width: Theme.scaled(338)
+            focus: true
+            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
 
-            Label {
-                text: qsTr("Humanize options")
-                font.pixelSize: Theme.fontBody
-                font.weight: Font.DemiBold
-                color: Theme.ink
-            }
+            contentItem: ColumnLayout {
+                spacing: 10
 
-            Loader {
-                Layout.fillWidth: true
-                active: humanizePopup.visible
-                sourceComponent: TimingPreview {
-                    objectName: "humanizeTimingPreview"
-                    humanize: true
-                    amount: root.lanes?.humanizeAmount ?? 0.35
+                Label {
+                    text: qsTr("Humanize options")
+                    font.pixelSize: Theme.fontBody
+                    font.weight: Font.DemiBold
+                    color: Theme.ink
                 }
-            }
 
-            PercentControl {
-                title: qsTr("Amount (%)")
-                sliderObjectName: "humanizeAmountSlider"
-                stepperObjectName: "humanizeAmountStepper"
-                percent: root.lanes ? Math.round(root.lanes.humanizeAmount * 100) : 35
-                onEdited: nextPercent => {
-                    if (root.lanes)
-                        root.lanes.humanizeAmount = nextPercent / 100.0;
+                Loader {
+                    Layout.fillWidth: true
+                    active: humanizeSheet.visible
+                    sourceComponent: TimingPreview {
+                        objectName: "humanizeTimingPreview"
+                        humanize: true
+                        amount: root.lanes?.humanizeAmount ?? 0.35
+                    }
+                }
+
+                PercentControl {
+                    title: qsTr("Amount (%)")
+                    sliderObjectName: "humanizeAmountSlider"
+                    stepperObjectName: "humanizeAmountStepper"
+                    percent: root.lanes ? Math.round(root.lanes.humanizeAmount * 100) : 35
+                    onEdited: nextPercent => {
+                        if (root.lanes)
+                            root.lanes.humanizeAmount = nextPercent / 100.0;
+                    }
                 }
             }
         }
@@ -1807,7 +1847,8 @@ Rectangle {
         sourceComponent: TracksPane {
             objectName: "tracksPane"
             masterPlace: root.masterPosition
-            masterHost: head.withMaster ? masterHeader : masterButton.shown ? masterPopupHost : null
+            masterHost: head.withMaster ? masterHeader
+                        : trackTools.item?.masterShown ? masterPopup.item?.host ?? null : null
             onMasterMenuRequested: under => {
                 if (under)
                     masterMenu.popup(under, 0, under.height);
@@ -1855,8 +1896,8 @@ Rectangle {
         y: root.paneTop
         width: parent.width
         height: root.paneHeight
-        active: root.activeTab === "instrument"
-        visible: active && root.paned && !instrumentEditor.caretOnDrums
+        active: false
+        visible: root.activeTab === "instrument" && root.paned && !instrumentEditor.caretOnDrums
         sourceComponent: InstrumentPane {
             document: root.document
             editor: instrumentEditor
@@ -1913,1765 +1954,1813 @@ Rectangle {
         }
     }
 
-    // The guide, a step at a time.
-    Loader {
-        id: rollTour
-
-        objectName: "rollTourLoader"
-        y: root.paneTop
-        width: parent.width
-        height: active ? implicitHeight : 0
-        active: root.tourOpen && root.rollShown && !root.rollMini && root.notesLaneItem !== null
-
-        sourceComponent: RollTour {
-            objectName: "rollTour"
-            width: rollTour.width
-            document: root.document
-            roll: rollState
-            lane: root.notesLaneItem
-            looping: root.looping
-            folds: rollState.slim.join() + root.scoreFolded
-            zoom: timeAxis.pixelsPerSecond + "/" + (root.notesLaneItem?.rowHeight ?? 0)
-            shownLanes: root.lanes?.shownLanes.join() ?? ""
-            onCloseRequested: root.tourOpen = false
-        }
+    /// Opens the menu of the notes over `lane` at (`x`, `y`).
+    function openNotesMenu(lane: Item, x: real, y: real, onNote: bool, fretted: bool, canAddHere: bool) {
+        const menu = notesMenu.made();
+        menu.targetLane = lane;
+        menu.overNote = onNote;
+        menu.fretted = fretted;
+        menu.canAddHere = canAddHere;
+        menu.popup(lane, x, y);
     }
-    // What notes are written with, and what is done to those selected.
-    Loader {
-        id: rollStrip
+    LaterMenu {
+        id: notesMenu
 
-        y: rollTour.y + rollTour.height
-        width: parent.width
-        active: root.rollShown && !root.rollMini && root.notesLaneItem !== null
+        sourceComponent: AppMenu {
+            id: notesContextMenu
 
-        sourceComponent: RollStrip {
-            objectName: "rollStrip"
-            width: rollStrip.width
-            document: root.document
-            lane: root.notesLaneItem
-            editor: instrumentEditor
-            roll: rollState
-            gridDen: root.notesGridDen
-            folded: root.notesFolded
-            playedMode: root.lanes?.playedMode ?? false
-            onGridChosen: denominator => root.notesGridDen = denominator
-            onFoldToggled: root.notesFolded = !root.notesFolded
-        }
-    }
-
-    // The ruler: the sections, the measures with their chords, and for a
-    // fretted instrument the hand and its technique (ADR-0487).
-    Rectangle {
-        id: rulerRow
-
-        y: rollStrip.y + rollStrip.height
-        width: parent.width
-        height: visible ? ruler.wantedHeight : 0
-        clip: root.timeWidth > root.timeRoom
-        color: Theme.surface
-        visible: root.rollShown && root.paned && !root.rollMini
-
-        RollHead {
-            objectName: "rollFoldKeys"
-            width: root.rollHead
-            height: ruler.measuresHeight
-            glyph: root.notesLaneItem?.percussion ? Icons.drumPieces
-                 : root.notesLaneItem?.stringRows ? Icons.strings : Icons.keyboardKeys
-            text: root.notesLaneItem?.percussion ? qsTr("Drums")
-                : root.notesLaneItem?.stringRows ? qsTr("Strings") : qsTr("Keyboard")
-            sideways: true
-            folded: rollState.isSlim("keys")
-            thin: root.rollHead < Theme.laneHeader
-            onClicked: rollState.fold("keys", !folded)
-        }
-        Repeater {
-            // Folded, the two rows share one.
-            model: !(ruler.wantedHeight > ruler.measuresHeight) ? []
-                 : ruler.slim ? ["guide"]
-                 : ["hand", "technique"].filter(row => rollState[row])
-
-            delegate: RollHead {
-                required property string modelData
-                required property int index
-
-                objectName: "rollFold_" + modelData
-                y: ruler.measuresHeight + index * height
-                width: root.rollHead
-                height: ruler.slim ? ruler.wantedHeight - ruler.measuresHeight : Theme.scaled(20)
-                glyph: modelData === "technique" ? Icons.strokes : Icons.handPosition
-                text: modelData === "technique" ? qsTr("Technique") : qsTr("Hand")
-                folded: ruler.slim
-                thin: root.rollHead < Theme.laneHeader
-                onClicked: rollState.fold("guide", !rollState.isSlim("guide"))
+            property var selectedNote: ({})
+            property int selectedCount: 0
+            onAboutToShow: {
+                selectedCount = root.document?.rollSelectionCount ?? 0;
+                selectedNote = overNote && root.document ? root.document.selectedNotePreview() : ({});
             }
-        }
-        // A click moves playback there, a drag marks what repeats; the wheel
-        // scrolls, with Ctrl zooms. From the keyboard the song string and the
-        // transport's keys move playback (ADR-0235).
-        RollGuideView {
-            id: ruler
+            previewTitle: selectedNote.pitch ?? (selectedCount > 1 ? qsTr("Selected notes: %1").arg(selectedCount)
+                                                             : root.effectsTrackName)
+            previewDetail: selectedNote.pitch ? [selectedNote.length, qsTr("Velocity %1").arg(selectedNote.velocity)].join(" · ") : ""
+            previewIcon: Icons.notesByClick
+            property var targetLane: null
+            property bool overNote: false
+            property bool fretted: false
+            property bool canAddHere: false
 
-            objectName: "lowerRuler"
-            x: root.rollHead
-            width: root.timeWidth
-            height: parent.height
-            axis: timeAxis
-            document: root.document
-            showSections: rollState.sections
-            showChords: rollState.chords
-            showHand: root.fretAids && rollState.hand
-            showTechnique: root.fretAids && rollState.technique
-            slim: rollState.isSlim("guide") || root.height < Theme.scaled(380)
-            loopFrom: root.loopFrom * root.cursorSpeed
-            loopTo: root.loopTo * root.cursorSpeed
-            looping: root.looping
-            surface: Theme.surface
-            bar: Theme.bar
-            line: Theme.line
-            ink: Theme.ink
-            inkSoft: Theme.inkSoft
-            accent: Theme.accentInk
-            wash: Theme.accentWash
-            warning: Theme.warning
-            font.pixelSize: Theme.fontCaption
-            onSeekRequested: seconds => root.seekRequested(seconds / root.cursorSpeed)
-            onLoopRequested: (from, to) => root.loopRequested(from / root.cursorSpeed,
-                                                              to / root.cursorSpeed)
-        }
-        TimeCut {
-            color: rulerRow.color
-        }
-        WheelHandler {
-            acceptedModifiers: Qt.ControlModifier
-            onWheel: event => root.wheel({
-                modifiers: Qt.ControlModifier,
-                angleDelta: event.angleDelta,
-                x: event.x
-            })
-        }
-        WheelHandler {
-            acceptedModifiers: Qt.NoModifier
-            onWheel: event => root.wheel({
-                modifiers: Qt.NoModifier,
-                angleDelta: event.angleDelta,
-                x: event.x
-            })
-        }
-        Rectangle {
-            x: root.rollHead - 1
-            width: 1
-            height: parent.height
-            color: Theme.line
-        }
-        Rectangle {
-            anchors.bottom: parent.bottom
-            width: parent.width
-            height: 1
-            color: Theme.line
-        }
-    }
-
-    // Strip of folded lanes that hold automation points, shown on demand.
-    Rectangle {
-        id: foldedStrip
-
-        objectName: "foldedAutomationStrip"
-        readonly property bool shown: root.rollShown && !root.rollMini
-                                      && root.lanes !== null
-                                      && root.lanes.hasHiddenWithPoints
-
-        y: rulerRow.y + rulerRow.height
-        width: parent.width
-        height: shown ? 28 : 0
-        visible: shown
-        clip: true
-        color: Theme.bar
-
-        Item {
-            anchors.fill: parent
-            anchors.leftMargin: root.rollHead
-            anchors.rightMargin: 8
-
-            PlainLabel {
-                id: foldedHeading
-
-                anchors.left: parent.left
-                anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("Folded automation:")
-                font.pixelSize: Theme.fontCaption
-                color: Theme.inkSoft
-            }
-            Flickable {
-                id: foldedChips
-
-                anchors.left: foldedHeading.right
-                anchors.leftMargin: 6
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                height: contentWidth > width ? 26 : 22 // its bar under the chips
-                contentWidth: foldedChipRow.width
-                boundsBehavior: Flickable.StopAtBounds
-                clip: true
-                ScrollBar.horizontal: Scroll {
-                    implicitHeight: 3
-                    padding: 0
+            AppMenuItem {
+                command: "roll.delete"
+                previewTitle: notesContextMenu.previewTitle
+                previewDetail: text
+                previewIcon: Icons.trash
+                text: qsTr("Delete note")
+                shown: notesContextMenu.overNote
+                onTriggered: {
+                    if (root.document)
+                        root.document.removeRollSelection();
                 }
-
-                SidewaysWheel { view: foldedChips }
-
-                Row {
-                    id: foldedChipRow
-
-                    spacing: 6
-
-                    Repeater {
-                        model: foldedStrip.shown ? root.lanes.foldedLanesWithPoints : []
-
-                        delegate: Chip {
-                            required property var modelData
-
-                            objectName: "foldedLaneChip_" + modelData.lane
-                            implicitHeight: 22
-                            on: true
-                            text: modelData.name
-                            tip: qsTr("Open %1 lane").arg(modelData.name)
-                            Accessible.role: Accessible.Button
-                            onClicked: root.lanes.show(modelData.lane, true)
-                        }
+            }
+            AppMenuItem {
+                command: "roll.stringUp"
+                text: qsTr("Move to string above")
+                shown: notesContextMenu.overNote && notesContextMenu.fretted
+                enabled: notesContextMenu.fretted
+                onTriggered: {
+                    if (root.document)
+                        root.document.shiftRollString(true);
+                }
+            }
+            AppMenuItem {
+                command: "roll.stringDown"
+                text: qsTr("Move to string below")
+                shown: notesContextMenu.overNote && notesContextMenu.fretted
+                enabled: notesContextMenu.fretted
+                onTriggered: {
+                    if (root.document)
+                        root.document.shiftRollString(false);
+                }
+            }
+            AppMenuItem {
+                command: "edit.copy"
+                text: qsTr("Copy")
+                shown: notesContextMenu.overNote
+                onTriggered: {
+                    if (notesContextMenu.targetLane)
+                        notesContextMenu.targetLane.copyNotes();
+                }
+            }
+            AppMenuItem {
+                command: "roll.transposeUp"
+                previewTitle: notesContextMenu.selectedNote.pitchUp ?? text
+                previewDetail: notesContextMenu.previewTitle
+                text: qsTr("Transpose up")
+                shown: notesContextMenu.overNote
+                onTriggered: {
+                    if (root.document)
+                        root.document.transposeSelection(1);
+                }
+            }
+            AppMenuItem {
+                command: "roll.transposeDown"
+                previewTitle: notesContextMenu.selectedNote.pitchDown ?? text
+                previewDetail: notesContextMenu.previewTitle
+                text: qsTr("Transpose down")
+                shown: notesContextMenu.overNote
+                onTriggered: {
+                    if (root.document)
+                        root.document.transposeSelection(-1);
+                }
+            }
+            AppMenuItem {
+                command: "edit.chooseFrets"
+                text: qsTr("Choose strings and frets")
+                shown: notesContextMenu.overNote
+                enabled: notesContextMenu.fretted
+                onTriggered: {
+                    if (root.document)
+                        root.document.chooseFrets();
+                }
+            }
+            AppMenuItem {
+                command: "roll.quantize"
+                previewIcon: Icons.quantize
+                previewTitle: qsTr("1/%1 · %2 %").arg(root.lanes?.quantizeGridDen ?? 16)
+                                                 .arg(Math.round((root.lanes?.quantizeStrength ?? 1) * 100))
+                previewDetail: qsTr("Swing %1 %").arg(Math.round((root.lanes?.quantizeSwing ?? 0) * 100))
+                text: qsTr("Quantize played starts")
+                shown: notesContextMenu.overNote
+                onTriggered: {
+                    if (root.document) {
+                        const den = root.lanes ? root.lanes.quantizeGridDen : 16;
+                        const strength = root.lanes ? root.lanes.quantizeStrength : 1.0;
+                        const swing = root.lanes ? root.lanes.quantizeSwing : 0.0;
+                        root.document.quantizePlayedStarts(1, den, strength, swing);
                     }
                 }
             }
-        }
-        Rectangle {
-            anchors.bottom: parent.bottom
-            width: parent.width
-            height: 1
-            color: Theme.line
-        }
-    }
-
-    // The lanes, under one grid of the measures and beats.
-    Item {
-        id: laneArea
-
-        // How tall each lane is: the notes take what the others leave, and
-        // where that is too little the others fold, the one last opened last.
-        readonly property var plan: {
-            const others = [];
-            let taken = 0;
-            let least = 0;
-            const count = laneRepeater.made;
-            for (let at = 0; at < count; ++at) {
-                const row = laneRepeater.itemAt(at);
-                if (!row || !row.shown)
-                    continue;
-                if (row.kind === "notes") {
-                    least = root.notesLaneItem?.stringRows ? Theme.scaled(19) * root.notesLaneItem.stringCount
-                                                           : Theme.scaled(116);
-                    continue;
-                }
-                const tall = rollState.isSlim(row.lane) ? root.slimLane : Math.max(row.size, Theme.scaled(52));
-                others.push({ lane: row.lane, height: tall });
-                taken += tall;
-            }
-            if (least > 0) {
-                others.sort((a, b) => (b.lane === root.lastLane) - (a.lane === root.lastLane));
-                for (let at = others.length - 1; at >= 0 && height - taken < least; --at) {
-                    taken -= others[at].height - root.slimLane;
-                    others[at].height = root.slimLane;
-                }
-            }
-            const heights = {};
-            for (const each of others)
-                heights[each.lane] = each.height;
-            heights.notes = Math.max(least, height - taken);
-            return heights;
-        }
-
-        y: foldedStrip.y + foldedStrip.height
-        width: parent.width
-        height: Math.max(0, mapRow.y - y)
-        visible: root.rollShown && root.paned && !root.rollMini
-        clip: root.timeWidth > root.timeRoom
-
-        TimeGrid {
-            objectName: "lowerGrid"
-            x: root.rollHead
-            width: root.timeWidth
-            height: Math.min(parent.height, lanesView.contentHeight)
-            axis: timeAxis
-            measureLine: Theme.line
-            beatLine: Qt.alpha(Theme.line, 0.45)
-        }
-
-        Flickable {
-            id: lanesView
-
-            objectName: "lowerLanes"
-            anchors.fill: parent
-            contentHeight: laneColumn.height
-            boundsBehavior: Flickable.StopAtBounds
-            clip: true
-            ScrollBar.vertical: Scroll {}
-
-            // Ctrl and the wheel zoom; Shift and the wheel, or a sideways
-            // wheel, scroll the time. The wheel alone scrolls the lanes.
-            WheelHandler {
-                acceptedModifiers: Qt.ControlModifier
-                onWheel: event => root.wheel({
-                    modifiers: Qt.ControlModifier,
-                    angleDelta: event.angleDelta,
-                    x: event.x
-                })
-            }
-            // With Shift too, or Alt alone, the rows of the notes.
-            WheelHandler {
-                acceptedModifiers: Qt.ControlModifier | Qt.ShiftModifier
-                onWheel: event => root.zoomRows(event)
-            }
-            WheelHandler {
-                acceptedModifiers: Qt.AltModifier
-                onWheel: event => root.zoomRows(event)
-            }
-            WheelHandler {
-                acceptedModifiers: Qt.ShiftModifier
-                onWheel: event => root.wheel({
-                    modifiers: Qt.NoModifier,
-                    angleDelta: Qt.point(event.angleDelta.y || event.angleDelta.x, 0),
-                    x: event.x
-                })
-            }
-            WheelHandler {
-                orientation: Qt.Horizontal
-                acceptedModifiers: Qt.NoModifier
-                onWheel: event => root.wheel({
-                    modifiers: Qt.NoModifier,
-                    angleDelta: Qt.point(event.angleDelta.x, 0),
-                    x: event.x
-                })
-            }
-
-            Column {
-                id: laneColumn
-
-                width: lanesView.width
-
-                Repeater {
-                    id: laneRepeater
-
-                    /// How many there are, once they are made.
-                    property int made: 0
-
-                    model: root.lanes
-                    onItemAdded: made = count
-                    onItemRemoved: made = count
-
-                    delegate: Item {
-                        id: laneRow
-
-                        required property string lane
-                        required property string name
-                        required property string kind
-                        required property bool shown
-                        required property int size
-                        required property bool hasPoints
-                        required property int effectId
-                        required property string effectParam
-                        required property bool removable
-
-                        /// What the lane has under the pointer.
-                        readonly property string pointing: (dynamicsLoader.item as DynamicsLaneView)?.pointing ?? ""
-                        /// Folded to a line: by hand, or for want of room.
-                        readonly property bool slim: kind !== "notes" && height <= root.slimLane
-
-                        objectName: "lane_" + lane
-                        width: laneColumn.width
-                        height: shown ? laneArea.plan[kind === "notes" ? "notes" : lane] ?? 0 : 0
-                        visible: shown
-
-                        HoverHandler {
-                            enabled: laneRow.kind !== "notes"
-                            onHoveredChanged: {
-                                if (hovered)
-                                    root.pointedLane = laneRow;
-                                else if (root.pointedLane === laneRow)
-                                    root.pointedLane = null;
-                            }
-                        }
-
-                        // The lane's icon and name, which fold it to a line or
-                        // open it; the right button also hides it.
-                        RollHead {
-                            id: laneNames
-
-                            objectName: "lowerFoldLane_" + laneRow.lane
-                            visible: laneRow.kind !== "notes"
-                            width: root.rollHead
-                            height: parent.height
-                            glyph: laneRow.kind === "dynamics" ? Icons.dynamics
-                                 : laneRow.kind === "recording" ? Icons.recording
-                                 : laneRow.kind === "effect" ? Icons.drive
-                                 : laneRow.lane === "pan" ? Icons.pan : Icons.sound
-                            text: laneRow.name
-                            folded: laneRow.slim
-                            thin: root.rollHead < Theme.laneHeader
-                            onClicked: root.turnLane(laneRow.lane, laneRow.slim)
-                            onMenuRequested: laneHeadMenu.openFor(laneRow, laneNames)
-
-                            IconButton {
-                                id: hideButton
-
-                                objectName: "lowerHideLane_" + laneRow.lane
-                                visible: !laneNames.thin && !laneRow.slim
-                                opacity: laneNames.hovered || hovered || activeFocus ? 1 : 0
-                                anchors.right: parent.right
-                                anchors.rightMargin: 3
-                                y: 1
-                                implicitWidth: Theme.scaled(22)
-                                implicitHeight: Theme.scaled(22)
-                                padding: 4
-                                iconPath: laneRow.removable && laneRow.hasPoints
-                                          ? Icons.minus : Icons.close
-                                tip: laneRow.removable && !laneRow.hasPoints
-                                     ? qsTr("Remove the %1 lane").arg(laneRow.name)
-                                     : qsTr("Hide the %1 lane").arg(laneRow.name)
-                                onClicked: laneHeadMenu.hide(laneRow)
-                            }
-                            IconButton {
-                                id: recordingOptionsButton
-
-                                objectName: "recordingOptionsButton"
-                                visible: laneRow.kind === "recording" && !laneRow.slim
-                                anchors.left: parent.left
-                                anchors.leftMargin: 2
-                                y: Theme.scaled(24)
-                                implicitWidth: Theme.scaled(26)
-                                implicitHeight: Theme.scaled(24)
-                                padding: 4
-                                iconPath: Icons.gear
-                                checked: recordingPopover.opened
-                                tip: qsTr("Recording options")
-                                onClicked: {
-                                    recordingPopover.anchorItem = recordingOptionsButton;
-                                    if (recordingPopover.opened)
-                                        recordingPopover.close();
-                                    else
-                                        recordingPopover.open();
-                                }
-                            }
-                            PlainLabel {
-                                anchors.left: recordingOptionsButton.right
-                                anchors.leftMargin: 4
-                                anchors.right: parent.right
-                                anchors.rightMargin: 4
-                                anchors.verticalCenter: recordingOptionsButton.verticalCenter
-                                visible: recordingOptionsButton.visible && !laneNames.thin
-                                         && text.length > 0
-                                text: {
-                                    const ctrl = root.recordingController;
-                                    if (ctrl) {
-                                        if (ctrl.loading)
-                                            return qsTr("Loading…");
-                                        if (ctrl.error.length > 0)
-                                            return ctrl.error;
-                                        if (ctrl.hasRecording)
-                                            return ctrl.recordingName;
-                                    }
-                                    return (recordingLoader.item !== null
-                                            && recordingLoader.item.hasRecording
-                                            && recordingLoader.item.recordingName.length > 0)
-                                           ? recordingLoader.item.recordingName : "";
-                                }
-                                elide: Text.ElideMiddle
-                                font.pixelSize: Theme.fontCaption
-                                color: root.recordingController
-                                       && root.recordingController.error.length > 0
-                                       ? Theme.dangerInk : Theme.inkSoft
-                            }
-                            Rectangle {
-                                anchors.right: parent.right
-                                width: 1
-                                height: parent.height
-                                color: Theme.line
-                            }
-                        }
-                        // The scale, each value's name at the height the drawing
-                        // puts that value.
-                        Item {
-                            x: parent.width - width
-                            z: 1
-                            width: root.rollGutter
-                            height: parent.height
-                            visible: !laneRow.slim && laneRow.kind !== "notes"
-
-                            Repeater {
-                                model: laneRow.kind === "dynamics" && dynamicsLoader.item
-                                       ? dynamicsLoader.item.scaleYs(laneRow.height).map((y, at) => ({
-                                               y: y, text: ["fff", "mf", "ppp"][at] }))
-                                       : mixLoader.item
-                                         ? [{ y: mixLoader.item.scalePad, text: mixLoader.item.maxLabel },
-                                            { y: laneRow.height - mixLoader.item.scalePad,
-                                              text: mixLoader.item.minLabel }] : []
-
-                                delegate: PlainLabel {
-                                    required property var modelData
-
-                                    x: 4
-                                    width: parent.width - x
-                                    y: Math.max(0, Math.min(laneRow.height - height,
-                                                            modelData.y - height / 2))
-                                    text: modelData.text
-                                    fontSizeMode: Text.HorizontalFit
-                                    minimumPixelSize: 8
-                                    elide: Text.ElideRight
-                                    font.pixelSize: Theme.fontCaption
-                                    font.italic: laneRow.kind === "dynamics"
-                                    color: Theme.inkSoft
-                                }
-                            }
-                        }
-                        Loader {
-                            id: notesLoader
-
-                            width: parent.width
-                            height: parent.height
-                            active: laneRow.shown && laneRow.kind === "notes"
-
-                            sourceComponent: Item {
-                                readonly property bool percussion: notesView.percussion
-
-                                WheelHandler {
-                                    orientation: Qt.Vertical
-                                    acceptedModifiers: Qt.NoModifier
-                                    onWheel: event => {
-                                        if (notesView.maxScrollY > 0) {
-                                            notesView.scrollVerticalBy(-event.angleDelta.y / 120
-                                                                       * notesView.rowHeight * 3);
-                                            event.accepted = true;
-                                        } else {
-                                            event.accepted = false;
-                                        }
-                                    }
-                                }
-
-                                PitchHeaderView {
-                                    id: pitchHeader
-
-                                    objectName: "pitchHeader"
-                                    width: root.rollHead
-                                    height: parent.height
-                                    beat: Theme.beatInk
-                                    Component.onCompleted: root.notesHeadItem = pitchHeader
-                                    Component.onDestruction: {
-                                        if (root.notesHeadItem === pitchHeader)
-                                            root.notesHeadItem = null;
-                                    }
-                                    onAuditionRequested: midi => root.noteAuditionRequested(midi)
-                                    notesLane: notesView
-                                    surface: Theme.surface
-                                    lineColour: Theme.line
-                                    ink: Theme.ink
-                                    inkSoft: Theme.inkSoft
-                                    keyShade: Theme.accentWash
-                                    accent: Theme.accentInk
-                                    font.pixelSize: Theme.fontCaption
-
-                                    WheelHandler {
-                                        acceptedModifiers: Qt.ControlModifier
-                                        onWheel: event => root.zoomRows(event)
-                                    }
-                                }
-
-                                NotesLaneView {
-                                    id: notesView
-
-                                    objectName: "notesLane"
-                                    x: root.rollHead
-                                    width: root.timeWidth
-                                    room: root.timeRoom
-                                    height: parent.height
-                                    axis: timeAxis
-                                    document: root.document
-                                    twin: tabLoader.item as NotesLaneView
-                                    folded: root.notesFolded
-                                    gridDenominator: root.notesGridDen
-                                    dimInactiveVoices: root.dimInactiveVoices
-                                    playedMode: root.lanes ? root.lanes.playedMode : false
-                                    guitar: rollState.guitar
-                                    byStrings: rollState.strings
-                                    showLines: rollState.lines
-                                    showNames: rollState.names
-                                    showOthers: rollState.others
-                                    colourByString: rollState.byString
-                                    guide: ruler
-                                    running: root.playing
-                                    stringHues: Theme.stringHues
-                                    beat: Theme.beatInk
-                                    warning: Theme.warning
-                                    trackHues: Theme.trackHues
-                                    surface: Theme.surface
-                                    lineColour: Theme.line
-                                    ink: Theme.ink
-                                    accent: Theme.accentInk
-                                    keyShade: Theme.accentWash
-                                    font.pixelSize: Theme.fontCaption
-                                    activeFocusOnTab: true
-                                    Accessible.role: Accessible.Pane
-                                    Accessible.name: laneRow.name
-                                    FocusRing {}
-                                    Component.onCompleted: root.notesLaneItem = notesView
-                                    Component.onDestruction: {
-                                        if (root.notesLaneItem === notesView)
-                                            root.notesLaneItem = null;
-                                    }
-                                    onContextMenuRequested: (x, y, onNote, fretted, canAddHere) => {
-                                        notesContextMenu.targetLane = notesView;
-                                        notesContextMenu.overNote = onNote;
-                                        notesContextMenu.fretted = fretted;
-                                        notesContextMenu.canAddHere = canAddHere;
-                                        notesContextMenu.popup(notesView, x, y);
-                                    }
-                                }
-
-                                LitNotesView {
-                                    anchors.fill: notesView
-                                    lane: notesView
-                                }
-                                // How many notes lie over and under the rows
-                                // shown, and the rows' scroll bar between them.
-                                Item {
-                                    anchors.right: parent.right
-                                    width: root.rollGutter
-                                    height: parent.height
-
-                                    TimeCut {}
-
-                                    component Hidden: AbstractButton {
-                                        id: hidden
-
-                                        required property bool above
-                                        readonly property int notes: above ? notesView.hiddenAbove
-                                                                           : notesView.hiddenBelow
-
-                                        objectName: above ? "rollHiddenAbove" : "rollHiddenBelow"
-                                        visible: notes > 0
-                                        x: 2
-                                        y: above ? 3 : parent.height - height - 3
-                                        width: parent.width - 4
-                                        height: Theme.scaled(18)
-                                        focusPolicy: Qt.TabFocus
-                                        hoverEnabled: true
-                                        Accessible.name: above ? qsTr("%n note(s) above", "", notes)
-                                                               : qsTr("%n note(s) below", "", notes)
-                                        onClicked: notesView.showHidden(above)
-
-                                        HoverHandler {
-                                            cursorShape: Qt.PointingHandCursor
-                                        }
-                                        background: Rectangle {
-                                            radius: height / 2
-                                            color: hidden.pressed ? Theme.pressed
-                                                 : hidden.hovered ? Theme.accentWash : Theme.bar
-                                            border.width: hidden.visualFocus ? 2 : 1
-                                            border.color: hidden.visualFocus || hidden.hovered
-                                                          ? Theme.accentInk : Theme.line
-                                        }
-                                        contentItem: PlainLabel {
-                                            text: (hidden.above ? "▲" : "▼") + Math.min(99, hidden.notes)
-                                            horizontalAlignment: Text.AlignHCenter
-                                            verticalAlignment: Text.AlignVCenter
-                                            font.pixelSize: Theme.fontCaption
-                                            color: hidden.hovered ? Theme.accentInk : Theme.inkSoft
-                                        }
-                                        ToolTip.visible: hovered
-                                        ToolTip.delay: Theme.tipDelay
-                                        ToolTip.text: Accessible.name
-                                    }
-
-                                    Hidden {
-                                        above: true
-                                    }
-                                    Hidden {
-                                        above: false
-                                    }
-                                    Scroll {
-                                        id: notesScroll
-
-                                        anchors.top: parent.top
-                                        anchors.bottom: parent.bottom
-                                        anchors.topMargin: Theme.scaled(24)
-                                        anchors.bottomMargin: Theme.scaled(24)
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        orientation: Qt.Vertical
-                                        visible: notesView.maxScrollY > 0 && height > Theme.scaled(30)
-                                        size: notesView.contentHeight > 0
-                                              ? Math.min(1, notesView.height / notesView.contentHeight)
-                                              : 1
-                                        Binding on position {
-                                            when: !notesScroll.pressed
-                                            value: notesView.contentHeight > 0
-                                                   ? notesView.scrollY / notesView.contentHeight : 0
-                                        }
-                                        onPositionChanged: {
-                                            if (pressed)
-                                                notesView.scrollRowsTo(position);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        Loader {
-                            id: dynamicsLoader
-
-                            x: root.rollHead
-                            width: root.timeWidth
-                            height: parent.height
-                            active: laneRow.shown && laneRow.kind === "dynamics"
-
-                            sourceComponent: DynamicsLaneView {
-                                id: dynamicsView
-
-                                objectName: "dynamicsLane"
-                                axis: timeAxis
-                                document: root.document
-                                hue: Theme.trackHue(root.document ? root.document.caretTrack : 0)
-                                stringHues: root.fretAids ? Theme.stringHues : []
-                                surface: Theme.surface
-                                lineColour: Theme.line
-                                ink: Theme.ink
-                                inkSoft: Theme.inkSoft
-                                accent: Theme.accentInk
-                                font.pixelSize: Theme.fontCaption
-                                activeFocusOnTab: true
-                                Accessible.role: Accessible.Pane
-                                Accessible.name: laneRow.name
-                                FocusRing {}
-                                onContextMenuRequested: (x, y, hasTarget, currentDynamic,
-                                                         currentHairpin, onWedge,
-                                                         hasCustomVelocity) => {
-                                    dynamicsContextMenu.targetLane = dynamicsView;
-                                    dynamicsContextMenu.hasTarget = hasTarget;
-                                    dynamicsContextMenu.currentDynamic = currentDynamic;
-                                    dynamicsContextMenu.currentHairpin = currentHairpin;
-                                    dynamicsContextMenu.onWedge = onWedge;
-                                    dynamicsContextMenu.hasCustomVelocity = hasCustomVelocity;
-                                    dynamicsContextMenu.popup(dynamicsView, x, y);
-                                }
-                            }
-                        }
-                        Loader {
-                            id: mixLoader
-
-                            x: root.rollHead
-                            width: root.timeWidth
-                            height: parent.height
-                            active: laneRow.shown
-                                    && (laneRow.kind === "mix" || laneRow.kind === "effect")
-
-                            sourceComponent: MixLaneView {
-                                id: mixView
-
-                                objectName: "mixLane_" + laneRow.lane
-                                axis: timeAxis
-                                document: root.document
-                                parameter: laneRow.kind === "effect" ? laneRow.effectParam
-                                                                     : laneRow.lane
-                                effectId: laneRow.effectId
-                                hue: Theme.trackHue(root.document ? root.document.caretTrack : 0)
-                                surface: Theme.surface
-                                lineColour: Theme.line
-                                ink: Theme.ink
-                                font.pixelSize: Theme.fontCaption
-                                activeFocusOnTab: true
-                                Accessible.role: Accessible.Pane
-                                Accessible.name: laneRow.name
-                                FocusRing {}
-                                onContextMenuRequested: (x, y, onPoint, gradual) => {
-                                    mixContextMenu.targetLane = mixView;
-                                    mixContextMenu.onPoint = onPoint;
-                                    mixContextMenu.gradual = gradual;
-                                    mixContextMenu.popup(mixView, x, y);
-                                }
-                            }
-                        }
-                        Loader {
-                            id: recordingLoader
-
-                            x: root.rollHead
-                            width: root.timeWidth
-                            height: parent.height
-                            active: laneRow.shown && laneRow.kind === "recording"
-
-                            sourceComponent: RecordingLaneView {
-                                id: recordingView
-
-                                objectName: "recordingLane"
-                                axis: timeAxis
-                                document: root.document
-                                waveColour: Theme.accent
-                                markerColour: Theme.inkSoft
-                                pinnedMarkerColour: Theme.accentInk
-                                attackColour: Theme.warning
-                                surface: Theme.surface
-                                lineColour: Theme.line
-                                ink: Theme.ink
-                                font.pixelSize: Theme.fontCaption
-                                activeFocusOnTab: true
-                                Accessible.role: Accessible.Pane
-                                Accessible.name: laneRow.name
-                                FocusRing {}
-                                Component.onCompleted: root.recordingLaneItem = recordingView
-                                Component.onDestruction: {
-                                    if (root.recordingLaneItem === recordingView)
-                                        root.recordingLaneItem = null;
-                                }
-                                onContextMenuRequested: (x, y, hasRecording, measure, pinned,
-                                                         recordingSeconds, occurrence) => {
-                                    recordingContextMenu.targetLane = recordingView;
-                                    recordingContextMenu.hasRecording = hasRecording;
-                                    recordingContextMenu.measure = measure;
-                                    recordingContextMenu.occurrence = occurrence;
-                                    recordingContextMenu.pinned = pinned;
-                                    recordingContextMenu.recordingSeconds = recordingSeconds;
-                                    recordingContextMenu.popup(recordingView, x, y);
-                                }
-                            }
-                        }
-                        TimeCut {
-                            visible: laneRow.kind !== "notes" && root.timeWidth > root.timeRoom
-                        }
-                        // A folded lane is looked at, not edited: a click opens it.
-                        MouseArea {
-                            Accessible.ignored: true
-                            x: root.rollHead
-                            width: root.timeRoom
-                            height: parent.height
-                            visible: laneRow.slim
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: laneNames.clicked()
-                        }
-                        Rectangle {
-                            anchors.bottom: parent.bottom
-                            width: parent.width
-                            height: 1
-                            color: Theme.line
-                        }
-                        // The upper edge, dragged to make the lane taller, or so
-                        // low that it folds; with the keyboard on it, Up and
-                        // Down do.
-                        Item {
-                            id: laneEdge
-
-                            function give(tall) {
-                                root.lastLane = laneRow.lane;
-                                rollState.fold(laneRow.lane, tall < Theme.scaled(38));
-                                if (tall >= Theme.scaled(38))
-                                    root.lanes.resize(laneRow.lane, Math.round(
-                                                          Math.max(Theme.scaled(52), tall)));
-                            }
-
-                            y: -3
-                            width: parent.width
-                            height: 6
-                            z: 1
-                            visible: laneRow.kind !== "notes"
-                            activeFocusOnTab: true
-                            Accessible.role: Accessible.Slider
-                            Accessible.name: qsTr("Height of the %1 lane").arg(laneRow.name)
-                            Keys.onUpPressed: give(Math.max(laneRow.height, Theme.scaled(44)) + 8)
-                            Keys.onDownPressed: give(laneRow.height - 8)
-
-                            Rectangle {
-                                y: 2
-                                width: parent.width
-                                height: 2
-                                color: Theme.accentInk
-                                visible: laneEdge.activeFocus || edgeArea.containsMouse
-                                         || edgeArea.pressed
-                            }
-                            MouseArea {
-                                id: edgeArea
-
-                                property real pressedAt: 0
-                                property real sizeAtPress: 0
-
-                                Accessible.ignored: true
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.SizeVerCursor
-                                preventStealing: true
-                                onPressed: mouse => {
-                                    pressedAt = mapToItem(null, mouse.x, mouse.y).y;
-                                    sizeAtPress = laneRow.height;
-                                }
-                                onPositionChanged: mouse => {
-                                    if (!pressed)
-                                        return;
-                                    const by = pressedAt - mapToItem(null, mouse.x, mouse.y).y;
-                                    if (Math.abs(by) > 2)
-                                        laneEdge.give(sizeAtPress + by);
-                                }
-                            }
-                        }
+            AppMenuItem {
+                command: "roll.humanize"
+                previewIcon: Icons.humanize
+                previewTitle: qsTr("%1 %").arg(Math.round((root.lanes?.humanizeAmount ?? 0.35) * 100))
+                previewDetail: notesContextMenu.previewTitle
+                text: qsTr("Humanize notes")
+                shown: notesContextMenu.overNote
+                onTriggered: {
+                    if (root.document) {
+                        root.document.humanizeSelectedNotes(
+                            root.lanes ? root.lanes.humanizeAmount : 0.35);
                     }
                 }
             }
-        }
-        // What does not repeat stands back while a passage does.
-        Repeater {
-            model: root.looping && root.loopTo > root.loopFrom ? 2 : 0
-
-            delegate: Rectangle {
-                required property int index
-                readonly property real edge: Math.max(0, Math.min(root.timeRoom, (
-                    (index === 0 ? root.loopFrom : root.loopTo) * root.cursorSpeed - timeAxis.start)
-                    * timeAxis.pixelsPerSecond))
-
-                x: root.rollHead + (index === 0 ? 0 : edge)
-                width: index === 0 ? edge : root.timeRoom - edge
-                height: parent.height
-                color: Qt.alpha(Theme.desk, 0.45)
+            AppMenuItem {
+                command: "roll.resetTiming"
+                text: qsTr("Reset played timing to notation")
+                shown: notesContextMenu.overNote
+                enabled: root.document ? root.document.hasCustomSelectedTiming : false
+                onTriggered: {
+                    if (root.document)
+                        root.document.resetSelectedTiming();
+                }
             }
-        }
-
-        Label {
-            anchors.centerIn: parent
-            visible: root.lanes && root.lanes.shownLanes.length === 0
-            text: qsTr("No lane is shown: choose some under Lanes.")
-            font.pixelSize: Theme.fontSmall
-            color: Theme.inkSoft
+            AppMenuItem {
+                text: qsTr("Add note here")
+                shown: !notesContextMenu.overNote
+                enabled: notesContextMenu.canAddHere
+                onTriggered: {
+                    if (notesContextMenu.targetLane)
+                        notesContextMenu.targetLane.addContextNote();
+                }
+            }
+            AppMenuItem {
+                command: "edit.paste"
+                text: qsTr("Paste")
+                shown: !notesContextMenu.overNote || (root.document?.canPasteNotes ?? false)
+                enabled: (root.document?.canPasteNotes || root.document?.canPaste) ?? false
+                onTriggered: {
+                    if (notesContextMenu.targetLane)
+                        notesContextMenu.targetLane.pasteAtContext();
+                }
+            }
+            AppMenuSeparator {}
+            AppMenuItem {
+                command: "roll.togglePlayedMode"
+                previewTitle: chosen ? qsTr("Off") : text
+                previewIcon: Icons.pianoRoll
+                text: qsTr("Edit played timing")
+                chosen: root.lanes ? root.lanes.playedMode : false
+                onTriggered: {
+                    if (root.lanes)
+                        root.lanes.playedMode = !root.lanes.playedMode;
+                }
+            }
         }
     }
 
-    // The whole song in little: what of it the panel shows, dragged to move.
-    Item {
-        id: mapRow
+    // The piano roll, made when its tab first shows and then kept (ADR-0496).
+    Loader {
+        id: rollPaneLoader
 
-        readonly property bool slim: rollState.isSlim("map") && !root.rollMini
-
-        width: parent.width
-        height: root.rollMini ? Math.max(0, root.height - root.paneTop) : slim ? root.slimLane : Theme.scaled(48)
-        y: root.height - rollHint.height - height
+        objectName: "rollPaneLoader"
+        anchors.fill: parent
+        active: false
         visible: root.rollShown && root.paned
+        onLoaded: root.notesLaneItem?.centreOnCaret()
+        sourceComponent: Item {
+            // The guide, a step at a time.
+            Loader {
+                id: rollTour
 
-        RollHead {
-            objectName: "rollFoldMap"
-            width: root.rollHead
-            height: parent.height
-            glyph: Icons.songMap
-            text: qsTr("Song")
-            folded: mapRow.slim
-            thin: root.rollHead < Theme.laneHeader
-            enabled: !root.rollMini
-            onClicked: rollState.fold("map", !mapRow.slim)
-        }
-        SongMap {
-            objectName: "songMap"
-            x: root.rollHead
-            width: root.timeRoom
-            height: parent.height
-            axis: timeAxis
-            document: root.document
-            slim: mapRow.slim
-            showSections: rollState.sections
-            stringHues: root.fretAids && rollState.byString ? Theme.stringHues : []
-            alone: root.rollMini
-            loopFrom: root.loopFrom * root.cursorSpeed
-            loopTo: root.loopTo * root.cursorSpeed
-            onSeekRequested: seconds => root.seekRequested(seconds / root.cursorSpeed)
-        }
-    }
-    Loader {
-        id: rollHint
+                objectName: "rollTourLoader"
+                y: root.paneTop
+                width: parent.width
+                height: active ? implicitHeight : 0
+                active: root.tourOpen && root.rollShown && !root.rollMini && root.notesLaneItem !== null
 
-        anchors.bottom: parent.bottom
-        width: parent.width
-        height: active ? Theme.scaled(26) : 0
-        active: root.rollShown && root.restHeight >= Theme.scaled(330)
-
-        sourceComponent: RollHint {
-            objectName: "rollHint"
-            width: rollHint.width
-            lane: root.notesLaneItem
-            keys: root.notesHeadItem
-            guide: ruler
-            document: root.document
-            tour: root.tourOpen
-            said: root.pointedLane ? rollHint.ofLane(root.pointedLane) : null
-            onTourToggled: root.tourOpen = !root.tourOpen
-        }
-
-        // What the lanes under the notes do.
-        function ofLane(row): var {
-            if (row.slim)
-                return { title: row.name, does: [["click", qsTr("its name opens it")]] };
-            if (row.kind === "recording")
-                return { title: row.name, does: [["right", qsTr("more options")]] };
-            if (row.kind !== "dynamics")
-                return { title: row.name, does: [["click", qsTr("put a point")], ["drag", qsTr("move the point")],
-                                                 ["right", qsTr("more options")]] };
-            switch (row.pointing) {
-            case "stalk":
-                return { title: row.name, does: [["drag", qsTr("up or down: how loud")],
-                                                 ["click", qsTr("select the note")]] };
-            case "mark":
-                return { title: row.name, does: [["click", qsTr("change the mark")]] };
-            case "wedge":
-                return { title: row.name, does: [["click", qsTr("turn it round or take it away")]] };
-            }
-            return { title: row.name, does: [["drag", qsTr("draw a crescendo or a diminuendo: the score gets it too")],
-                                             ["right", qsTr("more options")]] };
-        }
-    }
-
-    // Folds a lane, opens it, or takes it from the panel.
-    AppMenu {
-        id: laneHeadMenu
-
-        property var row: null
-
-        function openFor(lane, item) {
-            row = lane;
-            popup(item, 0, Theme.scaled(22));
-        }
-        function hide(lane) {
-            if (lane.removable && !lane.hasPoints)
-                root.lanes.removeEffectLane(lane.lane);
-            else
-                root.lanes.show(lane.lane, false);
-        }
-
-        AppMenuItem {
-            text: laneHeadMenu.row?.slim ? qsTr("Open") : qsTr("Fold to a line")
-            onTriggered: root.turnLane(laneHeadMenu.row.lane, laneHeadMenu.row.slim)
-        }
-        AppMenuItem {
-            text: qsTr("Hide")
-            iconPath: Icons.close
-            onTriggered: laneHeadMenu.hide(laneHeadMenu.row)
-        }
-    }
-
-    // Where playback stands, over the ruler and the lanes.
-    Rectangle {
-        objectName: "lowerCursor"
-        visible: root.rollShown && root.paned && !root.rollMini && timeAxis.cursorShown
-        x: root.rollHead + timeAxis.cursorX - 1
-        y: rulerRow.y
-        width: 2
-        height: laneArea.y + laneArea.height - y
-        color: Theme.beatInk
-    }
-
-    AppMenu {
-        id: notesContextMenu
-
-        property var selectedNote: ({})
-        property int selectedCount: 0
-        onAboutToShow: {
-            selectedCount = root.document?.rollSelectionCount ?? 0;
-            selectedNote = overNote && root.document ? root.document.selectedNotePreview() : ({});
-        }
-        previewTitle: selectedNote.pitch ?? (selectedCount > 1 ? qsTr("Selected notes: %1").arg(selectedCount)
-                                                         : root.effectsTrackName)
-        previewDetail: selectedNote.pitch ? [selectedNote.length, qsTr("Velocity %1").arg(selectedNote.velocity)].join(" · ") : ""
-        previewIcon: Icons.notesByClick
-        property var targetLane: null
-        property bool overNote: false
-        property bool fretted: false
-        property bool canAddHere: false
-
-        AppMenuItem {
-            command: "roll.delete"
-            previewTitle: notesContextMenu.previewTitle
-            previewDetail: text
-            previewIcon: Icons.trash
-            text: qsTr("Delete note")
-            shown: notesContextMenu.overNote
-            onTriggered: {
-                if (root.document)
-                    root.document.removeRollSelection();
-            }
-        }
-        AppMenuItem {
-            command: "roll.stringUp"
-            text: qsTr("Move to string above")
-            shown: notesContextMenu.overNote && notesContextMenu.fretted
-            enabled: notesContextMenu.fretted
-            onTriggered: {
-                if (root.document)
-                    root.document.shiftRollString(true);
-            }
-        }
-        AppMenuItem {
-            command: "roll.stringDown"
-            text: qsTr("Move to string below")
-            shown: notesContextMenu.overNote && notesContextMenu.fretted
-            enabled: notesContextMenu.fretted
-            onTriggered: {
-                if (root.document)
-                    root.document.shiftRollString(false);
-            }
-        }
-        AppMenuItem {
-            command: "edit.copy"
-            text: qsTr("Copy")
-            shown: notesContextMenu.overNote
-            onTriggered: {
-                if (notesContextMenu.targetLane)
-                    notesContextMenu.targetLane.copyNotes();
-            }
-        }
-        AppMenuItem {
-            command: "roll.transposeUp"
-            previewTitle: notesContextMenu.selectedNote.pitchUp ?? text
-            previewDetail: notesContextMenu.previewTitle
-            text: qsTr("Transpose up")
-            shown: notesContextMenu.overNote
-            onTriggered: {
-                if (root.document)
-                    root.document.transposeSelection(1);
-            }
-        }
-        AppMenuItem {
-            command: "roll.transposeDown"
-            previewTitle: notesContextMenu.selectedNote.pitchDown ?? text
-            previewDetail: notesContextMenu.previewTitle
-            text: qsTr("Transpose down")
-            shown: notesContextMenu.overNote
-            onTriggered: {
-                if (root.document)
-                    root.document.transposeSelection(-1);
-            }
-        }
-        AppMenuItem {
-            command: "edit.chooseFrets"
-            text: qsTr("Choose strings and frets")
-            shown: notesContextMenu.overNote
-            enabled: notesContextMenu.fretted
-            onTriggered: {
-                if (root.document)
-                    root.document.chooseFrets();
-            }
-        }
-        AppMenuItem {
-            command: "roll.quantize"
-            previewIcon: Icons.quantize
-            previewTitle: qsTr("1/%1 · %2 %").arg(root.lanes?.quantizeGridDen ?? 16)
-                                             .arg(Math.round((root.lanes?.quantizeStrength ?? 1) * 100))
-            previewDetail: qsTr("Swing %1 %").arg(Math.round((root.lanes?.quantizeSwing ?? 0) * 100))
-            text: qsTr("Quantize played starts")
-            shown: notesContextMenu.overNote
-            onTriggered: {
-                if (root.document) {
-                    const den = root.lanes ? root.lanes.quantizeGridDen : 16;
-                    const strength = root.lanes ? root.lanes.quantizeStrength : 1.0;
-                    const swing = root.lanes ? root.lanes.quantizeSwing : 0.0;
-                    root.document.quantizePlayedStarts(1, den, strength, swing);
+                sourceComponent: RollTour {
+                    objectName: "rollTour"
+                    width: rollTour.width
+                    document: root.document
+                    roll: rollState
+                    lane: root.notesLaneItem
+                    looping: root.looping
+                    folds: rollState.slim.join() + root.scoreFolded
+                    zoom: timeAxis.pixelsPerSecond + "/" + (root.notesLaneItem?.rowHeight ?? 0)
+                    shownLanes: root.lanes?.shownLanes.join() ?? ""
+                    onCloseRequested: root.tourOpen = false
                 }
             }
-        }
-        AppMenuItem {
-            command: "roll.humanize"
-            previewIcon: Icons.humanize
-            previewTitle: qsTr("%1 %").arg(Math.round((root.lanes?.humanizeAmount ?? 0.35) * 100))
-            previewDetail: notesContextMenu.previewTitle
-            text: qsTr("Humanize notes")
-            shown: notesContextMenu.overNote
-            onTriggered: {
-                if (root.document) {
-                    root.document.humanizeSelectedNotes(
-                        root.lanes ? root.lanes.humanizeAmount : 0.35);
-                }
-            }
-        }
-        AppMenuItem {
-            command: "roll.resetTiming"
-            text: qsTr("Reset played timing to notation")
-            shown: notesContextMenu.overNote
-            enabled: root.document ? root.document.hasCustomSelectedTiming : false
-            onTriggered: {
-                if (root.document)
-                    root.document.resetSelectedTiming();
-            }
-        }
-        AppMenuItem {
-            text: qsTr("Add note here")
-            shown: !notesContextMenu.overNote
-            enabled: notesContextMenu.canAddHere
-            onTriggered: {
-                if (notesContextMenu.targetLane)
-                    notesContextMenu.targetLane.addContextNote();
-            }
-        }
-        AppMenuItem {
-            command: "edit.paste"
-            text: qsTr("Paste")
-            shown: !notesContextMenu.overNote || (root.document?.canPasteNotes ?? false)
-            enabled: (root.document?.canPasteNotes || root.document?.canPaste) ?? false
-            onTriggered: {
-                if (notesContextMenu.targetLane)
-                    notesContextMenu.targetLane.pasteAtContext();
-            }
-        }
-        AppMenuSeparator {}
-        AppMenuItem {
-            command: "roll.togglePlayedMode"
-            previewTitle: chosen ? qsTr("Off") : text
-            previewIcon: Icons.pianoRoll
-            text: qsTr("Edit played timing")
-            chosen: root.lanes ? root.lanes.playedMode : false
-            onTriggered: {
-                if (root.lanes)
-                    root.lanes.playedMode = !root.lanes.playedMode;
-            }
-        }
-    }
+            // What notes are written with, and what is done to those selected.
+            Loader {
+                id: rollStrip
 
-    AppMenu {
-        id: mixContextMenu
+                property bool kept: false
 
-        previewTitle: root.effectsTrackName
-        previewDetail: onPoint && gradual ? qsTr("Gradual") : ""
-        previewIcon: Icons.tuning
+                y: rollTour.y + rollTour.height
+                width: parent.width
+                height: root.rollMini ? 0 : implicitHeight
+                active: (root.rollShown && !root.rollMini && root.notesLaneItem !== null) || kept
+                visible: !root.rollMini
+                onLoaded: kept = true
 
-        property var targetLane: null
-        property bool onPoint: false
-        property bool gradual: false
-
-        AppMenuItem {
-            text: qsTr("Gradual")
-            previewTitle: chosen ? qsTr("Off") : text
-            previewDetail: root.effectsTrackName
-            shown: mixContextMenu.onPoint && (mixContextMenu.targetLane?.canGlide ?? true)
-            chosen: mixContextMenu.gradual
-            onTriggered: {
-                if (mixContextMenu.targetLane)
-                    mixContextMenu.targetLane.toggleContextGradual();
-            }
-        }
-        AppMenuItem {
-            text: qsTr("Remove point")
-            previewTitle: root.effectsTrackName
-            previewDetail: text
-            previewIcon: Icons.trash
-            shown: mixContextMenu.onPoint
-            onTriggered: {
-                if (mixContextMenu.targetLane)
-                    mixContextMenu.targetLane.removeContextPoint();
-            }
-        }
-        AppMenuItem {
-            text: qsTr("Add point here")
-            shown: !mixContextMenu.onPoint
-            onTriggered: {
-                if (mixContextMenu.targetLane)
-                    mixContextMenu.targetLane.addContextPoint();
-            }
-        }
-    }
-
-    AppMenu {
-        id: dynamicsContextMenu
-
-        property var note: ({})
-        onAboutToShow: note = root.document ? root.document.selectedNotePreview() : ({})
-        readonly property var marks: ["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"]
-        previewTitle: hasTarget ? marks[currentDynamic] ?? "" : root.effectsTrackName
-        previewDetail: note.pitch ? note.pitch + " · " + velocityLabel(note.velocity) : ""
-        previewIcon: Icons.sound
-
-        function velocityLabel(amount: real): string {
-            return qsTr("Velocity %1").arg(Math.max(1, Math.min(127, Math.round(amount))));
-        }
-
-        property var targetLane: null
-        property bool hasTarget: false
-        property int currentDynamic: 4
-        property int currentHairpin: 0
-        property bool onWedge: false
-        property bool hasCustomVelocity: false
-        readonly property bool canTransformVelocity: root.document
-            ? (hasTarget
-               || root.document.hasRollSelection
-               || root.document.hasSelection
-               || root.document.caretPage >= 0)
-            : false
-
-        AppMenu {
-            id: dynamicSubmenu
-            previewChoices: true
-            previewIcon: Icons.sound
-
-            title: qsTr("Dynamic")
-            enabled: dynamicsContextMenu.hasTarget
-
-            MenuRows {
-                menu: dynamicSubmenu
-                model: dynamicsContextMenu.marks
-
-                delegate: AppMenuItem {
-                    required property int index
-                    required property string modelData
-
-                    text: modelData
-                    previewTitle: modelData
-                    previewDetail: dynamicsContextMenu.previewTitle
-                    chosen: dynamicsContextMenu.hasTarget
-                            && dynamicsContextMenu.currentDynamic === index
-                    enabled: dynamicsContextMenu.hasTarget
-                    onTriggered: {
-                        if (dynamicsContextMenu.targetLane)
-                            dynamicsContextMenu.targetLane.applyContextDynamic(index);
-                    }
-                }
-            }
-        }
-        AppMenuSeparator {}
-        AppMenuItem {
-            text: qsTr("Crescendo")
-            previewTitle: dynamicsContextMenu.previewTitle
-            previewDetail: text
-            previewIcon: Icons.crescendo
-            chosen: dynamicsContextMenu.hasTarget && dynamicsContextMenu.currentHairpin === 1
-            enabled: dynamicsContextMenu.hasTarget
-            onTriggered: {
-                if (dynamicsContextMenu.targetLane)
-                    dynamicsContextMenu.targetLane.applyContextHairpin(1);
-            }
-        }
-        AppMenuItem {
-            text: qsTr("Diminuendo")
-            previewTitle: dynamicsContextMenu.previewTitle
-            previewDetail: text
-            previewIcon: Icons.diminuendo
-            chosen: dynamicsContextMenu.hasTarget && dynamicsContextMenu.currentHairpin === 2
-            enabled: dynamicsContextMenu.hasTarget
-            onTriggered: {
-                if (dynamicsContextMenu.targetLane)
-                    dynamicsContextMenu.targetLane.applyContextHairpin(2);
-            }
-        }
-        AppMenuItem {
-            text: qsTr("No hairpin")
-            previewTitle: dynamicsContextMenu.previewTitle
-            previewDetail: text
-            previewIcon: Icons.sound
-            chosen: dynamicsContextMenu.hasTarget && dynamicsContextMenu.currentHairpin === 0
-            enabled: dynamicsContextMenu.hasTarget
-            onTriggered: {
-                if (dynamicsContextMenu.targetLane)
-                    dynamicsContextMenu.targetLane.applyContextHairpin(0);
-            }
-        }
-        AppMenuSeparator {}
-        AppMenu {
-            id: scaleVelocitiesSubmenu
-            previewTitle: dynamicsContextMenu.previewDetail || title
-            previewIcon: Icons.sound
-
-            title: qsTr("Scale velocities")
-            enabled: dynamicsContextMenu.canTransformVelocity
-
-            MenuRows {
-                menu: scaleVelocitiesSubmenu
-                model: [75, 90, 110, 125]
-
-                delegate: AppMenuItem {
-                    required property int modelData
-
-                    text: qsTr("%1%").arg(modelData)
-                    previewTitle: dynamicsContextMenu.note.pitch
-                                  ? dynamicsContextMenu.velocityLabel(dynamicsContextMenu.note.velocity
-                                                                       * modelData / 100)
-                                  : text
-                    previewDetail: dynamicsContextMenu.previewDetail
-                    enabled: dynamicsContextMenu.canTransformVelocity
-                    onTriggered: {
-                        if (root.document)
-                            root.document.scaleSelectedVelocities(modelData);
-                    }
-                }
-            }
-        }
-        AppMenu {
-            id: offsetVelocitiesSubmenu
-            previewTitle: dynamicsContextMenu.previewDetail || title
-            previewIcon: Icons.sound
-
-            title: qsTr("Offset velocities")
-            enabled: dynamicsContextMenu.canTransformVelocity
-
-            MenuRows {
-                menu: offsetVelocitiesSubmenu
-                model: [-15, -5, 5, 15]
-
-                delegate: AppMenuItem {
-                    required property int modelData
-
-                    text: modelData > 0 ? "+" + modelData : String(modelData)
-                    previewTitle: dynamicsContextMenu.note.pitch
-                                  ? dynamicsContextMenu.velocityLabel(dynamicsContextMenu.note.velocity
-                                                                       + modelData)
-                                  : text
-                    previewDetail: dynamicsContextMenu.previewDetail
-                    enabled: dynamicsContextMenu.canTransformVelocity
-                    onTriggered: {
-                        if (root.document)
-                            root.document.offsetSelectedVelocities(modelData);
-                    }
-                }
-            }
-        }
-        AppMenuItem {
-            text: qsTr("Reset velocity to dynamics")
-            enabled: dynamicsContextMenu.hasCustomVelocity
-                     || (root.document ? root.document.hasCustomSelectedVelocity : false)
-            onTriggered: {
-                if (dynamicsContextMenu.targetLane)
-                    dynamicsContextMenu.targetLane.applyContextResetVelocity();
-            }
-        }
-    }
-
-    FileDialog {
-        id: recordingFileDialog
-
-        title: qsTr("Attach recording")
-        fileMode: FileDialog.OpenFile
-        nameFilters: [
-            qsTr("Audio files (*.wav *.flac *.mp3 *.ogg *.opus *.aiff *.aif)"),
-            qsTr("All files (*)")
-        ]
-        onAccepted: {
-            if (root.recordingController) {
-                root.recordingController.attachFile(selectedFile.toString(),
-                                                    root.currentSongFolder(), true);
-            }
-        }
-    }
-
-    Sheet {
-        id: recordingPopover
-
-        property Item anchorItem: null
-
-        objectName: "recordingPopover"
-        parent: anchorItem ? anchorItem : root
-        x: anchorItem ? anchorItem.width + 6 : 0
-        y: anchorItem ? Math.min(0, anchorItem.height - height) : 0
-        margins: 8
-        width: 280
-        focus: true
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
-
-        contentItem: ColumnLayout {
-            spacing: 10
-
-            Label {
-                text: qsTr("Recording")
-                font.pixelSize: Theme.fontBody
-                font.weight: Font.DemiBold
-                color: Theme.ink
-            }
-
-            PlainLabel {
-                objectName: "recordingStatusLabel"
-                Layout.fillWidth: true
-                elide: Text.ElideMiddle
-                font.pixelSize: Theme.fontSmall
-                color: root.recordingController && root.recordingController.error.length > 0
-                       ? Theme.dangerInk
-                       : root.recordingController && root.recordingController.relocated
-                         ? Theme.accentInk : Theme.inkSoft
-                text: {
-                    const ctrl = root.recordingController;
-                    if (!ctrl)
-                        return qsTr("No recording attached");
-                    if (ctrl.loading)
-                        return qsTr("Loading…");
-                    if (ctrl.error.length > 0)
-                        return ctrl.error;
-                    if (ctrl.hasRecording) {
-                        return ctrl.relocated
-                               ? qsTr("%1 (relocated)").arg(ctrl.recordingName)
-                               : ctrl.recordingName;
-                    }
-                    return qsTr("No recording attached");
+                sourceComponent: RollStrip {
+                    objectName: "rollStrip"
+                    width: rollStrip.width
+                    document: root.document
+                    lane: root.notesLaneItem
+                    editor: instrumentEditor
+                    roll: rollState
+                    gridDen: root.notesGridDen
+                    folded: root.notesFolded
+                    playedMode: root.lanes?.playedMode ?? false
+                    onGridChosen: denominator => root.notesGridDen = denominator
+                    onFoldToggled: root.notesFolded = !root.notesFolded
                 }
             }
 
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 4
+            // The ruler: the sections, the measures with their chords, and for a
+            // fretted instrument the hand and its technique (ADR-0487).
+            Rectangle {
+                id: rulerRow
 
-                RowLayout {
-                    Layout.fillWidth: true
+                y: rollStrip.y + rollStrip.height
+                width: parent.width
+                height: root.rollMini ? 0 : ruler.wantedHeight
+                clip: root.timeWidth > root.timeRoom
+                color: Theme.surface
+                visible: !root.rollMini
 
-                    Label {
-                        text: qsTr("Volume")
-                        font.pixelSize: Theme.fontSmall
-                        color: Theme.inkSoft
-                    }
-                    Item {
-                        Layout.fillWidth: true
-                    }
-                    PlainLabel {
-                        text: qsTr("%1 %").arg(Math.round(recordingVolumeSlider.value * 100))
-                        font.pixelSize: Theme.fontSmall
-                        color: Theme.inkSoft
+                RollHead {
+                    objectName: "rollFoldKeys"
+                    width: root.rollHead
+                    height: ruler.measuresHeight
+                    glyph: root.notesLaneItem?.percussion ? Icons.drumPieces
+                         : root.notesLaneItem?.stringRows ? Icons.strings : Icons.keyboardKeys
+                    text: root.notesLaneItem?.percussion ? qsTr("Drums")
+                        : root.notesLaneItem?.stringRows ? qsTr("Strings") : qsTr("Keyboard")
+                    sideways: true
+                    folded: rollState.isSlim("keys")
+                    thin: root.rollHead < Theme.laneHeader
+                    onClicked: rollState.fold("keys", !folded)
+                }
+                Repeater {
+                    // Folded, the two rows share one.
+                    model: !(ruler.wantedHeight > ruler.measuresHeight) ? []
+                         : ruler.slim ? ["guide"]
+                         : ["hand", "technique"].filter(row => rollState[row])
+
+                    delegate: RollHead {
+                        required property string modelData
+                        required property int index
+
+                        objectName: "rollFold_" + modelData
+                        y: ruler.measuresHeight + index * height
+                        width: root.rollHead
+                        height: ruler.slim ? ruler.wantedHeight - ruler.measuresHeight : Theme.scaled(20)
+                        glyph: modelData === "technique" ? Icons.strokes : Icons.handPosition
+                        text: modelData === "technique" ? qsTr("Technique") : qsTr("Hand")
+                        folded: ruler.slim
+                        thin: root.rollHead < Theme.laneHeader
+                        onClicked: rollState.fold("guide", !rollState.isSlim("guide"))
                     }
                 }
+                // A click moves playback there, a drag marks what repeats; the wheel
+                // scrolls, with Ctrl zooms. From the keyboard the song string and the
+                // transport's keys move playback (ADR-0235).
+                RollGuideView {
+                    id: ruler
 
-                Fader {
-                    id: recordingVolumeSlider
-
-                    objectName: "recordingVolumeSlider"
-                    Layout.fillWidth: true
-                    from: 0.0
-                    to: 2.0
-                    stepSize: 0.01
-                    enabled: root.recordingController !== null
-                    tip: qsTr("Recording volume")
-                    onMoved: {
-                        if (root.recordingController)
-                            root.recordingController.previewVolume(value);
-                    }
-                    onReleased: {
-                        if (root.recordingController)
-                            root.recordingController.setVolume(value);
-                    }
-
-                    Binding {
-                        target: recordingVolumeSlider
-                        property: "value"
-                        value: root.recordingController ? root.recordingController.volume : 0.8
-                        when: !recordingVolumeSlider.pressed
-                        restoreMode: Binding.RestoreNone
-                    }
+                    objectName: "lowerRuler"
+                    x: root.rollHead
+                    width: root.timeWidth
+                    height: parent.height
+                    axis: timeAxis
+                    document: root.document
+                    showSections: rollState.sections
+                    showChords: rollState.chords
+                    showHand: root.fretAids && rollState.hand
+                    showTechnique: root.fretAids && rollState.technique
+                    slim: rollState.isSlim("guide") || root.height < Theme.scaled(380)
+                    loopFrom: root.loopFrom * root.cursorSpeed
+                    loopTo: root.loopTo * root.cursorSpeed
+                    looping: root.looping
+                    surface: Theme.surface
+                    bar: Theme.bar
+                    line: Theme.line
+                    ink: Theme.ink
+                    inkSoft: Theme.inkSoft
+                    accent: Theme.accentInk
+                    wash: Theme.accentWash
+                    warning: Theme.warning
+                    font.pixelSize: Theme.fontCaption
+                    onSeekRequested: seconds => root.seekRequested(seconds / root.cursorSpeed)
+                    onLoopRequested: (from, to) => root.loopRequested(from / root.cursorSpeed,
+                                                                      to / root.cursorSpeed)
+                }
+                TimeCut {
+                    color: rulerRow.color
+                }
+                WheelHandler {
+                    acceptedModifiers: Qt.ControlModifier
+                    onWheel: event => root.wheel({
+                        modifiers: Qt.ControlModifier,
+                        angleDelta: event.angleDelta,
+                        x: event.x
+                    })
+                }
+                WheelHandler {
+                    acceptedModifiers: Qt.NoModifier
+                    onWheel: event => root.wheel({
+                        modifiers: Qt.NoModifier,
+                        angleDelta: event.angleDelta,
+                        x: event.x
+                    })
+                }
+                Rectangle {
+                    x: root.rollHead - 1
+                    width: 1
+                    height: parent.height
+                    color: Theme.line
+                }
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: 1
+                    color: Theme.line
                 }
             }
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
+            // Strip of folded lanes that hold automation points, shown on demand.
+            Rectangle {
+                id: foldedStrip
 
-                IconButton {
-                    objectName: "recordingMutedChip"
-                    iconPath: Icons.muteRecording
-                    Accessible.role: Accessible.CheckBox
-                    Accessible.checked: checked
-                    checked: root.recordingController ? root.recordingController.muted : false
-                    enabled: root.recordingController !== null
-                    tip: qsTr("Mute recording")
-                    onClicked: {
-                        if (root.recordingController)
-                            root.recordingController.setMuted(!root.recordingController.muted);
-                    }
-                }
+                objectName: "foldedAutomationStrip"
+                readonly property bool shown: !root.rollMini && root.lanes !== null
+                                              && root.lanes.hasHiddenWithPoints
+
+                y: rulerRow.y + rulerRow.height
+                width: parent.width
+                height: shown ? 28 : 0
+                visible: shown
+                clip: true
+                color: Theme.bar
 
                 Item {
-                    Layout.fillWidth: true
+                    anchors.fill: parent
+                    anchors.leftMargin: root.rollHead
+                    anchors.rightMargin: 8
+
+                    PlainLabel {
+                        id: foldedHeading
+
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("Folded automation:")
+                        font.pixelSize: Theme.fontCaption
+                        color: Theme.inkSoft
+                    }
+                    Flickable {
+                        id: foldedChips
+
+                        anchors.left: foldedHeading.right
+                        anchors.leftMargin: 6
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        height: contentWidth > width ? 26 : 22 // its bar under the chips
+                        contentWidth: foldedChipRow.width
+                        boundsBehavior: Flickable.StopAtBounds
+                        clip: true
+                        ScrollBar.horizontal: Scroll {
+                            implicitHeight: 3
+                            padding: 0
+                        }
+
+                        SidewaysWheel { view: foldedChips }
+
+                        Row {
+                            id: foldedChipRow
+
+                            spacing: 6
+
+                            Repeater {
+                                model: foldedStrip.shown ? root.lanes.foldedLanesWithPoints : []
+
+                                delegate: Chip {
+                                    required property var modelData
+
+                                    objectName: "foldedLaneChip_" + modelData.lane
+                                    implicitHeight: 22
+                                    on: true
+                                    text: modelData.name
+                                    tip: qsTr("Open %1 lane").arg(modelData.name)
+                                    Accessible.role: Accessible.Button
+                                    onClicked: root.lanes.show(modelData.lane, true)
+                                }
+                            }
+                        }
+                    }
+                }
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: 1
+                    color: Theme.line
                 }
             }
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
+            // The lanes, under one grid of the measures and beats.
+            Item {
+                id: laneArea
+
+                // How tall each lane is: the notes take what the others leave, and
+                // where that is too little the others fold, the one last opened last.
+                readonly property var plan: {
+                    const others = [];
+                    let taken = 0;
+                    let least = 0;
+                    const count = laneRepeater.made;
+                    for (let at = 0; at < count; ++at) {
+                        const row = laneRepeater.itemAt(at);
+                        if (!row || !row.shown)
+                            continue;
+                        if (row.kind === "notes") {
+                            least = root.notesLaneItem?.stringRows ? Theme.scaled(19) * root.notesLaneItem.stringCount
+                                                                   : Theme.scaled(116);
+                            continue;
+                        }
+                        const tall = rollState.isSlim(row.lane) ? root.slimLane : Math.max(row.size, Theme.scaled(52));
+                        others.push({ lane: row.lane, height: tall });
+                        taken += tall;
+                    }
+                    if (least > 0) {
+                        others.sort((a, b) => (b.lane === root.lastLane) - (a.lane === root.lastLane));
+                        for (let at = others.length - 1; at >= 0 && height - taken < least; --at) {
+                            taken -= others[at].height - root.slimLane;
+                            others[at].height = root.slimLane;
+                        }
+                    }
+                    const heights = {};
+                    for (const each of others)
+                        heights[each.lane] = each.height;
+                    heights.notes = Math.max(least, height - taken);
+                    return heights;
+                }
+
+                y: foldedStrip.y + foldedStrip.height
+                width: parent.width
+                height: Math.max(0, mapRow.y - y)
+                visible: !root.rollMini
+                clip: root.timeWidth > root.timeRoom
+
+                TimeGrid {
+                    objectName: "lowerGrid"
+                    x: root.rollHead
+                    width: root.timeWidth
+                    height: Math.min(parent.height, lanesView.contentHeight)
+                    axis: timeAxis
+                    measureLine: Theme.line
+                    beatLine: Qt.alpha(Theme.line, 0.45)
+                }
+
+                Flickable {
+                    id: lanesView
+
+                    objectName: "lowerLanes"
+                    anchors.fill: parent
+                    contentHeight: laneColumn.height
+                    boundsBehavior: Flickable.StopAtBounds
+                    clip: true
+                    ScrollBar.vertical: Scroll {}
+
+                    // Ctrl and the wheel zoom; Shift and the wheel, or a sideways
+                    // wheel, scroll the time. The wheel alone scrolls the lanes.
+                    WheelHandler {
+                        acceptedModifiers: Qt.ControlModifier
+                        onWheel: event => root.wheel({
+                            modifiers: Qt.ControlModifier,
+                            angleDelta: event.angleDelta,
+                            x: event.x
+                        })
+                    }
+                    // With Shift too, or Alt alone, the rows of the notes.
+                    WheelHandler {
+                        acceptedModifiers: Qt.ControlModifier | Qt.ShiftModifier
+                        onWheel: event => root.zoomRows(event)
+                    }
+                    WheelHandler {
+                        acceptedModifiers: Qt.AltModifier
+                        onWheel: event => root.zoomRows(event)
+                    }
+                    WheelHandler {
+                        acceptedModifiers: Qt.ShiftModifier
+                        onWheel: event => root.wheel({
+                            modifiers: Qt.NoModifier,
+                            angleDelta: Qt.point(event.angleDelta.y || event.angleDelta.x, 0),
+                            x: event.x
+                        })
+                    }
+                    WheelHandler {
+                        orientation: Qt.Horizontal
+                        acceptedModifiers: Qt.NoModifier
+                        onWheel: event => root.wheel({
+                            modifiers: Qt.NoModifier,
+                            angleDelta: Qt.point(event.angleDelta.x, 0),
+                            x: event.x
+                        })
+                    }
+
+                    Column {
+                        id: laneColumn
+
+                        width: lanesView.width
+
+                        Repeater {
+                            id: laneRepeater
+
+                            /// How many there are, once they are made.
+                            property int made: 0
+
+                            model: root.lanes
+                            onItemAdded: made = count
+                            onItemRemoved: made = count
+
+                            delegate: Item {
+                                id: laneRow
+
+                                required property string lane
+                                required property string name
+                                required property string kind
+                                required property bool shown
+                                required property int size
+                                required property bool hasPoints
+                                required property int effectId
+                                required property string effectParam
+                                required property bool removable
+
+                                /// What the lane has under the pointer.
+                                readonly property string pointing: (dynamicsLoader.item as DynamicsLaneView)?.pointing ?? ""
+                                /// Folded to a line: by hand, or for want of room.
+                                readonly property bool slim: kind !== "notes" && height <= root.slimLane
+
+                                objectName: "lane_" + lane
+                                width: laneColumn.width
+                                height: shown ? laneArea.plan[kind === "notes" ? "notes" : lane] ?? 0 : 0
+                                visible: shown
+
+                                HoverHandler {
+                                    enabled: laneRow.kind !== "notes"
+                                    onHoveredChanged: {
+                                        if (hovered)
+                                            root.pointedLane = laneRow;
+                                        else if (root.pointedLane === laneRow)
+                                            root.pointedLane = null;
+                                    }
+                                }
+
+                                // The lane's icon and name, which fold it to a line or
+                                // open it; the right button also hides it.
+                                RollHead {
+                                    id: laneNames
+
+                                    objectName: "lowerFoldLane_" + laneRow.lane
+                                    visible: laneRow.kind !== "notes"
+                                    width: root.rollHead
+                                    height: parent.height
+                                    glyph: laneRow.kind === "dynamics" ? Icons.dynamics
+                                         : laneRow.kind === "recording" ? Icons.recording
+                                         : laneRow.kind === "effect" ? Icons.drive
+                                         : laneRow.lane === "pan" ? Icons.pan : Icons.sound
+                                    text: laneRow.name
+                                    folded: laneRow.slim
+                                    thin: root.rollHead < Theme.laneHeader
+                                    onClicked: root.turnLane(laneRow.lane, laneRow.slim)
+                                    onMenuRequested: laneHeadMenu.openFor(laneRow, laneNames)
+
+                                    IconButton {
+                                        id: hideButton
+
+                                        objectName: "lowerHideLane_" + laneRow.lane
+                                        visible: !laneNames.thin && !laneRow.slim
+                                        opacity: laneNames.hovered || hovered || activeFocus ? 1 : 0
+                                        anchors.right: parent.right
+                                        anchors.rightMargin: 3
+                                        y: 1
+                                        implicitWidth: Theme.scaled(22)
+                                        implicitHeight: Theme.scaled(22)
+                                        padding: 4
+                                        iconPath: laneRow.removable && laneRow.hasPoints
+                                                  ? Icons.minus : Icons.close
+                                        tip: laneRow.removable && !laneRow.hasPoints
+                                             ? qsTr("Remove the %1 lane").arg(laneRow.name)
+                                             : qsTr("Hide the %1 lane").arg(laneRow.name)
+                                        onClicked: laneHeadMenu.hide(laneRow)
+                                    }
+                                    IconButton {
+                                        id: recordingOptionsButton
+
+                                        objectName: "recordingOptionsButton"
+                                        visible: laneRow.kind === "recording" && !laneRow.slim
+                                        anchors.left: parent.left
+                                        anchors.leftMargin: 2
+                                        y: Theme.scaled(24)
+                                        implicitWidth: Theme.scaled(26)
+                                        implicitHeight: Theme.scaled(24)
+                                        padding: 4
+                                        iconPath: Icons.gear
+                                        checked: recordingOptions.opened
+                                        tip: qsTr("Recording options")
+                                        onClicked: {
+                                            if (recordingOptions.opened)
+                                                recordingOptions.close();
+                                            else
+                                                recordingOptions.openBy(recordingOptionsButton);
+                                        }
+                                    }
+                                    PlainLabel {
+                                        anchors.left: recordingOptionsButton.right
+                                        anchors.leftMargin: 4
+                                        anchors.right: parent.right
+                                        anchors.rightMargin: 4
+                                        anchors.verticalCenter: recordingOptionsButton.verticalCenter
+                                        visible: recordingOptionsButton.visible && !laneNames.thin
+                                                 && text.length > 0
+                                        text: {
+                                            const ctrl = root.recordingController;
+                                            if (ctrl) {
+                                                if (ctrl.loading)
+                                                    return qsTr("Loading…");
+                                                if (ctrl.error.length > 0)
+                                                    return ctrl.error;
+                                                if (ctrl.hasRecording)
+                                                    return ctrl.recordingName;
+                                            }
+                                            return (recordingLoader.item !== null
+                                                    && recordingLoader.item.hasRecording
+                                                    && recordingLoader.item.recordingName.length > 0)
+                                                   ? recordingLoader.item.recordingName : "";
+                                        }
+                                        elide: Text.ElideMiddle
+                                        font.pixelSize: Theme.fontCaption
+                                        color: root.recordingController
+                                               && root.recordingController.error.length > 0
+                                               ? Theme.dangerInk : Theme.inkSoft
+                                    }
+                                    Rectangle {
+                                        anchors.right: parent.right
+                                        width: 1
+                                        height: parent.height
+                                        color: Theme.line
+                                    }
+                                }
+                                // The scale, each value's name at the height the drawing
+                                // puts that value.
+                                Item {
+                                    x: parent.width - width
+                                    z: 1
+                                    width: root.rollGutter
+                                    height: parent.height
+                                    visible: !laneRow.slim && laneRow.kind !== "notes"
+
+                                    Repeater {
+                                        model: laneRow.kind === "dynamics" && dynamicsLoader.item
+                                               ? dynamicsLoader.item.scaleYs(laneRow.height).map((y, at) => ({
+                                                       y: y, text: ["fff", "mf", "ppp"][at] }))
+                                               : mixLoader.item
+                                                 ? [{ y: mixLoader.item.scalePad, text: mixLoader.item.maxLabel },
+                                                    { y: laneRow.height - mixLoader.item.scalePad,
+                                                      text: mixLoader.item.minLabel }] : []
+
+                                        delegate: PlainLabel {
+                                            required property var modelData
+
+                                            x: 4
+                                            width: parent.width - x
+                                            y: Math.max(0, Math.min(laneRow.height - height,
+                                                                    modelData.y - height / 2))
+                                            text: modelData.text
+                                            fontSizeMode: Text.HorizontalFit
+                                            minimumPixelSize: 8
+                                            elide: Text.ElideRight
+                                            font.pixelSize: Theme.fontCaption
+                                            font.italic: laneRow.kind === "dynamics"
+                                            color: Theme.inkSoft
+                                        }
+                                    }
+                                }
+                                Loader {
+                                    id: notesLoader
+
+                                    width: parent.width
+                                    height: parent.height
+                                    active: laneRow.shown && laneRow.kind === "notes"
+
+                                    sourceComponent: Item {
+                                        readonly property bool percussion: notesView.percussion
+
+                                        WheelHandler {
+                                            orientation: Qt.Vertical
+                                            acceptedModifiers: Qt.NoModifier
+                                            onWheel: event => {
+                                                if (notesView.maxScrollY > 0) {
+                                                    notesView.scrollVerticalBy(-event.angleDelta.y / 120
+                                                                               * notesView.rowHeight * 3);
+                                                    event.accepted = true;
+                                                } else {
+                                                    event.accepted = false;
+                                                }
+                                            }
+                                        }
+
+                                        PitchHeaderView {
+                                            id: pitchHeader
+
+                                            objectName: "pitchHeader"
+                                            width: root.rollHead
+                                            height: parent.height
+                                            beat: Theme.beatInk
+                                            Component.onCompleted: root.notesHeadItem = pitchHeader
+                                            Component.onDestruction: {
+                                                if (root.notesHeadItem === pitchHeader)
+                                                    root.notesHeadItem = null;
+                                            }
+                                            onAuditionRequested: midi => root.noteAuditionRequested(midi)
+                                            notesLane: notesView
+                                            surface: Theme.surface
+                                            lineColour: Theme.line
+                                            ink: Theme.ink
+                                            inkSoft: Theme.inkSoft
+                                            keyShade: Theme.accentWash
+                                            accent: Theme.accentInk
+                                            font.pixelSize: Theme.fontCaption
+
+                                            WheelHandler {
+                                                acceptedModifiers: Qt.ControlModifier
+                                                onWheel: event => root.zoomRows(event)
+                                            }
+                                        }
+
+                                        NotesLaneView {
+                                            id: notesView
+
+                                            objectName: "notesLane"
+                                            x: root.rollHead
+                                            width: root.timeWidth
+                                            room: root.timeRoom
+                                            height: parent.height
+                                            axis: timeAxis
+                                            document: root.document
+                                            twin: tabLoader.item as NotesLaneView
+                                            folded: root.notesFolded
+                                            gridDenominator: root.notesGridDen
+                                            dimInactiveVoices: root.dimInactiveVoices
+                                            playedMode: root.lanes ? root.lanes.playedMode : false
+                                            guitar: rollState.guitar
+                                            byStrings: rollState.strings
+                                            showLines: rollState.lines
+                                            showNames: rollState.names
+                                            showOthers: rollState.others
+                                            colourByString: rollState.byString
+                                            guide: ruler
+                                            running: root.playing
+                                            stringHues: Theme.stringHues
+                                            beat: Theme.beatInk
+                                            warning: Theme.warning
+                                            trackHues: Theme.trackHues
+                                            surface: Theme.surface
+                                            lineColour: Theme.line
+                                            ink: Theme.ink
+                                            accent: Theme.accentInk
+                                            keyShade: Theme.accentWash
+                                            font.pixelSize: Theme.fontCaption
+                                            activeFocusOnTab: true
+                                            Accessible.role: Accessible.Pane
+                                            Accessible.name: laneRow.name
+                                            FocusRing {}
+                                            Component.onCompleted: root.notesLaneItem = notesView
+                                            Component.onDestruction: {
+                                                if (root.notesLaneItem === notesView)
+                                                    root.notesLaneItem = null;
+                                            }
+                                            onContextMenuRequested: (x, y, onNote, fretted, canAddHere) => {
+                                                root.openNotesMenu(notesView, x, y, onNote, fretted, canAddHere);
+                                            }
+                                        }
+
+                                        LitNotesView {
+                                            anchors.fill: notesView
+                                            lane: notesView
+                                        }
+                                        // How many notes lie over and under the rows
+                                        // shown, and the rows' scroll bar between them.
+                                        Item {
+                                            anchors.right: parent.right
+                                            width: root.rollGutter
+                                            height: parent.height
+
+                                            TimeCut {}
+
+                                            component Hidden: AbstractButton {
+                                                id: hidden
+
+                                                required property bool above
+                                                readonly property int notes: above ? notesView.hiddenAbove
+                                                                                   : notesView.hiddenBelow
+
+                                                objectName: above ? "rollHiddenAbove" : "rollHiddenBelow"
+                                                visible: notes > 0
+                                                x: 2
+                                                y: above ? 3 : parent.height - height - 3
+                                                width: parent.width - 4
+                                                height: Theme.scaled(18)
+                                                focusPolicy: Qt.TabFocus
+                                                hoverEnabled: true
+                                                Accessible.name: above ? qsTr("%n note(s) above", "", notes)
+                                                                       : qsTr("%n note(s) below", "", notes)
+                                                onClicked: notesView.showHidden(above)
+
+                                                HoverHandler {
+                                                    cursorShape: Qt.PointingHandCursor
+                                                }
+                                                background: Rectangle {
+                                                    radius: height / 2
+                                                    color: hidden.pressed ? Theme.pressed
+                                                         : hidden.hovered ? Theme.accentWash : Theme.bar
+                                                    border.width: hidden.visualFocus ? 2 : 1
+                                                    border.color: hidden.visualFocus || hidden.hovered
+                                                                  ? Theme.accentInk : Theme.line
+                                                }
+                                                contentItem: PlainLabel {
+                                                    text: (hidden.above ? "▲" : "▼") + Math.min(99, hidden.notes)
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    verticalAlignment: Text.AlignVCenter
+                                                    font.pixelSize: Theme.fontCaption
+                                                    color: hidden.hovered ? Theme.accentInk : Theme.inkSoft
+                                                }
+                                                ToolTip.visible: hovered
+                                                ToolTip.delay: Theme.tipDelay
+                                                ToolTip.text: Accessible.name
+                                            }
+
+                                            Hidden {
+                                                above: true
+                                            }
+                                            Hidden {
+                                                above: false
+                                            }
+                                            Scroll {
+                                                id: notesScroll
+
+                                                anchors.top: parent.top
+                                                anchors.bottom: parent.bottom
+                                                anchors.topMargin: Theme.scaled(24)
+                                                anchors.bottomMargin: Theme.scaled(24)
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                orientation: Qt.Vertical
+                                                visible: notesView.maxScrollY > 0 && height > Theme.scaled(30)
+                                                size: notesView.contentHeight > 0
+                                                      ? Math.min(1, notesView.height / notesView.contentHeight)
+                                                      : 1
+                                                Binding on position {
+                                                    when: !notesScroll.pressed
+                                                    value: notesView.contentHeight > 0
+                                                           ? notesView.scrollY / notesView.contentHeight : 0
+                                                }
+                                                onPositionChanged: {
+                                                    if (pressed)
+                                                        notesView.scrollRowsTo(position);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Loader {
+                                    id: dynamicsLoader
+
+                                    x: root.rollHead
+                                    width: root.timeWidth
+                                    height: parent.height
+                                    active: laneRow.shown && laneRow.kind === "dynamics"
+
+                                    sourceComponent: DynamicsLaneView {
+                                        id: dynamicsView
+
+                                        objectName: "dynamicsLane"
+                                        axis: timeAxis
+                                        document: root.document
+                                        hue: Theme.trackHue(root.document ? root.document.caretTrack : 0)
+                                        stringHues: root.fretAids ? Theme.stringHues : []
+                                        surface: Theme.surface
+                                        lineColour: Theme.line
+                                        ink: Theme.ink
+                                        inkSoft: Theme.inkSoft
+                                        accent: Theme.accentInk
+                                        font.pixelSize: Theme.fontCaption
+                                        activeFocusOnTab: true
+                                        Accessible.role: Accessible.Pane
+                                        Accessible.name: laneRow.name
+                                        FocusRing {}
+                                        onContextMenuRequested: (x, y, hasTarget, currentDynamic,
+                                                                 currentHairpin, onWedge,
+                                                                 hasCustomVelocity) => {
+                                            const menu = dynamicsMenu.made();
+                                            menu.targetLane = dynamicsView;
+                                            menu.hasTarget = hasTarget;
+                                            menu.currentDynamic = currentDynamic;
+                                            menu.currentHairpin = currentHairpin;
+                                            menu.onWedge = onWedge;
+                                            menu.hasCustomVelocity = hasCustomVelocity;
+                                            menu.popup(dynamicsView, x, y);
+                                        }
+                                    }
+                                }
+                                Loader {
+                                    id: mixLoader
+
+                                    x: root.rollHead
+                                    width: root.timeWidth
+                                    height: parent.height
+                                    active: laneRow.shown
+                                            && (laneRow.kind === "mix" || laneRow.kind === "effect")
+
+                                    sourceComponent: MixLaneView {
+                                        id: mixView
+
+                                        objectName: "mixLane_" + laneRow.lane
+                                        axis: timeAxis
+                                        document: root.document
+                                        parameter: laneRow.kind === "effect" ? laneRow.effectParam
+                                                                             : laneRow.lane
+                                        effectId: laneRow.effectId
+                                        hue: Theme.trackHue(root.document ? root.document.caretTrack : 0)
+                                        surface: Theme.surface
+                                        lineColour: Theme.line
+                                        ink: Theme.ink
+                                        font.pixelSize: Theme.fontCaption
+                                        activeFocusOnTab: true
+                                        Accessible.role: Accessible.Pane
+                                        Accessible.name: laneRow.name
+                                        FocusRing {}
+                                        onContextMenuRequested: (x, y, onPoint, gradual) => {
+                                            const menu = mixMenu.made();
+                                            menu.targetLane = mixView;
+                                            menu.onPoint = onPoint;
+                                            menu.gradual = gradual;
+                                            menu.popup(mixView, x, y);
+                                        }
+                                    }
+                                }
+                                Loader {
+                                    id: recordingLoader
+
+                                    x: root.rollHead
+                                    width: root.timeWidth
+                                    height: parent.height
+                                    active: laneRow.shown && laneRow.kind === "recording"
+
+                                    sourceComponent: RecordingLaneView {
+                                        id: recordingView
+
+                                        objectName: "recordingLane"
+                                        axis: timeAxis
+                                        document: root.document
+                                        waveColour: Theme.accent
+                                        markerColour: Theme.inkSoft
+                                        pinnedMarkerColour: Theme.accentInk
+                                        attackColour: Theme.warning
+                                        surface: Theme.surface
+                                        lineColour: Theme.line
+                                        ink: Theme.ink
+                                        font.pixelSize: Theme.fontCaption
+                                        activeFocusOnTab: true
+                                        Accessible.role: Accessible.Pane
+                                        Accessible.name: laneRow.name
+                                        FocusRing {}
+                                        Component.onCompleted: root.recordingLaneItem = recordingView
+                                        Component.onDestruction: {
+                                            if (root.recordingLaneItem === recordingView)
+                                                root.recordingLaneItem = null;
+                                        }
+                                        onContextMenuRequested: (x, y, hasRecording, measure, pinned,
+                                                                 recordingSeconds, occurrence) => {
+                                            const menu = recordingMenu.made();
+                                            menu.targetLane = recordingView;
+                                            menu.hasRecording = hasRecording;
+                                            menu.measure = measure;
+                                            menu.occurrence = occurrence;
+                                            menu.pinned = pinned;
+                                            menu.recordingSeconds = recordingSeconds;
+                                            menu.popup(recordingView, x, y);
+                                        }
+                                    }
+                                }
+                                TimeCut {
+                                    visible: laneRow.kind !== "notes" && root.timeWidth > root.timeRoom
+                                }
+                                // A folded lane is looked at, not edited: a click opens it.
+                                MouseArea {
+                                    Accessible.ignored: true
+                                    x: root.rollHead
+                                    width: root.timeRoom
+                                    height: parent.height
+                                    visible: laneRow.slim
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: laneNames.clicked()
+                                }
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width
+                                    height: 1
+                                    color: Theme.line
+                                }
+                                // The upper edge, dragged to make the lane taller, or so
+                                // low that it folds; with the keyboard on it, Up and
+                                // Down do.
+                                Item {
+                                    id: laneEdge
+
+                                    function give(tall) {
+                                        root.lastLane = laneRow.lane;
+                                        rollState.fold(laneRow.lane, tall < Theme.scaled(38));
+                                        if (tall >= Theme.scaled(38))
+                                            root.lanes.resize(laneRow.lane, Math.round(
+                                                                  Math.max(Theme.scaled(52), tall)));
+                                    }
+
+                                    y: -3
+                                    width: parent.width
+                                    height: 6
+                                    z: 1
+                                    visible: laneRow.kind !== "notes"
+                                    activeFocusOnTab: true
+                                    Accessible.role: Accessible.Slider
+                                    Accessible.name: qsTr("Height of the %1 lane").arg(laneRow.name)
+                                    Keys.onUpPressed: give(Math.max(laneRow.height, Theme.scaled(44)) + 8)
+                                    Keys.onDownPressed: give(laneRow.height - 8)
+
+                                    Rectangle {
+                                        y: 2
+                                        width: parent.width
+                                        height: 2
+                                        color: Theme.accentInk
+                                        visible: laneEdge.activeFocus || edgeArea.containsMouse
+                                                 || edgeArea.pressed
+                                    }
+                                    MouseArea {
+                                        id: edgeArea
+
+                                        property real pressedAt: 0
+                                        property real sizeAtPress: 0
+
+                                        Accessible.ignored: true
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.SizeVerCursor
+                                        preventStealing: true
+                                        onPressed: mouse => {
+                                            pressedAt = mapToItem(null, mouse.x, mouse.y).y;
+                                            sizeAtPress = laneRow.height;
+                                        }
+                                        onPositionChanged: mouse => {
+                                            if (!pressed)
+                                                return;
+                                            const by = pressedAt - mapToItem(null, mouse.x, mouse.y).y;
+                                            if (Math.abs(by) > 2)
+                                                laneEdge.give(sizeAtPress + by);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                // What does not repeat stands back while a passage does.
+                Repeater {
+                    model: root.looping && root.loopTo > root.loopFrom ? 2 : 0
+
+                    delegate: Rectangle {
+                        required property int index
+                        readonly property real edge: Math.max(0, Math.min(root.timeRoom, (
+                            (index === 0 ? root.loopFrom : root.loopTo) * root.cursorSpeed - timeAxis.start)
+                            * timeAxis.pixelsPerSecond))
+
+                        x: root.rollHead + (index === 0 ? 0 : edge)
+                        width: index === 0 ? edge : root.timeRoom - edge
+                        height: parent.height
+                        color: Qt.alpha(Theme.desk, 0.45)
+                    }
+                }
 
                 Label {
-                    Layout.fillWidth: true
-                    text: qsTr("Reference A4 (Hz)")
+                    anchors.centerIn: parent
+                    visible: root.lanes && root.lanes.shownLanes.length === 0
+                    text: qsTr("No lane is shown: choose some under Lanes.")
                     font.pixelSize: Theme.fontSmall
                     color: Theme.inkSoft
                 }
+            }
 
-                Stepper {
-                    id: recordingTuningStepper
+            // The whole song in little: what of it the panel shows, dragged to move.
+            Item {
+                id: mapRow
 
-                    objectName: "recordingTuningStepper"
-                    implicitWidth: 116
-                    from: 415
-                    to: 466
-                    stepSize: 1
-                    enabled: root.recordingController !== null
-                    Accessible.name: qsTr("Reference A4 (Hz)")
-                    textFromValue: (value, locale) => qsTr("%1 Hz").arg(value)
-                    validator: RegularExpressionValidator {
-                        regularExpression: /[0-9]{0,3}\s*([Hh][Zz])?/
+                readonly property bool slim: rollState.isSlim("map") && !root.rollMini
+
+                width: parent.width
+                height: root.rollMini ? Math.max(0, root.height - root.paneTop) : slim ? root.slimLane : Theme.scaled(48)
+                y: root.height - rollHint.height - height
+
+                RollHead {
+                    objectName: "rollFoldMap"
+                    width: root.rollHead
+                    height: parent.height
+                    glyph: Icons.songMap
+                    text: qsTr("Song")
+                    folded: mapRow.slim
+                    thin: root.rollHead < Theme.laneHeader
+                    enabled: !root.rollMini
+                    onClicked: rollState.fold("map", !mapRow.slim)
+                }
+                SongMap {
+                    objectName: "songMap"
+                    x: root.rollHead
+                    width: root.timeRoom
+                    height: parent.height
+                    axis: timeAxis
+                    document: root.document
+                    slim: mapRow.slim
+                    showSections: rollState.sections
+                    stringHues: root.fretAids && rollState.byString ? Theme.stringHues : []
+                    alone: root.rollMini
+                    loopFrom: root.loopFrom * root.cursorSpeed
+                    loopTo: root.loopTo * root.cursorSpeed
+                    onSeekRequested: seconds => root.seekRequested(seconds / root.cursorSpeed)
+                }
+            }
+            Loader {
+                id: rollHint
+
+                readonly property bool fits: root.restHeight >= Theme.scaled(330)
+                property bool kept: false
+
+                anchors.bottom: parent.bottom
+                width: parent.width
+                height: fits ? Theme.scaled(26) : 0
+                active: (root.rollShown && fits) || kept
+                visible: fits
+                onLoaded: kept = true
+
+                sourceComponent: RollHint {
+                    objectName: "rollHint"
+                    width: rollHint.width
+                    lane: root.notesLaneItem
+                    keys: root.notesHeadItem
+                    guide: ruler
+                    document: root.document
+                    tour: root.tourOpen
+                    said: root.pointedLane ? rollHint.ofLane(root.pointedLane) : null
+                    onTourToggled: root.tourOpen = !root.tourOpen
+                }
+
+                // What the lanes under the notes do.
+                function ofLane(row): var {
+                    if (row.slim)
+                        return { title: row.name, does: [["click", qsTr("its name opens it")]] };
+                    if (row.kind === "recording")
+                        return { title: row.name, does: [["right", qsTr("more options")]] };
+                    if (row.kind !== "dynamics")
+                        return { title: row.name, does: [["click", qsTr("put a point")], ["drag", qsTr("move the point")],
+                                                         ["right", qsTr("more options")]] };
+                    switch (row.pointing) {
+                    case "stalk":
+                        return { title: row.name, does: [["drag", qsTr("up or down: how loud")],
+                                                         ["click", qsTr("select the note")]] };
+                    case "mark":
+                        return { title: row.name, does: [["click", qsTr("change the mark")]] };
+                    case "wedge":
+                        return { title: row.name, does: [["click", qsTr("turn it round or take it away")]] };
                     }
-                    onValueModified: {
-                        if (root.recordingController)
-                            root.recordingController.setReferenceA4Hz(value);
-                    }
+                    return { title: row.name, does: [["drag", qsTr("draw a crescendo or a diminuendo: the score gets it too")],
+                                                     ["right", qsTr("more options")]] };
+                }
+            }
 
-                    Binding {
-                        target: recordingTuningStepper
-                        property: "value"
-                        value: root.recordingController
-                               ? Math.round(root.recordingController.referenceA4Hz) : 440
-                        when: !recordingTuningStepper.activeFocus
-                        restoreMode: Binding.RestoreNone
+            // Folds a lane, opens it, or takes it from the panel.
+            LaterMenu {
+                id: laneHeadMenu
+
+                function openFor(lane, item) {
+                    made().row = lane;
+                    popup(item, 0, Theme.scaled(22));
+                }
+                function hide(lane) {
+                    if (lane.removable && !lane.hasPoints)
+                        root.lanes.removeEffectLane(lane.lane);
+                    else
+                        root.lanes.show(lane.lane, false);
+                }
+
+                sourceComponent: AppMenu {
+                    id: laneActions
+
+                    property var row: null
+
+                    AppMenuItem {
+                        text: laneActions.row?.slim ? qsTr("Open") : qsTr("Fold to a line")
+                        onTriggered: root.turnLane(laneActions.row.lane, laneActions.row.slim)
+                    }
+                    AppMenuItem {
+                        text: qsTr("Hide")
+                        iconPath: Icons.close
+                        onTriggered: laneHeadMenu.hide(laneActions.row)
                     }
                 }
             }
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
+            // Where playback stands, over the ruler and the lanes.
+            Rectangle {
+                objectName: "lowerCursor"
+                visible: !root.rollMini && timeAxis.cursorShown
+                x: root.rollHead + timeAxis.cursorX - 1
+                y: rulerRow.y
+                width: 2
+                height: laneArea.y + laneArea.height - y
+                color: Theme.beatInk
+            }
 
-                IconButton {
-                    objectName: "recordingAttachButton"
-                    tip: root.recordingController && root.recordingController.hasRecording
-                          ? qsTr("Replace…") : qsTr("Attach…")
-                    iconPath: Icons.attachRecording
-                    enabled: root.recordingController !== null
-                    onClicked: {
-                        recordingPopover.close();
-                        recordingFileDialog.open();
+            LaterMenu {
+                id: mixMenu
+
+                sourceComponent: AppMenu {
+                    id: mixContextMenu
+
+                    previewTitle: root.effectsTrackName
+                    previewDetail: onPoint && gradual ? qsTr("Gradual") : ""
+                    previewIcon: Icons.tuning
+
+                    property var targetLane: null
+                    property bool onPoint: false
+                    property bool gradual: false
+
+                    AppMenuItem {
+                        text: qsTr("Gradual")
+                        previewTitle: chosen ? qsTr("Off") : text
+                        previewDetail: root.effectsTrackName
+                        shown: mixContextMenu.onPoint && (mixContextMenu.targetLane?.canGlide ?? true)
+                        chosen: mixContextMenu.gradual
+                        onTriggered: {
+                            if (mixContextMenu.targetLane)
+                                mixContextMenu.targetLane.toggleContextGradual();
+                        }
+                    }
+                    AppMenuItem {
+                        text: qsTr("Remove point")
+                        previewTitle: root.effectsTrackName
+                        previewDetail: text
+                        previewIcon: Icons.trash
+                        shown: mixContextMenu.onPoint
+                        onTriggered: {
+                            if (mixContextMenu.targetLane)
+                                mixContextMenu.targetLane.removeContextPoint();
+                        }
+                    }
+                    AppMenuItem {
+                        text: qsTr("Add point here")
+                        shown: !mixContextMenu.onPoint
+                        onTriggered: {
+                            if (mixContextMenu.targetLane)
+                                mixContextMenu.targetLane.addContextPoint();
+                        }
                     }
                 }
+            }
 
-                IconButton {
-                    objectName: "recordingClearButton"
-                    danger: true
-                    tip: qsTr("Clear recording")
-                    iconPath: Icons.trash
-                    enabled: root.recordingController !== null
-                             && (root.recordingController.hasRecording
-                                 || root.recordingController.loading
-                                 || root.recordingController.savedPath.length > 0
-                                 || root.recordingController.error.length > 0)
-                    onClicked: {
-                        if (root.recordingController)
-                            root.recordingController.clearRecording();
-                        recordingPopover.close();
+            LaterMenu {
+                id: dynamicsMenu
+
+                sourceComponent: AppMenu {
+                    id: dynamicsContextMenu
+
+                    property var note: ({})
+                    onAboutToShow: note = root.document ? root.document.selectedNotePreview() : ({})
+                    readonly property var marks: ["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"]
+                    previewTitle: hasTarget ? marks[currentDynamic] ?? "" : root.effectsTrackName
+                    previewDetail: note.pitch ? note.pitch + " · " + velocityLabel(note.velocity) : ""
+                    previewIcon: Icons.sound
+
+                    function velocityLabel(amount: real): string {
+                        return qsTr("Velocity %1").arg(Math.max(1, Math.min(127, Math.round(amount))));
+                    }
+
+                    property var targetLane: null
+                    property bool hasTarget: false
+                    property int currentDynamic: 4
+                    property int currentHairpin: 0
+                    property bool onWedge: false
+                    property bool hasCustomVelocity: false
+                    readonly property bool canTransformVelocity: root.document
+                        ? (hasTarget
+                           || root.document.hasRollSelection
+                           || root.document.hasSelection
+                           || root.document.caretPage >= 0)
+                        : false
+
+                    AppMenu {
+                        id: dynamicSubmenu
+                        previewChoices: true
+                        previewIcon: Icons.sound
+
+                        title: qsTr("Dynamic")
+                        enabled: dynamicsContextMenu.hasTarget
+
+                        MenuRows {
+                            menu: dynamicSubmenu
+                            model: dynamicsContextMenu.marks
+
+                            delegate: AppMenuItem {
+                                required property int index
+                                required property string modelData
+
+                                text: modelData
+                                previewTitle: modelData
+                                previewDetail: dynamicsContextMenu.previewTitle
+                                chosen: dynamicsContextMenu.hasTarget
+                                        && dynamicsContextMenu.currentDynamic === index
+                                enabled: dynamicsContextMenu.hasTarget
+                                onTriggered: {
+                                    if (dynamicsContextMenu.targetLane)
+                                        dynamicsContextMenu.targetLane.applyContextDynamic(index);
+                                }
+                            }
+                        }
+                    }
+                    AppMenuSeparator {}
+                    AppMenuItem {
+                        text: qsTr("Crescendo")
+                        previewTitle: dynamicsContextMenu.previewTitle
+                        previewDetail: text
+                        previewIcon: Icons.crescendo
+                        chosen: dynamicsContextMenu.hasTarget && dynamicsContextMenu.currentHairpin === 1
+                        enabled: dynamicsContextMenu.hasTarget
+                        onTriggered: {
+                            if (dynamicsContextMenu.targetLane)
+                                dynamicsContextMenu.targetLane.applyContextHairpin(1);
+                        }
+                    }
+                    AppMenuItem {
+                        text: qsTr("Diminuendo")
+                        previewTitle: dynamicsContextMenu.previewTitle
+                        previewDetail: text
+                        previewIcon: Icons.diminuendo
+                        chosen: dynamicsContextMenu.hasTarget && dynamicsContextMenu.currentHairpin === 2
+                        enabled: dynamicsContextMenu.hasTarget
+                        onTriggered: {
+                            if (dynamicsContextMenu.targetLane)
+                                dynamicsContextMenu.targetLane.applyContextHairpin(2);
+                        }
+                    }
+                    AppMenuItem {
+                        text: qsTr("No hairpin")
+                        previewTitle: dynamicsContextMenu.previewTitle
+                        previewDetail: text
+                        previewIcon: Icons.sound
+                        chosen: dynamicsContextMenu.hasTarget && dynamicsContextMenu.currentHairpin === 0
+                        enabled: dynamicsContextMenu.hasTarget
+                        onTriggered: {
+                            if (dynamicsContextMenu.targetLane)
+                                dynamicsContextMenu.targetLane.applyContextHairpin(0);
+                        }
+                    }
+                    AppMenuSeparator {}
+                    AppMenu {
+                        id: scaleVelocitiesSubmenu
+                        previewTitle: dynamicsContextMenu.previewDetail || title
+                        previewIcon: Icons.sound
+
+                        title: qsTr("Scale velocities")
+                        enabled: dynamicsContextMenu.canTransformVelocity
+
+                        MenuRows {
+                            menu: scaleVelocitiesSubmenu
+                            model: [75, 90, 110, 125]
+
+                            delegate: AppMenuItem {
+                                required property int modelData
+
+                                text: qsTr("%1%").arg(modelData)
+                                previewTitle: dynamicsContextMenu.note.pitch
+                                              ? dynamicsContextMenu.velocityLabel(dynamicsContextMenu.note.velocity
+                                                                                   * modelData / 100)
+                                              : text
+                                previewDetail: dynamicsContextMenu.previewDetail
+                                enabled: dynamicsContextMenu.canTransformVelocity
+                                onTriggered: {
+                                    if (root.document)
+                                        root.document.scaleSelectedVelocities(modelData);
+                                }
+                            }
+                        }
+                    }
+                    AppMenu {
+                        id: offsetVelocitiesSubmenu
+                        previewTitle: dynamicsContextMenu.previewDetail || title
+                        previewIcon: Icons.sound
+
+                        title: qsTr("Offset velocities")
+                        enabled: dynamicsContextMenu.canTransformVelocity
+
+                        MenuRows {
+                            menu: offsetVelocitiesSubmenu
+                            model: [-15, -5, 5, 15]
+
+                            delegate: AppMenuItem {
+                                required property int modelData
+
+                                text: modelData > 0 ? "+" + modelData : String(modelData)
+                                previewTitle: dynamicsContextMenu.note.pitch
+                                              ? dynamicsContextMenu.velocityLabel(dynamicsContextMenu.note.velocity
+                                                                                   + modelData)
+                                              : text
+                                previewDetail: dynamicsContextMenu.previewDetail
+                                enabled: dynamicsContextMenu.canTransformVelocity
+                                onTriggered: {
+                                    if (root.document)
+                                        root.document.offsetSelectedVelocities(modelData);
+                                }
+                            }
+                        }
+                    }
+                    AppMenuItem {
+                        text: qsTr("Reset velocity to dynamics")
+                        enabled: dynamicsContextMenu.hasCustomVelocity
+                                 || (root.document ? root.document.hasCustomSelectedVelocity : false)
+                        onTriggered: {
+                            if (dynamicsContextMenu.targetLane)
+                                dynamicsContextMenu.targetLane.applyContextResetVelocity();
+                        }
                     }
                 }
             }
-        }
-    }
 
-    AppMenu {
-        id: recordingContextMenu
+            FileDialog {
+                id: recordingFileDialog
 
-        previewTitle: hasRecording ? root.recordingController?.recordingName ?? "" : qsTr("No recording attached")
-        previewDetail: hasRecording ? qsTr("%1 s").arg(recordingSeconds.toFixed(2)) : ""
-        previewIcon: Icons.sound
-
-        property var targetLane: null
-        property bool hasRecording: false
-        property int measure: -1
-        property int occurrence: 0
-        property bool pinned: false
-        property real recordingSeconds: 0
-
-        AppMenuItem {
-            text: recordingContextMenu.hasRecording
-                  ? qsTr("Replace recording…") : qsTr("Attach recording…")
-            enabled: root.recordingController !== null
-            onTriggered: recordingFileDialog.open()
-        }
-        AppMenuItem {
-            text: qsTr("Clear recording")
-            previewTitle: qsTr("No recording attached")
-            previewDetail: recordingContextMenu.previewTitle
-            previewIcon: Icons.trash
-            shown: recordingContextMenu.hasRecording
-            enabled: root.recordingController !== null
-            onTriggered: {
-                if (root.recordingController)
-                    root.recordingController.clearRecording();
-            }
-        }
-        AppMenuSeparator {}
-        AppMenuItem {
-            text: qsTr("Set first downbeat here")
-            previewTitle: recordingContextMenu.previewDetail
-            previewDetail: recordingContextMenu.previewTitle
-            enabled: recordingContextMenu.hasRecording && root.recordingController !== null
-            onTriggered: {
-                if (root.recordingController)
-                    root.recordingController.setFirstDownbeat(
-                        recordingContextMenu.recordingSeconds);
-            }
-        }
-        AppMenuItem {
-            text: recordingContextMenu.measure >= 0
-                  ? qsTr("Pin measure %1 here").arg(recordingContextMenu.measure + 1)
-                  : qsTr("Pin measure here")
-            enabled: recordingContextMenu.hasRecording
-                     && recordingContextMenu.measure >= 0
-                     && root.recordingController !== null
-            onTriggered: {
-                if (root.recordingController) {
-                    root.recordingController.setSyncPoint(
-                        recordingContextMenu.measure, recordingContextMenu.recordingSeconds,
-                        recordingContextMenu.occurrence);
+                title: qsTr("Attach recording")
+                fileMode: FileDialog.OpenFile
+                nameFilters: [
+                    qsTr("Audio files (*.wav *.flac *.mp3 *.ogg *.opus *.aiff *.aif)"),
+                    qsTr("All files (*)")
+                ]
+                onAccepted: {
+                    if (root.recordingController) {
+                        root.recordingController.attachFile(selectedFile.toString(),
+                                                            root.currentSongFolder(), true);
+                    }
                 }
             }
-        }
-        AppMenuItem {
-            text: qsTr("Remove sync point at measure %1").arg(recordingContextMenu.measure + 1)
-            shown: recordingContextMenu.hasRecording
-                   && recordingContextMenu.pinned
-                   && recordingContextMenu.measure >= 0
-            enabled: root.recordingController !== null
-            onTriggered: {
-                if (root.recordingController)
-                    root.recordingController.removeSyncPoint(recordingContextMenu.measure,
-                                                             recordingContextMenu.occurrence);
+
+            LaterMenu {
+                id: recordingOptions
+
+                sourceComponent: Sheet {
+                    id: recordingPopover
+
+                    objectName: "recordingPopover"
+                    x: (parent?.width ?? 0) + 6
+                    y: Math.min(0, (parent?.height ?? 0) - height)
+                    margins: 8
+                    width: 280
+                    focus: true
+                    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+
+                    contentItem: ColumnLayout {
+                        spacing: 10
+
+                        Label {
+                            text: qsTr("Recording")
+                            font.pixelSize: Theme.fontBody
+                            font.weight: Font.DemiBold
+                            color: Theme.ink
+                        }
+
+                        PlainLabel {
+                            objectName: "recordingStatusLabel"
+                            Layout.fillWidth: true
+                            elide: Text.ElideMiddle
+                            font.pixelSize: Theme.fontSmall
+                            color: root.recordingController && root.recordingController.error.length > 0
+                                   ? Theme.dangerInk
+                                   : root.recordingController && root.recordingController.relocated
+                                     ? Theme.accentInk : Theme.inkSoft
+                            text: {
+                                const ctrl = root.recordingController;
+                                if (!ctrl)
+                                    return qsTr("No recording attached");
+                                if (ctrl.loading)
+                                    return qsTr("Loading…");
+                                if (ctrl.error.length > 0)
+                                    return ctrl.error;
+                                if (ctrl.hasRecording) {
+                                    return ctrl.relocated
+                                           ? qsTr("%1 (relocated)").arg(ctrl.recordingName)
+                                           : ctrl.recordingName;
+                                }
+                                return qsTr("No recording attached");
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+
+                            RowLayout {
+                                Layout.fillWidth: true
+
+                                Label {
+                                    text: qsTr("Volume")
+                                    font.pixelSize: Theme.fontSmall
+                                    color: Theme.inkSoft
+                                }
+                                Item {
+                                    Layout.fillWidth: true
+                                }
+                                PlainLabel {
+                                    text: qsTr("%1 %").arg(Math.round(recordingVolumeSlider.value * 100))
+                                    font.pixelSize: Theme.fontSmall
+                                    color: Theme.inkSoft
+                                }
+                            }
+
+                            Fader {
+                                id: recordingVolumeSlider
+
+                                objectName: "recordingVolumeSlider"
+                                Layout.fillWidth: true
+                                from: 0.0
+                                to: 2.0
+                                stepSize: 0.01
+                                enabled: root.recordingController !== null
+                                tip: qsTr("Recording volume")
+                                onMoved: {
+                                    if (root.recordingController)
+                                        root.recordingController.previewVolume(value);
+                                }
+                                onReleased: {
+                                    if (root.recordingController)
+                                        root.recordingController.setVolume(value);
+                                }
+
+                                Binding {
+                                    target: recordingVolumeSlider
+                                    property: "value"
+                                    value: root.recordingController ? root.recordingController.volume : 0.8
+                                    when: !recordingVolumeSlider.pressed
+                                    restoreMode: Binding.RestoreNone
+                                }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            IconButton {
+                                objectName: "recordingMutedChip"
+                                iconPath: Icons.muteRecording
+                                Accessible.role: Accessible.CheckBox
+                                Accessible.checked: checked
+                                checked: root.recordingController ? root.recordingController.muted : false
+                                enabled: root.recordingController !== null
+                                tip: qsTr("Mute recording")
+                                onClicked: {
+                                    if (root.recordingController)
+                                        root.recordingController.setMuted(!root.recordingController.muted);
+                                }
+                            }
+
+                            Item {
+                                Layout.fillWidth: true
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("Reference A4 (Hz)")
+                                font.pixelSize: Theme.fontSmall
+                                color: Theme.inkSoft
+                            }
+
+                            Stepper {
+                                id: recordingTuningStepper
+
+                                objectName: "recordingTuningStepper"
+                                implicitWidth: 116
+                                from: 415
+                                to: 466
+                                stepSize: 1
+                                enabled: root.recordingController !== null
+                                Accessible.name: qsTr("Reference A4 (Hz)")
+                                textFromValue: (value, locale) => qsTr("%1 Hz").arg(value)
+                                validator: RegularExpressionValidator {
+                                    regularExpression: /[0-9]{0,3}\s*([Hh][Zz])?/
+                                }
+                                onValueModified: {
+                                    if (root.recordingController)
+                                        root.recordingController.setReferenceA4Hz(value);
+                                }
+
+                                Binding {
+                                    target: recordingTuningStepper
+                                    property: "value"
+                                    value: root.recordingController
+                                           ? Math.round(root.recordingController.referenceA4Hz) : 440
+                                    when: !recordingTuningStepper.activeFocus
+                                    restoreMode: Binding.RestoreNone
+                                }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            IconButton {
+                                objectName: "recordingAttachButton"
+                                tip: root.recordingController && root.recordingController.hasRecording
+                                      ? qsTr("Replace…") : qsTr("Attach…")
+                                iconPath: Icons.attachRecording
+                                enabled: root.recordingController !== null
+                                onClicked: {
+                                    recordingPopover.close();
+                                    recordingFileDialog.open();
+                                }
+                            }
+
+                            IconButton {
+                                objectName: "recordingClearButton"
+                                danger: true
+                                tip: qsTr("Clear recording")
+                                iconPath: Icons.trash
+                                enabled: root.recordingController !== null
+                                         && (root.recordingController.hasRecording
+                                             || root.recordingController.loading
+                                             || root.recordingController.savedPath.length > 0
+                                             || root.recordingController.error.length > 0)
+                                onClicked: {
+                                    if (root.recordingController)
+                                        root.recordingController.clearRecording();
+                                    recordingPopover.close();
+                                }
+                            }
+                        }
+                    }
+                }
             }
-        }
-        AppMenuSeparator {}
-        AppMenuItem {
-            text: qsTr("Snap to attacks")
-            chosen: recordingContextMenu.targetLane
-                    ? recordingContextMenu.targetLane.snapToAttacks : true
-            enabled: recordingContextMenu.targetLane !== null
-            onTriggered: {
-                if (recordingContextMenu.targetLane)
-                    recordingContextMenu.targetLane.snapToAttacks =
-                        !recordingContextMenu.targetLane.snapToAttacks;
-            }
-        }
-        AppMenuItem {
-            text: qsTr("Muted")
-            previewTitle: recordingContextMenu.previewTitle
-            previewDetail: chosen ? qsTr("%1 %").arg(Math.round((root.recordingController?.volume ?? 0) * 100))
-                                  : text
-            previewIcon: chosen ? Icons.sound : Icons.muteRecording
-            chosen: root.recordingController ? root.recordingController.muted : false
-            enabled: root.recordingController !== null
-            onTriggered: {
-                if (root.recordingController)
-                    root.recordingController.setMuted(!root.recordingController.muted);
-            }
-        }
-        AppMenu {
-            id: referenceTuningSubmenu
-            previewTitle: qsTr("%1 Hz").arg(root.recordingController?.referenceA4Hz ?? 440)
-            previewIcon: Icons.tuning
 
-            title: qsTr("Reference tuning (A4)")
-            enabled: root.recordingController !== null
+            LaterMenu {
+                id: recordingMenu
 
-            MenuRows {
-                menu: referenceTuningSubmenu
-                model: [432, 436, 440, 442, 444]
+                sourceComponent: AppMenu {
+                    id: recordingContextMenu
 
-                delegate: AppMenuItem {
-                    required property int modelData
+                    previewTitle: hasRecording ? root.recordingController?.recordingName ?? "" : qsTr("No recording attached")
+                    previewDetail: hasRecording ? qsTr("%1 s").arg(recordingSeconds.toFixed(2)) : ""
+                    previewIcon: Icons.sound
 
-                    text: qsTr("%1 Hz").arg(modelData)
-                    previewTitle: text
-                    previewDetail: qsTr("%1 Hz").arg(root.recordingController?.referenceA4Hz ?? 440)
-                    chosen: root.recordingController !== null
-                            && Math.abs(root.recordingController.referenceA4Hz - modelData) < 0.25
-                    enabled: root.recordingController !== null
-                    onTriggered: {
-                        if (root.recordingController)
-                            root.recordingController.setReferenceA4Hz(modelData);
+                    property var targetLane: null
+                    property bool hasRecording: false
+                    property int measure: -1
+                    property int occurrence: 0
+                    property bool pinned: false
+                    property real recordingSeconds: 0
+
+                    AppMenuItem {
+                        text: recordingContextMenu.hasRecording
+                              ? qsTr("Replace recording…") : qsTr("Attach recording…")
+                        enabled: root.recordingController !== null
+                        onTriggered: recordingFileDialog.open()
+                    }
+                    AppMenuItem {
+                        text: qsTr("Clear recording")
+                        previewTitle: qsTr("No recording attached")
+                        previewDetail: recordingContextMenu.previewTitle
+                        previewIcon: Icons.trash
+                        shown: recordingContextMenu.hasRecording
+                        enabled: root.recordingController !== null
+                        onTriggered: {
+                            if (root.recordingController)
+                                root.recordingController.clearRecording();
+                        }
+                    }
+                    AppMenuSeparator {}
+                    AppMenuItem {
+                        text: qsTr("Set first downbeat here")
+                        previewTitle: recordingContextMenu.previewDetail
+                        previewDetail: recordingContextMenu.previewTitle
+                        enabled: recordingContextMenu.hasRecording && root.recordingController !== null
+                        onTriggered: {
+                            if (root.recordingController)
+                                root.recordingController.setFirstDownbeat(
+                                    recordingContextMenu.recordingSeconds);
+                        }
+                    }
+                    AppMenuItem {
+                        text: recordingContextMenu.measure >= 0
+                              ? qsTr("Pin measure %1 here").arg(recordingContextMenu.measure + 1)
+                              : qsTr("Pin measure here")
+                        enabled: recordingContextMenu.hasRecording
+                                 && recordingContextMenu.measure >= 0
+                                 && root.recordingController !== null
+                        onTriggered: {
+                            if (root.recordingController) {
+                                root.recordingController.setSyncPoint(
+                                    recordingContextMenu.measure, recordingContextMenu.recordingSeconds,
+                                    recordingContextMenu.occurrence);
+                            }
+                        }
+                    }
+                    AppMenuItem {
+                        text: qsTr("Remove sync point at measure %1").arg(recordingContextMenu.measure + 1)
+                        shown: recordingContextMenu.hasRecording
+                               && recordingContextMenu.pinned
+                               && recordingContextMenu.measure >= 0
+                        enabled: root.recordingController !== null
+                        onTriggered: {
+                            if (root.recordingController)
+                                root.recordingController.removeSyncPoint(recordingContextMenu.measure,
+                                                                         recordingContextMenu.occurrence);
+                        }
+                    }
+                    AppMenuSeparator {}
+                    AppMenuItem {
+                        text: qsTr("Snap to attacks")
+                        chosen: recordingContextMenu.targetLane
+                                ? recordingContextMenu.targetLane.snapToAttacks : true
+                        enabled: recordingContextMenu.targetLane !== null
+                        onTriggered: {
+                            if (recordingContextMenu.targetLane)
+                                recordingContextMenu.targetLane.snapToAttacks =
+                                    !recordingContextMenu.targetLane.snapToAttacks;
+                        }
+                    }
+                    AppMenuItem {
+                        text: qsTr("Muted")
+                        previewTitle: recordingContextMenu.previewTitle
+                        previewDetail: chosen ? qsTr("%1 %").arg(Math.round((root.recordingController?.volume ?? 0) * 100))
+                                              : text
+                        previewIcon: chosen ? Icons.sound : Icons.muteRecording
+                        chosen: root.recordingController ? root.recordingController.muted : false
+                        enabled: root.recordingController !== null
+                        onTriggered: {
+                            if (root.recordingController)
+                                root.recordingController.setMuted(!root.recordingController.muted);
+                        }
+                    }
+                    AppMenu {
+                        id: referenceTuningSubmenu
+                        previewTitle: qsTr("%1 Hz").arg(root.recordingController?.referenceA4Hz ?? 440)
+                        previewIcon: Icons.tuning
+
+                        title: qsTr("Reference tuning (A4)")
+                        enabled: root.recordingController !== null
+
+                        MenuRows {
+                            menu: referenceTuningSubmenu
+                            model: [432, 436, 440, 442, 444]
+
+                            delegate: AppMenuItem {
+                                required property int modelData
+
+                                text: qsTr("%1 Hz").arg(modelData)
+                                previewTitle: text
+                                previewDetail: qsTr("%1 Hz").arg(root.recordingController?.referenceA4Hz ?? 440)
+                                chosen: root.recordingController !== null
+                                        && Math.abs(root.recordingController.referenceA4Hz - modelData) < 0.25
+                                enabled: root.recordingController !== null
+                                onTriggered: {
+                                    if (root.recordingController)
+                                        root.recordingController.setReferenceA4Hz(modelData);
+                                }
+                            }
+                        }
                     }
                 }
             }

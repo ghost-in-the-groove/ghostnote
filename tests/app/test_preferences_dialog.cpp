@@ -499,6 +499,34 @@ TEST_CASE("Settings: the search forgives, offers the value named and clears befo
     checkQuiet();
 }
 
+TEST_CASE("Settings: the rows of a category stay, and those of the others can be made ahead",
+          "[app][preferences][performance]") {
+    SettingsWindow app;
+    app.newSong();
+    app.open();
+    // The one shown is made at once; the rest, which nobody has asked for yet,
+    // one by one as they are asked to be made, until none is left.
+    REQUIRE(app.item(QStringLiteral("prefRow-language")) != nullptr);
+    CHECK(app.item(QStringLiteral("prefRow-atomicSaving")) == nullptr);
+    int made = 0;
+    for (bool more = true; more && made < 50; made += more ? 1 : 0) {
+        REQUIRE(QMetaObject::invokeMethod(app.dialog, "makeMore", Q_RETURN_ARG(bool, more)));
+    }
+    CHECK(made > 5);
+    CHECK(settle([&] { return app.item(QStringLiteral("prefRow-atomicSaving")) != nullptr; }));
+    CHECK_FALSE(app.item(QStringLiteral("prefRow-atomicSaving"))->isVisible());
+
+    app.category(QStringLiteral("score"));
+    const QQuickItem* row = app.item(QStringLiteral("prefRow-zoomFit"));
+    REQUIRE(row != nullptr);
+    CHECK(row->isVisible());
+    app.category(QStringLiteral("editor"));
+    CHECK_FALSE(row->isVisible());
+    app.category(QStringLiteral("score"));
+    CHECK(app.item(QStringLiteral("prefRow-zoomFit")) == row);
+    CHECK(row->isVisible());
+}
+
 TEST_CASE("Settings: what was changed is together, and goes back at once if confirmed",
           "[app][preferences]") {
     const WarningScope warnings;

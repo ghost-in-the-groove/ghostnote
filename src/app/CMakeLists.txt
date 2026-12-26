@@ -413,6 +413,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/RigPathsCard.qml
     qml/RigMiniCard.qml
     qml/EffectHeader.qml
+    qml/LaterMenu.qml
     qml/MenuRows.qml
     qml/MeterStrip.qml
     qml/EffectView.qml
@@ -746,6 +747,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/track_overview.cpp
     src/fallback_fonts.hpp
     src/fallback_fonts.cpp
+    src/quiet_texts.hpp
+    src/quiet_texts.cpp
     src/still_watch.hpp
     src/still_watch.cpp
     src/start_times.hpp

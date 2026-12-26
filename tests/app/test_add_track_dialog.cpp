@@ -518,8 +518,12 @@ TEST_CASE("Add track dialog: opens from closed panel, palette, folded list and d
         }
     }
     // The last track cannot be removed; its menu says why (ADR-0495).
+    auto* menuButton = visualChild(window->contentItem(), QStringLiteral("trackMenuButton"));
+    REQUIRE(menuButton != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(menuButton, "clicked"));
     QObject* menu = window->findChild<QObject*>(QStringLiteral("trackPaneMenu"));
     REQUIRE(menu != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(menu, "close"));
     removeItem = menu->findChild<QObject*>(QStringLiteral("trackRowRemove"));
     REQUIRE(removeItem != nullptr);
     CHECK_FALSE(removeItem->property("enabled").toBool());

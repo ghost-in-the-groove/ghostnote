@@ -1,6 +1,6 @@
-# ADR-0504: A drag on the score shows at every frame
+# 0504. A drag on the score shows at every frame
 
-- Status: accepted
+- Status: Accepted
 - Date: 2026-12-26
 
 ## Context

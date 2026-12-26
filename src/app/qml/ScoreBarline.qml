@@ -36,7 +36,9 @@ MouseArea {
     property int narrow: 49
     property int wide: 201
     property bool stuck: false
-    /// The pointer moved or a layout came since the last width asked for.
+    /// A width was asked for since the last frame, and the pointer moved or a
+    /// layout came after it.
+    property bool asked: false
     property bool stale: false
     /// The measure before it when it is as wide, on the same line.
     readonly property rect mate: dragging && measure > 0 && box.width > 0
@@ -51,7 +53,14 @@ MouseArea {
         narrow = 49;
         wide = 201;
         stuck = false;
-        stale = true;
+        follow();
+    }
+    /// Once a frame, since no more than one width of each shows.
+    function follow() {
+        if (asked)
+            stale = true;
+        else
+            aim();
     }
     function ask(wanted: int) {
         amount = Math.max(50, Math.min(200, wanted));
@@ -59,6 +68,7 @@ MouseArea {
     }
     /// Asks for the width that puts the barline under the pointer, unless it is.
     function aim() {
+        asked = true;
         stale = false;
         if (held) {
             const wanted = initialAmount * (1 + (goal - startX * unitSize) / (initialWidth * unitSize));
@@ -116,10 +126,10 @@ MouseArea {
             measure = -1;
     }
 
-    // Once a frame, since no more than one width of each shows.
     FrameAnimation {
         running: bar.dragging
         onTriggered: {
+            bar.asked = false;
             if (bar.stale)
                 bar.aim();
         }
@@ -132,7 +142,8 @@ MouseArea {
             const area = bar.view.document.measureBox(bar.pageIndex, bar.measure);
             if (area.width > 0) {
                 bar.box = area;
-                bar.stale = true;
+                if (bar.dragging)
+                    bar.follow();
             } else
                 bar.hideTarget();
         }
@@ -182,6 +193,7 @@ MouseArea {
             if (Math.abs(dx) < Qt.styleHints.startDragDistance)
                 return;
             moving = true;
+            asked = stale = false;
             view.beginDrag(bar);
             initialAmount = view.document.spacingAt(measure);
             initialWidth = box.width;

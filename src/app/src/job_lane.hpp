@@ -103,9 +103,8 @@ private:
         ++work_.run;
         // The job's value or its exception, never both: one settling.
         auto settle = [this, generation = request.generation, interim = request.interim,
-                       done = std::move(request.done),
-                       failed = std::move(request.failed)](const Result* value,
-                                                           const std::exception_ptr& failure) {
+                       done = std::move(request.done), failed = std::move(request.failed)](
+                          const Result* value, const std::exception_ptr& failure) {
             running_ = false;
             if (waiting_) { // a newer request: run it instead
                 const bool shows =

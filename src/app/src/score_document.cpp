@@ -6103,6 +6103,13 @@ QVariantList ScoreDocument::layoutMarks(int index) const {
         *pagesSong(), tracks, viewsOf(tracks, trackViews_), tabRhythmsOf(tracks, trackTabRhythms_));
     for (const notation::LayoutMark& mark :
          notation::layoutMarks(*(*pages_)[static_cast<std::size_t>(index)], *pagesSong(), staves)) {
+        // The breaks that hold the lines while a width is tried are no one's.
+        if (preview_ && preview_->spacing && mark.kind != notation::LayoutMarkKind::Room &&
+            mark.kind != notation::LayoutMarkKind::Spacing &&
+            states_.song()->measureLayout(shownScope(), mark.measure).breakBefore ==
+                core::Break::Auto) {
+            continue;
+        }
         const std::string_view kind = notation::markKindName(mark.kind);
         marks.append(
             QVariantMap{{QStringLiteral("kind"),

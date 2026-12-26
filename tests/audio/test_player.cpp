@@ -443,11 +443,17 @@ TEST_CASE("Player: after a seek, the position never reads from before it", "[aud
     player.load(a, sa);
     player.play();
     std::atomic<bool> done{false};
+    // Blocks left to render until the next seek, over a second of song: with the
+    // control thread held up by the system, more would really play past 12 s.
+    std::atomic<int> blocks{0};
     std::thread audio([&] {
         std::vector<float> left(64);
         std::vector<float> right(64);
         while (!done.load()) {
-            player.render(left, right);
+            if (blocks.load() > 0) {
+                blocks.fetch_sub(1);
+                player.render(left, right);
+            }
         }
     });
     int stale = 0;
@@ -455,6 +461,7 @@ TEST_CASE("Player: after a seek, the position never reads from before it", "[aud
         // Forward to 12 s, the position must not be below it; back to 2 s, it
         // must not be the 12 s and more from before.
         const bool forward = i % 2 == 0;
+        blocks.store(1000);
         player.seek(forward ? 12.0 : 2.0);
         for (int read = 0; read < 200; ++read) {
             const double position = player.position();

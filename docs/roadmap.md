@@ -650,6 +650,9 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
         picked with a digit, a click or Ctrl and an arrow; no note moved by
         accident, chords picked by their parts, and how much the score helps
         set at once in Settings (ADR-0503)
+  - [x] Dragging a barline or a selection shows every step: the barline stays
+        under the pointer and its line keeps its measures until it is let go,
+        the selection moves once a frame (ADR-0504)
 - [x] What is marked over the score told apart: the measure, the caret, the
       selection and playback, each in a colour and an opacity the reader chooses;
       beats selected as text is, and notes with a box (ADR-0491)

@@ -330,7 +330,7 @@ struct TabRegion {
     const char* name;
     bool bar;
 };
-constexpr std::array<TabRegion, 13> kTabRegions = {{
+constexpr std::array<TabRegion, 15> kTabRegions = {{
     {"commandBar", true},
     {"songString", true},
     {"toolRow", true},
@@ -339,6 +339,8 @@ constexpr std::array<TabRegion, 13> kTabRegions = {{
     {"effectsPanel", false},
     {"leftDockEdge", false},
     {"scoreView", false},
+    {"lowerPanel", false},
+    {"lowerPanelEdge", false},
     {"songPane", false},
     {"tunerPane", false},
     {"chatPane", false},
@@ -3117,11 +3119,12 @@ void Startup::queuePanelPlaces() {
 // short window it gives way to the score, still open, and comes back as the
 // window grows. Its Effects tab shows the caret's track's chain, an effect
 // added there as a card that its undo takes away (ADR-0413). Closed, it gives
-// the score its room back.
+// the score its room back but for its tabs (ADR-0500).
 void Startup::queueLowerPanel() {
     const auto check = scenario(QStringLiteral("lower panel"), Report::Now);
     struct Before {
         double scoreHeight = 0.0;
+        double tabsHeight = 0.0; // of the panel closed
         double contentHeight = 0.0;
         int rulerPaints = 0;
         int mixPaints = 0;
@@ -3142,6 +3145,10 @@ void Startup::queueLowerPanel() {
         if (auto* view = scoreView()) {
             before->scoreHeight = view->height();
         }
+        if (const auto* tabs = window_->findChild<QQuickItem*>(QStringLiteral("lowerPanel"));
+            tabs != nullptr && tabs->isVisible()) {
+            before->tabsHeight = tabs->height();
+        }
         before->rulerPaints = RollGuideView::paints();
         before->mixPaints = MixLaneView::paints();
         before->notesPaints = NotesLaneView::paints();
@@ -3161,7 +3168,7 @@ void Startup::queueLowerPanel() {
         if (panel == nullptr || view == nullptr) {
             return false;
         }
-        check(view->height() <= before->scoreHeight - panel->height() + 1.0,
+        check(view->height() <= before->scoreHeight + before->tabsHeight - panel->height() + 1.0,
               "the score kept the room it takes");
         auto* grid = window_->findChild<QQuickItem*>(QStringLiteral("lowerGrid"));
         check(grid != nullptr && grid->property("lineCount").toInt() > 0,

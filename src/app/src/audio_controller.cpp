@@ -1311,6 +1311,12 @@ void AudioController::setCountInMeasures(int measures) {
     emit countInChanged();
 }
 
+int AudioController::countInClicksAt(double seconds) const {
+    const auto sequence = document_ != nullptr ? document_->sequence() : nullptr;
+    return sequence ? sequence->countInAt(seconds < sequence->duration() ? seconds : 0.0).perMeasure
+                    : 0;
+}
+
 void AudioController::setClickVolume(int volume) {
     volume = std::clamp(volume, 0, 100);
     if (clickVolume_ == volume) {

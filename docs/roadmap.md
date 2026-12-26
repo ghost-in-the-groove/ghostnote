@@ -951,6 +951,10 @@ limits.
 - [x] The Song panel, an outline of the song (ADR-0499): its name on a card, what
       it starts with as music writes it, its sections with what changes in each,
       and an icon with a piece that lights for every panel
+- [x] A closed lower panel is its tabs, and the right rail no longer repeats them
+      (ADR-0500): icons that say what they open, the count-in's clicks on its
+      button, one chip for the track being worked on whose arrows stay where they
+      are, and the score's four views drawn on the status bar
 - [x] The fretboard and the keyboard: the caret's track on its instrument's
       neck, or on a keyboard for a track without strings, in the lower panel
       beside the piano roll (Guitar Pro's views, loved by players learning a

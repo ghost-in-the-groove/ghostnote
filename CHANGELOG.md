@@ -20,6 +20,16 @@ writes songs.
   its menu. Folded, each part says in a line what is in it.
 - New icons for the Song, Track, tuner and chat panels, and those at the edge of the window
   light a piece while their panel is open, as the lower panel's do.
+- Closed, the lower panel leaves its tabs under the score, and the rail at the right no
+  longer repeats them.
+- New icons for the note effects, the tracks in view, the lyrics, adding a track,
+  quantizing, keeping measures together and more options. The count-in's button says how
+  many clicks sound before the song.
+- The track over the score is a chip in its colour, with arrows to the one before and
+  after that stay where they are. Its list says what each track is and which are not
+  heard.
+- The four ways to see the score, pages or one strip, down or across, are four drawings
+  on the status bar, a click each.
 - The track's panel, made again: its sound, how it is played, its strings and its effects
   one under another, with nothing hidden behind another window. Each string is tuned with
   the arrows beside it, and trying a tuning is one undo step.

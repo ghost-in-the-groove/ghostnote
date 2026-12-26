@@ -9,6 +9,7 @@
 #include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/signature.hpp>
+#include <ghostnote/core/string_choice.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/transpose.hpp>
 #include <ghostnote/notation/caret.hpp>
@@ -20,6 +21,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -53,18 +55,178 @@ std::optional<ScoreNote> pick(ScoreDocument* document, int index, QPointF point)
     return closest;
 }
 
+bool sameBeat(const core::RollNoteRef& a, const core::RollNoteRef& b) {
+    return std::tie(a.track, a.staff, a.measure, a.voice, a.beat) ==
+           std::tie(b.track, b.staff, b.measure, b.voice, b.beat);
+}
+
+// The note under the point, or every one of the chord whose stem is.
+std::vector<ScoreNote> choice(ScoreDocument* document, int index, QPointF point) {
+    if (const std::optional<ScoreNote> note = pick(document, index, point)) {
+        return {*note};
+    }
+    const auto page = document != nullptr ? document->page(index) : nullptr;
+    const auto stem =
+        page ? std::ranges::find_if(page->lines,
+                                    [&](const notation::LineItem& line) {
+                                        const auto [top, bottom] =
+                                            std::minmax(line.from.y, line.to.y);
+                                        return line.role == notation::Role::Stem &&
+                                               std::abs(line.from.x - point.x()) < 0.35 &&
+                                               point.y() > top - 0.2 && point.y() < bottom + 0.2;
+                                    })
+             : decltype(page->lines.begin()){};
+    if (!page || stem == page->lines.end()) {
+        return {};
+    }
+    const auto [top, bottom] = std::minmax(stem->from.y, stem->to.y);
+    std::vector<ScoreNote> all = targets(document, index);
+    std::optional<ScoreNote> head;
+    double best = 1.0;
+    for (const ScoreNote& note : all) {
+        const double away = std::max({top - note.centre.y, note.centre.y - bottom, 0.0});
+        if (std::abs(note.centre.x - stem->from.x) < 1.3 && away < best &&
+            (stem->voice == 0 || stem->voice == note.ref.voice + 1)) {
+            head = note;
+            best = away;
+        }
+    }
+    std::erase_if(all, [&](const ScoreNote& note) {
+        return !head || !sameBeat(note.ref, head->ref) || note.tablature != head->tablature;
+    });
+    return all;
+}
+
+QRectF headBox(const ScoreNote& note) {
+    const double w = note.space * 2;
+    const double h = note.space * 1.45;
+    return {note.centre.x - w / 2, note.centre.y - h / 2, w, h};
+}
+
+QString writtenName(const core::Song& song, const core::RollNoteRef& ref) {
+    const core::Track& track = song.track(ref.track);
+    const core::Note& note = *core::noteAt(song, ref);
+    return pitchText(
+        core::transposed(note.pitch, core::writtenInterval(track.instrument().writtenOffset))
+            .value_or(note.pitch));
+}
+
 } // namespace
+
+bool ScoreNotePicker::drags(ScoreDocument* document, int page, QPointF point, bool any) const {
+    const auto note = pick(document, page, point);
+    return note && (any || std::ranges::binary_search(document->rollSelection(), note->ref));
+}
+
+QVariantMap ScoreNotePicker::under(ScoreDocument* document, int page, QPointF point,
+                                   double cramped) const {
+    const std::vector<ScoreNote> chosen = choice(document, page, point);
+    if (chosen.empty()) {
+        return {};
+    }
+    const core::Song& song = *document->editedSong();
+    const auto isChosen = [&](const core::RollNoteRef& ref) {
+        return std::ranges::contains(chosen, ref, &ScoreNote::ref);
+    };
+    QVariantList boxes;
+    QVariantList crowd;
+    double top = chosen.front().centre.y;
+    double bottom = top;
+    for (const ScoreNote& note : targets(document, page)) {
+        if (isChosen(note.ref)) {
+            boxes.append(headBox(note));
+        }
+        if (sameBeat(note.ref, chosen.front().ref) && note.tablature == chosen.front().tablature) {
+            top = std::min(top, note.centre.y);
+            bottom = std::max(bottom, note.centre.y);
+            const auto& position = core::noteAt(song, note.ref)->position;
+            const QString name = writtenName(song, note.ref);
+            crowd.append(
+                QVariantMap{{QStringLiteral("name"), position ? tr("%1 · string %2, fret %3")
+                                                                    .arg(name)
+                                                                    .arg(int{position->string})
+                                                                    .arg(int{position->fret})
+                                                              : name},
+                            {QStringLiteral("chosen"),
+                             std::ranges::binary_search(document->rollSelection(), note.ref)}});
+        }
+    }
+    if (crowd.size() < 3 || bottom - top > cramped * static_cast<double>(crowd.size() - 1)) {
+        crowd.clear();
+    }
+    const auto notes = static_cast<int>(chosen.size());
+    return {{QStringLiteral("boxes"), boxes},
+            {QStringLiteral("crowd"), crowd},
+            {QStringLiteral("name"), notes == 1
+                                         ? writtenName(song, chosen.front().ref)
+                                         : tr("The whole chord (%n note(s))", nullptr, notes)},
+            {QStringLiteral("chosen"), std::ranges::all_of(chosen, [&](const ScoreNote& note) {
+                 return std::ranges::binary_search(document->rollSelection(), note.ref);
+             })}};
+}
+
+void ScoreNotePicker::chooseOf(ScoreDocument* document, int page, QPointF point, int first,
+                               int last) const {
+    const std::vector<ScoreNote> under = choice(document, page, point);
+    if (under.empty()) {
+        return;
+    }
+    core::RollNoteRef ref = under.front().ref;
+    const auto& notes = document->editedSong()
+                            ->track(ref.track)
+                            .staff(ref.staff)
+                            .measure(ref.measure)
+                            .voices[ref.voice]
+                            .beats[ref.beat]
+                            .notes;
+    std::vector<core::RollNoteRef> chosen;
+    const auto [low, high] = std::minmax(first, last);
+    for (int n = std::max(low, 0); n <= high && n < static_cast<int>(notes.size()); ++n) {
+        ref.note = static_cast<std::size_t>(n);
+        chosen.push_back(ref);
+    }
+    if (document->hasSelection()) {
+        document->clearSelection();
+    }
+    document->setRollSelection(std::move(chosen));
+}
+
+QVariantMap ScoreNotePicker::chordColumn(ScoreDocument* document, int page, QPointF point) const {
+    const std::vector<ScoreNote> all = targets(document, page);
+    const ScoreNote* nearest = nullptr;
+    const auto away = [&](const ScoreNote& note) {
+        return std::max(std::abs(note.centre.x - point.x()) - 1.2, 0.0) * 8 +
+               std::abs(note.centre.y - point.y());
+    };
+    for (const ScoreNote& note : all) {
+        if (nearest == nullptr || away(note) < away(*nearest)) {
+            nearest = &note;
+        }
+    }
+    if (nearest == nullptr || std::abs(nearest->centre.x - point.x()) > 1.2 ||
+        std::ranges::count_if(all, [&](const ScoreNote& note) {
+            return note.tablature == nearest->tablature && sameBeat(note.ref, nearest->ref);
+        }) < 2) {
+        return {};
+    }
+    return {{QStringLiteral("left"), nearest->centre.x - 1.2},
+            {QStringLiteral("right"), nearest->centre.x + 1.2}};
+}
 
 bool ScoreNotePicker::hit(ScoreDocument* document, int page, QPointF point) const {
     return pick(document, page, point).has_value();
 }
 
 bool ScoreNotePicker::tap(ScoreDocument* document, int page, QPointF point, int modifiers) const {
-    const auto note = pick(document, page, point);
-    if (!note) {
+    const std::vector<ScoreNote> notes = choice(document, page, point);
+    if (notes.empty()) {
         return false;
     }
-    const auto& ref = note->ref;
+    const auto& ref = notes.front().ref;
+    if (notes.size() > 1) {
+        chooseOf(document, page, point, 0, static_cast<int>(notes.size()) - 1);
+        return true;
+    }
     if (document->hasSelection()) {
         document->clearSelection();
     }
@@ -129,9 +291,7 @@ QVariantList ScoreNotePicker::boxes(ScoreDocument* document, int page) const {
     // The document keeps its selection in the order of the song.
     for (const auto& note : targets(document, page)) {
         if (std::ranges::binary_search(document->rollSelection(), note.ref)) {
-            const double w = note.space * 2;
-            const double h = note.space * 1.45;
-            result.append(QRectF(note.centre.x - w / 2, note.centre.y - h / 2, w, h));
+            result.append(headBox(note));
         }
     }
     return result;
@@ -243,14 +403,31 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
     auto measure = ref.measure;
     auto offset = note->offset;
     int key = note->key;
+    // Strings down, on a tablature, where the note sounds the same.
+    int strings = 0;
+    QPointF landing(note->centre.x, note->centre.y);
     // Another lane of the kit whose stroke sounds the same key.
     bool restrike = false;
     const bool drums = track.instrument().kind == core::InstrumentKind::Percussion ||
                        staff.clefAt(ref.measure) == core::Clef::Percussion;
     if (vertical && !copy) {
         const int steps = static_cast<int>(std::lround((from.y() - to.y()) / note->space));
-        if (!drums) {
-            key += steps;
+        if (!drums && note->tablature) {
+            strings = steps * -1;
+            landing.ry() += strings * note->space;
+        } else if (!drums) {
+            // The line or the space pointed at, with the key's accidental.
+            const int lines = static_cast<int>(std::lround(2 * (from.y() - to.y()) / note->space));
+            const std::optional<core::Pitch> pitch =
+                lines == 0
+                    ? std::nullopt
+                    : core::pitchWritten(song, core::caretOn(song, ref),
+                                         notation::writtenStep(song, ref).value_or(0) + lines);
+            if (lines != 0 && !pitch) {
+                return reject(ScoreDocument::refusalText(core::Refusal::OutOfRange));
+            }
+            key = pitch ? pitch->midiNumber() : key;
+            landing.ry() -= lines * note->space / 2;
         } else if (steps != 0) {
             // From the lane of its stroke, which the key it sounds may not be.
             const int lane = core::drumLane(beat.notes[ref.note]);
@@ -276,7 +453,8 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
         const auto& voice = staff.measure(measure).voices[ref.voice];
         offset = target->beat < voice.beats.size() ? voice.startOf(target->beat) : voice.length();
     }
-    if (measure == ref.measure && offset == note->offset && key == note->key && !restrike) {
+    if (measure == ref.measure && offset == note->offset && key == note->key && !restrike &&
+        strings == 0) {
         return {};
     }
     // The whole selection goes with a note of it. A hit goes to another drum
@@ -294,9 +472,10 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
     }
     try {
         const auto by = core::writtenDistance(song, ref, measure, offset);
-        auto edit = copy       ? core::copyNotes(song, notes, by)
-                    : restrike ? core::restrikeNotes(song, notes, key)
-                               : core::moveNotes(song, notes, by, key - note->key);
+        auto edit = copy           ? core::copyNotes(song, notes, by)
+                    : strings != 0 ? core::moveNotesAcross(song, notes, by, 0, strings)
+                    : restrike     ? core::restrikeNotes(song, notes, key)
+                                   : core::moveNotes(song, notes, by, key - note->key);
         if (edit.refused) {
             return reject(ScoreDocument::refusalText(*edit.refused));
         }
@@ -326,10 +505,23 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
                          .arg(QString::fromStdString(offset.toString()),
                               QString::fromStdString(length.toString()));
         }
-        if (apply) {
-            document->takeNotes(std::move(edit));
+        QVariantMap result{{QStringLiteral("key"), key}, {QStringLiteral("label"), label}};
+        if (vertical && !copy && !drums) {
+            result.insert(QStringLiteral("at"), landing);
         }
-        return {{QStringLiteral("key"), key}, {QStringLiteral("label"), label}};
+        if (apply) {
+            const QString was = drums ? QString() : writtenName(song, ref);
+            const auto moved = static_cast<int>(notes.size());
+            if (document->takeNotes(std::move(edit)) && !copy) {
+                result.insert(
+                    QStringLiteral("done"),
+                    moved > 1 || drums || !vertical ? tr("%n note(s) moved", nullptr, moved)
+                    : strings != 0 ? tr("%1 moved to string %2").arg(was).arg(string)
+                                   : tr("%1 changed to %2")
+                                         .arg(was, label.section(QStringLiteral(" · "), 0, 0)));
+            }
+        }
+        return result;
     } catch (const std::exception& e) {
         return reject(failureText(e));
     }

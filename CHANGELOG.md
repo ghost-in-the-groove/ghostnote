@@ -13,6 +13,20 @@ writes songs.
 
 ### Interface
 
+- Writing on the staff shows the string and the fret before the note is written, on the
+  string nearest your hand. Pick another with its number, a click on the tablature or
+  Ctrl and Up or Down. What cannot be played is not written and says why in a few words.
+- The caret goes on to the next beat after each note, and Shift adds to the chord you just
+  wrote. Low notes no longer send it to the tablature.
+- No more notes moved by accident: only a note you chose first is dragged, and it goes to
+  the line or the string you point at. What a drag or a deletion did is told beside the
+  note, with Undo.
+- Chords are easier to pick from: what a click will take lights up, the stem takes the
+  whole chord, a drag down takes some strings, and small chords open a list.
+- Settings ▸ Editor ▸ Help while writing: Guided, Discreet or Free, with every part
+  adjustable below.
+- A measure with one voice that is short of beats shows only its shade, and says what is
+  missing when you point at it.
 - The Song panel, made again. The title and artist on a card; the initial tempo, time
   signature and key as music writes them, each a click from its card; and the structure of
   the song, a row for each section with its measures and what changes there. Click a

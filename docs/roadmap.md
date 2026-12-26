@@ -646,6 +646,10 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
         it to the chord
   - [x] No mode for it: the caret goes to the notation too, where a click marks
         a note and Enter, a letter or a second click writes it (ADR-0491)
+  - [x] The string it goes on, by the hand and shown before it is written, or
+        picked with a digit, a click or Ctrl and an arrow; no note moved by
+        accident, chords picked by their parts, and how much the score helps
+        set at once in Settings (ADR-0503)
 - [x] What is marked over the score told apart: the measure, the caret, the
       selection and playback, each in a colour and an opacity the reader chooses;
       beats selected as text is, and notes with a box (ADR-0491)

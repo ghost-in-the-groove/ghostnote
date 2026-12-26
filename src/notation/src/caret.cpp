@@ -22,6 +22,7 @@ constexpr double kFirstSlot = 1.0;     // a slot with no column before it, from 
 constexpr double kSlotGap = 2.5;       // the free slot after the last column, at least
 constexpr double kReach = 4.5;         // how far above or below its system a click picks a measure
 constexpr double kBarlineReach = 0.5;  // how far past a measure's ends a click still picks it
+constexpr double kNumberRoom = 0.7;    // half a fret number, over its string
 constexpr double kTolerance = 1e-9;
 
 const MeasureBox* measureBox(const DisplayList& list, std::size_t measure) {
@@ -318,7 +319,7 @@ struct Picked {
 };
 
 std::optional<Picked> pick(const DisplayList& list, const core::Song& song, Point point,
-                           const core::Caret& current, const EngravingFont& font) {
+                           const core::Caret& current, const EngravingFont& font, bool onNotation) {
     // The measure under the point: nearest across, then up and down.
     const MeasureBox* box = nullptr;
     double bestAcross = std::numeric_limits<double>::max();
@@ -348,6 +349,16 @@ std::optional<Picked> pick(const DisplayList& list, const core::Song& song, Poin
         if (away < nearest) {
             staff = &candidate;
             nearest = away;
+        }
+    }
+    if (onNotation && staff != nullptr && staff->view == StaffView::Tablature &&
+        point.y < staff->y - kNumberRoom) {
+        const auto notation = std::ranges::find_if(list.staves, [&](const StaffBox& each) {
+            return each.view == StaffView::Standard && each.track == staff->track &&
+                   each.staff == staff->staff && each.y < staff->y && inSystem(each, *box);
+        });
+        if (notation != list.staves.end()) {
+            staff = &*notation;
         }
     }
     if (staff == nullptr || !exists(song, staff->track, staff->staff, box->index, current.voice)) {
@@ -406,8 +417,9 @@ NotePlace placeOf(const DisplayList& list, const core::Song& song, const core::C
 } // namespace
 
 std::optional<core::Caret> caretAt(const DisplayList& list, const core::Song& song, Point point,
-                                   const core::Caret& current, const EngravingFont& font) {
-    const std::optional<Picked> picked = pick(list, song, point, current, font);
+                                   const core::Caret& current, const EngravingFont& font,
+                                   bool onNotation) {
+    const std::optional<Picked> picked = pick(list, song, point, current, font, onNotation);
     if (!picked) {
         return std::nullopt;
     }
@@ -415,8 +427,9 @@ std::optional<core::Caret> caretAt(const DisplayList& list, const core::Song& so
 }
 
 std::optional<NotePlace> notePlaceAt(const DisplayList& list, const core::Song& song, Point point,
-                                     const core::Caret& current, const EngravingFont& font) {
-    const std::optional<Picked> picked = pick(list, song, point, current, font);
+                                     const core::Caret& current, const EngravingFont& font,
+                                     bool onNotation) {
+    const std::optional<Picked> picked = pick(list, song, point, current, font, onNotation);
     if (!picked || picked->staff->view == StaffView::Tablature ||
         drumStaff(song, picked->caret.track, picked->caret.staff)) {
         return std::nullopt;

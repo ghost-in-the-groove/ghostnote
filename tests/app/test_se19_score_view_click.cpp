@@ -3,6 +3,7 @@
 // right-click context menu, chord/text popups, scope clarity, and playback.
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/notation/display_list.hpp>
+#include <ghostnote/notation/score_notes.hpp>
 
 #include "caret_editor.hpp"
 #include "score_document.hpp"
@@ -687,6 +688,35 @@ TEST_CASE("Score pointer integration across measures and barlines", "[app][score
         CHECK(doc.selectionFirst() == 1);
         CHECK(doc.selectionLast() == 2);
     }
+    SECTION("A chosen note lands however long it was held, and nothing unseen takes its click") {
+        doc.caretToMeasure(0);
+        doc.typeDigit(0); // the measure lacks the rest, and offers to fill it
+        REQUIRE(settle([&] { return !doc.busy() && doc.pageCount() > 0; }));
+        const auto notes = ghostnote::notation::scoreNotes(*doc.page(0), *doc.editedSong());
+        REQUIRE_FALSE(notes.empty());
+        const QPointF centre(notes[0].centre.x, notes[0].centre.y);
+        auto* fill = fx.scoreView->findChild<QQuickItem*>(QStringLiteral("fillVoiceGap"));
+        REQUIRE(fill != nullptr);
+        CHECK_FALSE(fill->contains(QPointF(fill->width() / 2, fill->height() / 2)));
+
+        const QPointF from = paper->mapToScene(centre * scale);
+        const QPointF to = paper->mapToScene((centre - QPointF(0, notes[0].space * 2)) * scale);
+        send(QEvent::MouseMove, from, Qt::NoButton);
+        send(QEvent::MouseButtonPress, from, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, from, Qt::NoButton);
+        REQUIRE(doc.rollSelectionCount() == 1);
+        const int before = doc.editedSong()->track(0).staff(0).measure(0).voices[0].beats[0]
+                               .notes[0].pitch.midiNumber();
+        stamp += 1000; // no double click
+        send(QEvent::MouseButtonPress, from, Qt::LeftButton);
+        send(QEvent::MouseMove, (from + to) / 2, Qt::LeftButton);
+        stamp += 5000;
+        send(QEvent::MouseMove, to, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, to, Qt::NoButton);
+        QCoreApplication::processEvents();
+        CHECK(doc.editedSong()->track(0).staff(0).measure(0).voices[0].beats[0]
+                  .notes[0].pitch.midiNumber() > before);
+    }
     SECTION("An edit lets go of a barline being dragged") {
         const auto p = location(1, true);
         send(QEvent::MouseMove, p, Qt::NoButton);
@@ -807,16 +837,15 @@ TEST_CASE("Score pointer integration across measures and barlines", "[app][score
         send(QEvent::MouseButtonRelease, other, Qt::NoButton);
         CHECK(*doc.song() == song);
     }
-    SECTION("Move a measure to the next system") {
+    SECTION("A barline dragged down breaks no line") {
+        const auto song = *doc.song();
         const auto p = location(0, true);
         send(QEvent::MouseMove, p, Qt::NoButton);
         send(QEvent::MouseButtonPress, p, Qt::LeftButton);
         send(QEvent::MouseMove, p + QPointF(0, 40), Qt::LeftButton);
         send(QEvent::MouseButtonRelease, p + QPointF(0, 40), Qt::NoButton);
         REQUIRE(settle([&] { return !doc.busy(); }));
-        doc.caretToMeasure(1);
-        CHECK(doc.caretBreak() == static_cast<int>(ScoreDocument::Break::System));
-        CHECK(doc.measureBox(0, 1).y() > doc.measureBox(0, 0).y());
+        CHECK(*doc.song() == song);
     }
     INFO(fx.warnings.join(QStringLiteral("\n")).toStdString());
     CHECK(fx.warnings.isEmpty());
@@ -851,7 +880,9 @@ TEST_CASE("app.score a second click on the notation writes, and Escape goes back
     CHECK(doc.editRevision() == revision);
     click();
     CHECK(doc.editRevision() != revision);
-    CHECK(fx.editor.pitchesAtCaret().size() == 1);
+    CHECK(doc.song()->track(0).staff(0).measure(0).voices[0].beats.front().notes.size() == 1);
+    CHECK(doc.caret().beat == 1); // on to the next one
+    CHECK(fx.scoreView->property("staffNote").toString() == QStringLiteral("B4"));
     REQUIRE(settle([&] { return !doc.busy(); }));
 
     fx.scoreView->forceActiveFocus();

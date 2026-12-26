@@ -136,6 +136,14 @@ inline constexpr std::array<std::string_view, 3> kZoomFits{"page", "width", ""};
 /// a wash of its own, the caret's string filled as well, or the rest dimmed.
 inline constexpr std::array<std::string_view, 3> kCaretLooks{"soft", "filled", "dim"};
 
+/// How the score helps while one writes on it (WritingAids, ADR-0503).
+inline constexpr std::array<std::string_view, 3> kWritingNotices{"all", "important", "none"};
+inline constexpr std::array<std::string_view, 3> kNoteDrags{"chosen", "any", "never"};
+inline constexpr std::array<std::string_view, 2> kStringProposals{"hand", "caret"};
+inline constexpr std::array<std::string_view, 3> kTakenStrings{"avoid", "regroup", "replace"};
+inline constexpr std::array<std::string_view, 3> kOverChords{"point", "replace", "join"};
+inline constexpr std::array<std::string_view, 2> kStaffDigits{"string", "fret"};
+
 /// The faces of the score, named as `notation::kScoreFaces` names them.
 inline constexpr std::array<std::string_view, notation::kScoreFaces.size()> kFaceNames = [] {
     std::array<std::string_view, notation::kScoreFaces.size()> faces;
@@ -165,6 +173,15 @@ inline constexpr std::array kAll{
     flag("extendOnWriteAdvance", "editor", false),
     flag("showVoiceGaps", "editor", true),
     flag("fillOnWriteAdvance", "editor", false),
+    flag("writingPreview", "editor", true),
+    flag("writingKeys", "editor", true),
+    names("writingNotices", "editor", "all", kWritingNotices),
+    names("noteDrag", "editor", "chosen", kNoteDrags),
+    names("stringProposal", "editor", "hand", kStringProposals),
+    names("takenString", "editor", "avoid", kTakenStrings),
+    names("overChord", "editor", "point", kOverChords),
+    names("staffDigits", "editor", "string", kStaffDigits),
+    flag("writingAdvance", "editor", true),
     names("scoreStyle", "score", "Bravura", kFaceNames),
     names("staffStroke", "score", "auto", notation::kStaffStrokes),
     text("symbolDrawings", "score"), // notation::SymbolDrawings::toString()

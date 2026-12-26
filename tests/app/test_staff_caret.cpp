@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Writing on the notation with the caret there (ADR-0491).
+// Writing on the notation with the caret there (ADR-0491, ADR-0503).
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/notation/display_list.hpp>
 
@@ -11,10 +11,12 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <utility>
 #include <vector>
 
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::StaffCaret;
+using ghostnote::app::WritingAids;
 using ghostnote::app::testing::SongToEdit;
 
 namespace {
@@ -27,8 +29,15 @@ struct Staff : SongToEdit {
         REQUIRE(laidOut());
         caret.setDocument(&score);
         caret.setProperty("editor", QVariant::fromValue(&editor));
+        help([](WritingAids& aids) { aids.advance = false; });
         score.caretToNote(0, 0, 0, 0, 0, 1);
         REQUIRE(laidOut());
+    }
+    template <typename Change>
+    void help(Change change) {
+        WritingAids aids = caret.aids();
+        change(aids);
+        caret.setAids(aids);
     }
     bool press(int key, const QString& text = {}, Qt::KeyboardModifiers held = Qt::NoModifier) {
         const bool taken = caret.press(key, static_cast<int>(held.toInt()), text);
@@ -55,6 +64,29 @@ struct Staff : SongToEdit {
         }
         std::ranges::sort(keys);
         return keys;
+    }
+    /// Where the notes of beat `beat` are on the neck: string and fret.
+    [[nodiscard]] std::vector<std::pair<int, int>> neck(std::size_t beat = 0) const {
+        std::vector<std::pair<int, int>> places;
+        for (const auto& note :
+             score.song()->track(0).staff(0).measure(0).voices[0].beats.at(beat).notes) {
+            places.emplace_back(int{note.position->string}, int{note.position->fret});
+        }
+        return places;
+    }
+    /// The number shown before writing: string and fret, none for 0.
+    [[nodiscard]] std::pair<int, int> planned(const QString& kind = QStringLiteral("new")) const {
+        for (const QVariant& each : caret.numbers()) {
+            const QVariantMap number = each.toMap();
+            if (number.value(QStringLiteral("kind")) == kind) {
+                return {number.value(QStringLiteral("string")).toInt(),
+                        number.value(QStringLiteral("fret")).toInt()};
+            }
+        }
+        return {0, 0};
+    }
+    [[nodiscard]] QString level() const {
+        return caret.notice().value(QStringLiteral("level")).toString();
     }
 };
 
@@ -90,10 +122,171 @@ TEST_CASE("app.staff caret goes up from the first string and writes by keys") {
     CHECK(staff.keys() == std::vector{57});
     REQUIRE(staff.caret.active());
     CHECK_FALSE(staff.there());
+}
 
-    // A digit is a fret: the tablature's.
-    CHECK_FALSE(staff.press(Qt::Key_5, QStringLiteral("5")));
-    CHECK_FALSE(staff.caret.active());
+TEST_CASE("app.staff caret goes on after writing, and Shift adds to the chord left") {
+    Staff staff;
+    staff.help([](WritingAids& aids) { aids.advance = true; });
+    REQUIRE(staff.press(Qt::Key_Up));
+    REQUIRE(staff.press(Qt::Key_A, QStringLiteral("a")));
+    CHECK(staff.score.caret().beat == 1);
+    CHECK(staff.caret.active());
+    CHECK(staff.name() == QStringLiteral("A4")); // the next is written from there
+    CHECK_FALSE(staff.there());
+    REQUIRE(staff.press(Qt::Key_C, QStringLiteral("C"), Qt::ShiftModifier));
+    CHECK(staff.score.caret().beat == 1);
+    CHECK(staff.neck(0).size() == 2);
+    REQUIRE(staff.press(Qt::Key_D, QStringLiteral("d")));
+    CHECK(staff.score.caret().beat == 2);
+    CHECK(staff.neck(1).size() == 1);
+}
+
+TEST_CASE("app.staff caret shows the string before writing, and a digit picks it") {
+    Staff staff;
+    REQUIRE(staff.press(Qt::Key_Up)); // E4 on the staff, which sounds E3
+    CHECK(staff.planned() == std::pair{4, 2});
+    CHECK_FALSE(staff.caret.keys().isEmpty());
+    CHECK_FALSE(staff.score.modified());
+
+    REQUIRE(staff.press(Qt::Key_5, QStringLiteral("5")));
+    CHECK(staff.caret.active()); // no digit leaves the staff
+    CHECK(staff.planned() == std::pair{5, 7});
+    REQUIRE(staff.press(Qt::Key_1, QStringLiteral("1")));
+    CHECK(staff.level() == QStringLiteral("refused")); // under its open string
+    CHECK(staff.planned() == std::pair{5, 7});
+    REQUIRE(staff.press(Qt::Key_9, QStringLiteral("9")));
+    CHECK(staff.level() == QStringLiteral("refused")); // there is no ninth
+    REQUIRE(staff.press(Qt::Key_0, QStringLiteral("0")));
+    CHECK(staff.planned() == std::pair{4, 2});
+    CHECK_FALSE(staff.score.modified());
+
+    // Control goes up the neck, and Enter writes there.
+    REQUIRE(staff.press(Qt::Key_Down, {}, Qt::ControlModifier));
+    REQUIRE(staff.press(Qt::Key_Down, {}, Qt::ControlModifier));
+    CHECK(staff.planned() == std::pair{6, 12});
+    REQUIRE(staff.press(Qt::Key_Return));
+    CHECK(staff.neck() == std::vector{std::pair{6, 12}});
+    CHECK(staff.caret.numbers().isEmpty());
+    CHECK(staff.caret.keys().isEmpty()); // written: nothing to tell
+    CHECK(staff.caret.twin().width() > 0.0);
+
+    // The note written goes to the string asked for, sounding the same.
+    REQUIRE(staff.press(Qt::Key_4, QStringLiteral("4")));
+    CHECK(staff.neck() == std::vector{std::pair{4, 2}});
+    REQUIRE(staff.press(Qt::Key_Down, {}, Qt::ControlModifier));
+    CHECK(staff.neck() == std::vector{std::pair{5, 7}});
+    CHECK(staff.name() == QStringLiteral("E4"));
+}
+
+TEST_CASE("app.staff caret takes a string pointed at on the tablature") {
+    Staff staff;
+    REQUIRE(staff.press(Qt::Key_Up));
+    const auto page = staff.score.page(0);
+    const auto tab = std::ranges::find(page->staves, ghostnote::notation::StaffView::Tablature,
+                                       &ghostnote::notation::StaffBox::view);
+    REQUIRE(tab != page->staves.end());
+    const double x = staff.caret.place().value(QStringLiteral("x")).toDouble();
+    const double gap = tab->height / static_cast<double>(tab->lines - 1);
+    CHECK(staff.caret.over(0, x, tab->y + 4 * gap));
+    CHECK(staff.planned(QStringLiteral("offered")) == std::pair{5, 7});
+    CHECK_FALSE(staff.caret.over(0, x, tab->y)); // it does not have the note
+    REQUIRE(staff.caret.pick(0, x, tab->y + 4 * gap));
+    REQUIRE(staff.laidOut());
+    CHECK(staff.caret.onString());
+    CHECK(staff.score.caret().string == 5);
+    CHECK_FALSE(staff.score.modified());
+    REQUIRE(staff.caret.write(0, x, tab->y + 4 * gap));
+    REQUIRE(staff.laidOut());
+    CHECK(staff.neck() == std::vector{std::pair{5, 7}});
+    CHECK_FALSE(staff.caret.onString()); // back on the staff
+    CHECK(staff.caret.active());
+}
+
+TEST_CASE("app.staff caret keeps the room over the tablature, down to the lowest string") {
+    Staff staff;
+    const auto page = staff.score.page(0);
+    const auto notation = std::ranges::find(page->staves, ghostnote::notation::StaffView::Standard,
+                                            &ghostnote::notation::StaffBox::view);
+    const auto tab = std::ranges::find(page->staves, ghostnote::notation::StaffView::Tablature,
+                                       &ghostnote::notation::StaffBox::view);
+    REQUIRE(notation != page->staves.end());
+    REQUIRE(tab != page->staves.end());
+    const double x = staff.score.caretRect().center().x();
+    const double under = tab->y - 1.2; // nearer the tablature than the staff
+    REQUIRE(under - notation->y - notation->height > 1.2);
+    CHECK(staff.score.notePlaceAt(0, x, under).isEmpty());
+    REQUIRE(staff.press(Qt::Key_Up));
+    REQUIRE(staff.caret.holdsGap());
+    CHECK_FALSE(staff.score.notePlaceAt(0, x, under, true).isEmpty());
+
+    for (int step = 0; step < 40 && staff.caret.active(); ++step) {
+        REQUIRE(staff.press(Qt::Key_Down));
+        if (staff.caret.active()) {
+            CHECK(staff.planned().first > 0); // every one can be written
+        }
+    }
+    CHECK_FALSE(staff.caret.active()); // past the open sixth: the tablature
+    CHECK(staff.score.caret().string == 1);
+}
+
+TEST_CASE("app.staff caret chooses the notes of a chord with Shift and the arrows") {
+    Staff staff;
+    REQUIRE(staff.press(Qt::Key_Up));
+    REQUIRE(staff.press(Qt::Key_A, QStringLiteral("a")));
+    REQUIRE(staff.press(Qt::Key_C, QStringLiteral("C"), Qt::ShiftModifier));
+    REQUIRE(staff.press(Qt::Key_E, QStringLiteral("E"), Qt::ShiftModifier));
+    REQUIRE(staff.keys() == std::vector{57, 60, 64});
+    REQUIRE(staff.press(Qt::Key_Down, {}, Qt::ShiftModifier));
+    CHECK(staff.score.rollSelectionCount() == 2);
+    REQUIRE(staff.press(Qt::Key_Down, {}, Qt::ShiftModifier));
+    CHECK(staff.score.rollSelectionCount() == 3);
+    REQUIRE(staff.press(Qt::Key_Up, {}, Qt::ShiftModifier));
+    CHECK(staff.score.rollSelectionCount() == 2);
+    CHECK(staff.name() == QStringLiteral("C5"));
+}
+
+TEST_CASE("app.staff caret joins or changes a chord as the settings say") {
+    Staff staff;
+    REQUIRE(staff.press(Qt::Key_Up));
+    REQUIRE(staff.press(Qt::Key_A, QStringLiteral("a")));
+    REQUIRE(staff.press(Qt::Key_C, QStringLiteral("C"), Qt::ShiftModifier));
+    // Enter joins the chord, a letter takes its place and says what was lost.
+    REQUIRE(staff.press(Qt::Key_Up));
+    REQUIRE(staff.press(Qt::Key_Up));
+    REQUIRE(staff.press(Qt::Key_Return));
+    CHECK(staff.keys() == std::vector{57, 60, 64});
+    QString said;
+    QObject::connect(&staff.caret, &StaffCaret::took, [&](const QString& what) { said = what; });
+    REQUIRE(staff.press(Qt::Key_D, QStringLiteral("d")));
+    CHECK(staff.keys() == std::vector{62});
+    CHECK_FALSE(said.isEmpty());
+
+    staff.help([](WritingAids& aids) { aids.chord = QStringLiteral("join"); });
+    REQUIRE(staff.press(Qt::Key_G, QStringLiteral("g")));
+    CHECK(staff.keys().size() == 2);
+}
+
+TEST_CASE("app.staff caret shows and holds back less when it is asked to") {
+    Staff staff;
+    staff.help([](WritingAids& aids) {
+        aids.preview = false;
+        aids.keys = false;
+        aids.notices = QStringLiteral("none");
+    });
+    REQUIRE(staff.press(Qt::Key_Up));
+    CHECK(staff.caret.numbers().isEmpty());
+    CHECK(staff.caret.keys().isEmpty());
+    REQUIRE(staff.press(Qt::Key_5, QStringLiteral("5")));
+    CHECK(staff.planned() == std::pair{5, 7}); // the string asked for shows
+    REQUIRE(staff.press(Qt::Key_1, QStringLiteral("1")));
+    CHECK(staff.caret.notice().isEmpty());
+
+    // A digit as a fret, on the string the note would have.
+    staff.press(Qt::Key_0, QStringLiteral("0"));
+    staff.help([](WritingAids& aids) { aids.digits = QStringLiteral("fret"); });
+    REQUIRE(staff.press(Qt::Key_3, QStringLiteral("3")));
+    CHECK(staff.neck() == std::vector{std::pair{4, 3}});
+    CHECK(staff.caret.active());
 }
 
 TEST_CASE("app.staff caret is put by a click and writes with a second one there") {

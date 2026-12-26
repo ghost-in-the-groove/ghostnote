@@ -106,6 +106,7 @@ Item {
     onActiveDragChanged: {
         if (!activeDrag)
             dragSong?.cancelPreview();
+        offerLoupe(-1, Qt.point(0, 0), ({}));
     }
 
     function beginDrag(item: Item) {
@@ -117,6 +118,28 @@ Item {
     function endDrag(item: Item) {
         if (activeDrag === item)
             activeDrag = null;
+    }
+    /// The far end of the selection when (`x`, `y`) of page `page` is on one of
+    /// its ends: "page", "x" and "y"; empty anywhere else.
+    function selectionAnchor(page: int, x: real, y: real): var {
+        if (!scoreGestures.hasBeats && !document.hasSelection)
+            return {};
+        for (const part of scoreGestures.selectedAreas(page)) {
+            const area = part.area;
+            if (y < area.y || y > area.y + area.height)
+                continue;
+            const last = part.last && Math.abs(x - area.x - area.width) < 0.6;
+            if (!last && !(part.first && Math.abs(x - area.x) < 0.6))
+                continue;
+            for (let p = 0; p < document.pageCount; ++p) {
+                const far = scoreGestures.selectedAreas(p).find(each => last ? each.first : each.last)?.area;
+                if (far)
+                    return { page: p, x: last ? far.x : far.x + far.width,
+                             y: p === document.caretPage && !scoreGestures.hasBeats
+                                ? document.caretRect.y : far.y + far.height / 2 };
+            }
+        }
+        return {};
     }
     /// What makes the chord explorer, to be made ahead (ADR-0494).
     readonly property alias chordExplorerLoader: explorerLoader
@@ -869,9 +892,113 @@ Item {
 
         document: root.document
         editor: root.editor
+        addsMeasures: root.extendOnWriteAdvance && !root.playing
+        onTook: message => root.sayAtCaret(message)
+    }
+    Binding {
+        target: staffCaret
+        property: "aids"
+        value: root.settings?.writing
+        when: root.settings !== null
     }
     /// The note the caret marks on the notation, "E5"; empty on a tablature.
     readonly property string staffNote: staffCaret.active ? staffCaret.place.name ?? "" : ""
+    /// Where it is and what it takes, and the keys that do something with it.
+    readonly property string staffStatus: staffCaret.status
+    readonly property var staffKeys: staffCaret.keys
+
+    /// Tells by the caret what an edit did to notes that were there, with a
+    /// button that takes it back.
+    function sayAtCaret(message: string, undoable = true) {
+        const page = document.caretPage;
+        const tip = page < 0 ? null : made(undoTipLoader);
+        if (!tip)
+            return;
+        const scale = unit * shownZoom;
+        const column = document.caretColumn;
+        const at = list.contentItem.mapToItem(root, list.originX + pageX(page) + (column.x + column.width / 2) * scale,
+                                              list.originY + pageY(page) + (column.y + column.height) * scale + 34);
+        tip.show(message, at, undoable);
+    }
+    Connections {
+        target: root.editor
+        function onNotesDeleted(message) { root.sayAtCaret(message); }
+    }
+    /// Beside a crowded chord the pointer rests on, its notes at a size one can
+    /// hit: `under` as ScoreNotePicker.under() has it.
+    function offerLoupe(page: int, at: point, under: var) {
+        const crowd = under.crowd ?? [];
+        if (crowd.length === 0 || activeDrag) {
+            loupeWait.stop();
+            if (loupeLoader.item?.visible)
+                loupeLeave.start();
+            return;
+        }
+        loupeLeave.stop();
+        const loupe = loupeLoader.item;
+        if (loupe?.visible && loupe.page === page && Math.abs(loupe.place.x - at.x) < 2)
+            return;
+        loupeWait.page = page;
+        loupeWait.at = at;
+        loupeWait.crowd = crowd;
+        loupeWait.restart();
+    }
+    Timer {
+        id: loupeWait
+
+        property int page: -1
+        property point at
+        property var crowd: []
+
+        interval: 220
+        onTriggered: {
+            const loupe = root.made(loupeLoader);
+            const scale = root.unit * root.shownZoom;
+            loupe?.show(page, at, crowd, list.contentItem.mapToItem(
+                root, list.originX + root.pageX(page) + (at.x + 2) * scale, list.originY + root.pageY(page) + at.y * scale));
+        }
+    }
+    Timer {
+        id: loupeLeave
+
+        interval: 260
+        onTriggered: {
+            if (loupeLoader.item && !loupeLoader.item.hovered)
+                loupeLoader.item.visible = false;
+            else if (loupeLoader.item?.visible)
+                restart();
+        }
+    }
+    Loader {
+        id: loupeLoader
+
+        active: false
+        z: 4
+        sourceComponent: ChordLoupe {
+            objectName: "chordLoupe"
+            parent: root
+            z: 4
+            document: root.document
+            onChosen: root.forceActiveFocus()
+        }
+    }
+    Loader {
+        id: undoTipLoader
+
+        active: false
+        anchors.fill: parent
+        z: 3
+        sourceComponent: Item {
+            function show(text: string, at: point, undoable: bool) { tip.show(text, at, undoable); }
+
+            UndoTip {
+                id: tip
+
+                objectName: "undoTip"
+                document: root.document
+            }
+        }
+    }
 
     ScoreKeys {
         id: scoreKeys
@@ -1156,15 +1283,23 @@ Item {
 
         readonly property bool dragging: root.activeDrag === selectionDrag
         property bool boxed: false
+        /// It started on a note that was not chosen first, which stays put.
+        property bool fromNote: false
+        property int told: 0
+        /// The chord a drag up or down goes along, note by note; sideways it
+        /// goes on to the beats.
+        property var column: ({})
         // Where it started, in staff spaces on its page, and the pointer.
         property int fromPage: 0
         property point from
         property point at
 
-        function begin(page: int, start: point, loose: bool) {
+        function begin(page: int, start: point, loose: bool, anchored: bool) {
             fromPage = page;
             from = start;
-            boxed = loose || !scoreGestures.onStaff(page, start.x, start.y);
+            boxed = loose || (!anchored && !scoreGestures.onStaff(page, start.x, start.y));
+            fromNote = false;
+            column = boxed || anchored ? ({}) : ScoreNotePicker.chordColumn(root.document, page, start);
             at = tracker.point.position;
             root.forceActiveFocus();
             root.scrolledByHand();
@@ -1181,10 +1316,17 @@ Item {
                 root.horizontal ? (x - root.firstLeft) / Math.max(1, root.stride) : root.pagesAt(y))));
             const scale = root.unit * root.shownZoom;
             const to = Qt.point((x - root.pageX(page)) / scale, (y - root.pageY(page)) / scale);
-            if (boxed)
+            const down = to.y - from.y;
+            if (boxed) {
                 ScoreNotePicker.selectBox(root.document, fromPage, from, page, to, root.horizontal);
-            else
+            } else if (column.left !== undefined && page === fromPage && Math.abs(to.x - from.x) < 2.2
+                       && Math.abs(down) > Math.abs(to.x - from.x)) {
+                scoreGestures.clearBeats();
+                ScoreNotePicker.selectBox(root.document, page, Qt.point(column.left, from.y - 0.6 * Math.sign(down)),
+                                          page, Qt.point(column.right, to.y + 0.3 * Math.sign(down)), false);
+            } else {
                 scoreGestures.selectBeats(fromPage, from, page, to);
+            }
         }
         function cancel() {
             root.endDrag(selectionDrag);
@@ -1210,6 +1352,11 @@ Item {
                 root.endDrag(selectionDrag);
                 if (!selectionDrag.boxed)
                     root.touched(); // it plays from where the selection starts
+                // Twice in a run is enough to learn it.
+                if (selectionDrag.fromNote && root.settings?.writingNotices === "all" && selectionDrag.told < 2) {
+                    ++selectionDrag.told;
+                    root.sayAtCaret(qsTr("To move a note, click it first"), false);
+                }
             }
         }
         Timer {
@@ -1948,11 +2095,13 @@ Item {
                                             }
                                         }
                                     }
+                                    // Which voice it is matters with two of them: one
+                                    // alone has only its shade (ADR-0503).
                                     Rectangle {
                                         id: line
 
                                         objectName: "gapLine"
-                                        visible: gap.thickness >= 1
+                                        visible: gap.mark.polyphonic && gap.thickness >= 1
                                         x: gap.badgeSize / 2
                                         width: Math.max(gap.thickness, parent.width - x)
                                         height: gap.thickness
@@ -1984,19 +2133,56 @@ Item {
                                             color: gap.strong ? Theme.voiceBadgeText(gap.voice) : gap.hue
                                         }
                                     }
+                                    // Fills it with rests: the badge of a voice, and
+                                    // where there is none, what is missing in words
+                                    // while the pointer or the keyboard is there.
                                     AbstractButton {
-                                        visible: badge.visible
+                                        id: filler
+
+                                        readonly property bool worded: !gap.mark.polyphonic
+
+                                        visible: badge.visible || worded
+                                        opacity: !worded || visualFocus || hovered
+                                                 || (gapHover.hovered && !root.activeDrag && !root.playing) ? 1 : 0
                                         hoverEnabled: true
+                                        // Unseen, it is the notes under it that are clicked.
+                                        containmentMask: QtObject {
+                                            function contains(at: point): bool {
+                                                return filler.opacity > 0 && at.x >= 0 && at.y >= 0
+                                                        && at.x < filler.width && at.y < filler.height;
+                                            }
+                                        }
                                         objectName: "fillVoiceGap"
-                                        anchors.centerIn: badge
-                                        width: badge.width + 4
-                                        height: width
+                                        x: worded ? Math.min((gap.width - width) / 2, paper.width - gap.x - width - 4)
+                                                  : badge.x - 2
+                                        y: worded ? -height : badge.y - 2
+                                        width: worded ? offer.implicitWidth + 20 : badge.width + 4
+                                        height: worded ? offer.implicitHeight + 10 : width
                                         enabled: !root.playing && !root.document.busy
                                         background: Rectangle {
-                                            color: "transparent"
-                                            radius: width / 2
-                                            border.color: gap.hue
-                                            border.width: parent.hovered || parent.visualFocus ? 1 : 0
+                                            color: filler.worded ? Theme.surface : "transparent"
+                                            radius: filler.worded ? Theme.radiusSmall : width / 2
+                                            border.color: filler.worded && !filler.visualFocus ? Theme.line : gap.hue
+                                            border.width: filler.worded || filler.hovered || filler.visualFocus ? 1 : 0
+                                        }
+                                        Row {
+                                            id: offer
+
+                                            visible: filler.worded
+                                            anchors.centerIn: parent
+                                            spacing: 8
+
+                                            PlainLabel {
+                                                text: gap.mark.missing ?? ""
+                                                font.pixelSize: Theme.fontSmall
+                                                color: Theme.ink
+                                            }
+                                            PlainLabel {
+                                                text: qsTr("Fill")
+                                                font.pixelSize: Theme.fontSmall
+                                                font.weight: Font.DemiBold
+                                                color: Theme.accentInk
+                                            }
                                         }
                                         // Never the control of a measure out of sight.
                                         onVisualFocusChanged: {
@@ -2005,7 +2191,7 @@ Item {
                                         }
                                         Accessible.name: qsTr("Fill %1 in voice %2 with rests")
                                                          .arg(gap.mark.remaining).arg(gap.voice)
-                                        ToolTip.visible: hovered
+                                        ToolTip.visible: hovered && !worded
                                         ToolTip.delay: Theme.tipDelay
                                         ToolTip.text: Accessible.name
                                         onClicked: {
@@ -2018,7 +2204,7 @@ Item {
                                         id: gapHover
                                     }
 
-                                    ToolTip.visible: gapHover.hovered
+                                    ToolTip.visible: gapHover.hovered && gap.mark.polyphonic
                                     ToolTip.delay: Theme.tipDelay
                                     ToolTip.text: gap.Accessible.name
                                 }
@@ -2113,9 +2299,17 @@ Item {
                                 selecting: root.dragsNotes
                                            && (!root.activeDrag || root.activeDrag === noteTools)
                                 inBeats: scoreGestures.hasBeats
-                                onSelectionStarted: (from, modifiers) => selectionDrag.begin(
-                                    sheet.index, Qt.point(from.x / unit, from.y / unit),
-                                    (modifiers & Qt.ShiftModifier) !== 0)
+                                moves: root.settings?.noteDrag ?? "chosen"
+                                onSelectionStarted: (from, modifiers, onNote) => {
+                                    if (anchor.page !== undefined) {
+                                        selectionDrag.begin(anchor.page, Qt.point(anchor.x, anchor.y), false, true);
+                                        return;
+                                    }
+                                    selectionDrag.begin(sheet.index, Qt.point(from.x / unit, from.y / unit),
+                                                        (modifiers & Qt.ShiftModifier) !== 0, false);
+                                    selectionDrag.fromNote = onNote;
+                                }
+                                onMoved: message => root.sayAtCaret(message)
                                 onDraggingChanged: {
                                     if (dragging) {
                                         root.beginDrag(noteTools);
@@ -2359,7 +2553,8 @@ Item {
                                                                   * caret.scale)) : 1
 
                                     objectName: "caretCell"
-                                    visible: !staffCaret.active
+                                    // A note waiting on a string shows which.
+                                    visible: !staffCaret.active || staffCaret.onString
                                     x: -line / 2
                                     y: caret.cell.y * caret.scale - line / 2
                                     width: caret.width + line
@@ -2501,12 +2696,69 @@ Item {
                                 }
                             }
 
+                            Loader {
+                                active: root.document.caretPage === sheet.index
+                                        && (staffCaret.active || staffCaret.twin.width > 0)
+                                anchors.fill: parent
+                                sourceComponent: StaffPlan {
+                                    opacity: root.playing ? 0.32 : 1
+                                    staff: staffCaret
+                                    scale: root.unit * root.shownZoom
+                                    paper: Theme.page
+                                    ink: Qt.alpha(caret.frameColor, caret.lit ? 1 : 0.5)
+                                    wash: Qt.alpha(caret.bandColor, caret.look.wash.a * (caret.lit ? 1 : 0.42))
+                                    column: caret.column
+                                }
+                            }
+
                             ScoreBarline {
                                 id: barline
                                 objectName: "scoreBarline"
                                 view: root
                                 gestures: scoreGestures
                                 pageIndex: sheet.index
+                            }
+
+                            // What a click there chooses, before it is pressed.
+                            Repeater {
+                                model: root.activeDrag || !pointer.hovered || root.document.busy
+                                       ? [] : pointer.under.boxes ?? []
+
+                                delegate: Rectangle {
+                                    required property rect modelData
+                                    readonly property real scale: root.unit * root.shownZoom
+
+                                    objectName: "noteUnderPointer"
+                                    x: modelData.x * scale
+                                    y: modelData.y * scale
+                                    width: modelData.width * scale
+                                    height: modelData.height * scale
+                                    radius: height / 3
+                                    color: "transparent"
+                                    border.color: Theme.marks.selection.edge
+                                    border.width: Math.max(1, 0.1 * scale)
+                                }
+                            }
+                            Rectangle {
+                                objectName: "nameUnderPointer"
+                                visible: !root.activeDrag && pointer.hovered && !root.document.busy
+                                         && (pointer.under.name ?? "") !== "" && !noteTools.dragging
+                                x: Math.min(pointer.point.position.x + 14, paper.width - width - 4)
+                                y: pointer.point.position.y + 16
+                                width: underName.implicitWidth + 12
+                                height: underName.implicitHeight + 6
+                                radius: Theme.radiusSmall
+                                color: Theme.surface
+                                border.color: Theme.line
+
+                                PlainLabel {
+                                    id: underName
+
+                                    anchors.centerIn: parent
+                                    text: pointer.under.name ?? ""
+                                    font.pixelSize: Theme.fontSmall
+                                    color: Theme.ink
+                                }
                             }
 
                             // The pointer over the page finds the symbol under it.
@@ -2516,6 +2768,12 @@ Item {
                                 /// Over the staves a drag selects by beats, as text is.
                                 property bool overStaff: false
                                 property bool overNote: false
+                                /// Over a string the note marked could go on.
+                                property bool overString: false
+                                /// Over an end of the selection, which a drag moves.
+                                property bool overEnd: false
+                                /// What a click would choose (ScoreNotePicker.under()).
+                                property var under: ({})
 
                                 cursorShape: barline.visible ? Qt.SizeHorCursor
                                              : list.dragging ? Qt.ClosedHandCursor
@@ -2526,7 +2784,10 @@ Item {
                                              : sheet.symbol.kind !== undefined ? Qt.PointingHandCursor
                                              : !root.dragsNotes ? Qt.ArrowCursor
                                              : point.modifiers & Qt.ShiftModifier ? Qt.CrossCursor
-                                             : overNote ? Qt.OpenHandCursor
+                                             : overEnd ? Qt.SizeHorCursor
+                                             : overString ? Qt.PointingHandCursor
+                                             : overNote ? (under.chosen || noteTools.moves === "any"
+                                                           ? Qt.OpenHandCursor : Qt.PointingHandCursor)
                                              : overStaff ? Qt.IBeamCursor : Qt.ArrowCursor
                                 onPointChanged: {
                                     const scale = root.unit * root.shownZoom;
@@ -2537,13 +2798,22 @@ Item {
                                         return;
                                     sheet.symbol = root.document.symbolAt(sheet.index, x, y);
                                     overStaff = scoreGestures.onStaff(sheet.index, x, y);
-                                    overNote = overStaff && root.dragsNotes
-                                               && ScoreNotePicker.hit(root.document, sheet.index, Qt.point(x, y));
+                                    overString = staffCaret.over(sheet.index, x, y);
+                                    overEnd = root.dragsNotes
+                                              && root.selectionAnchor(sheet.index, x, y).page !== undefined;
+                                    under = root.dragsNotes && !overString
+                                            ? ScoreNotePicker.under(root.document, sheet.index, Qt.point(x, y), 10 / scale)
+                                            : ({});
+                                    overNote = under.name !== undefined;
+                                    root.offerLoupe(sheet.index, Qt.point(x, y), under);
                                 }
                                 onHoveredChanged: {
                                     if (!hovered) {
                                         barline.hideTarget();
                                         sheet.symbol = ({});
+                                        overString = staffCaret.over(-1, 0, 0);
+                                        under = ({});
+                                        root.offerLoupe(-1, Qt.point(0, 0), ({}));
                                     }
                                 }
                             }
@@ -2588,9 +2858,16 @@ Item {
                                                  ? PointerHandler.TakeOverForbidden
                                                  : PointerHandler.ApprovesTakeOverByAnything
                                 onPressedChanged: {
-                                    if (pressed)
-                                        noteTools.begin(point.position, point.modifiers,
-                                                        point.device?.type === PointerDevice.Mouse);
+                                    if (!pressed) {
+                                        // A button held long ends in no tap, but the drag
+                                        // it made does; a cancelled one is over by then.
+                                        Qt.callLater(noteTools.drop);
+                                        return;
+                                    }
+                                    noteTools.anchor = root.selectionAnchor(sheet.index, point.position.x / noteTools.unit,
+                                                                            point.position.y / noteTools.unit);
+                                    noteTools.begin(point.position, point.modifiers,
+                                                    point.device?.type === PointerDevice.Mouse);
                                 }
                                 onPointChanged: {
                                     if (pressed)
@@ -2629,7 +2906,8 @@ Item {
                                             return;
                                         }
                                     }
-                                    if (staffCaret.write(sheet.index, x, y)) {
+                                    if (staffCaret.write(sheet.index, x, y)
+                                            || staffCaret.pick(sheet.index, x, y)) {
                                         root.reveal();
                                         return;
                                     }
@@ -2648,7 +2926,8 @@ Item {
                                         }
                                     }
                                     const seconds = root.document.secondsAt(sheet.index, x, y);
-                                    const placed = root.document.placeCaret(sheet.index, x, y);
+                                    const placed = root.document.placeCaret(sheet.index, x, y,
+                                                                            staffCaret.holdsGap());
                                     if (placed)
                                         staffCaret.mark(sheet.index, x, y, false);
                                     if (seconds < 0)

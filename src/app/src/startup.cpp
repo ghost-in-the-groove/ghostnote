@@ -5298,6 +5298,11 @@ void Startup::queueNoteClick() {
         check(light == nullptr ||
                   findItem(light->parentItem(), QStringLiteral("staffCaret")) == nullptr,
               "Escape leaves the caret on the notation");
+        // Writing went on to the next beat and took playback with it: back to
+        // the start, so that a step that moves it there moves it.
+        if (auto* audio = window_->findChild<AudioController*>()) {
+            audio->seek(0.0);
+        }
         return false;
     });
 }

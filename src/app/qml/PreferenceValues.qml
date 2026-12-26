@@ -41,6 +41,14 @@ QtObject {
         return byName;
     }
 
+    /// What each help while writing on the staff sets (ADR-0503); any other mix
+    /// is the reader's own.
+    readonly property var writingHelp: ({
+            guided: { writingPreview: true, writingKeys: true, writingNotices: "all", noteDrag: "chosen", takenString: "avoid" },
+            discreet: { writingPreview: true, writingKeys: false, writingNotices: "important", noteDrag: "chosen", takenString: "avoid" },
+            free: { writingPreview: false, writingKeys: false, writingNotices: "none", noteDrag: "any", takenString: "replace" }
+        })
+
     // One of the window's own (preferences.hpp), by its key.
     function own(key: string): var {
         return {
@@ -169,6 +177,21 @@ QtObject {
             standard: false
         }),
         "hearOnEntry": own("hearOnEntry"),
+        "writingHelp": {
+            read: () => Object.keys(writingHelp)
+                .find(mode => Object.keys(writingHelp[mode]).every(key => windowSettings[key] === writingHelp[mode][key])) ?? "",
+            write: mode => Object.assign(windowSettings, writingHelp[mode]),
+            standard: "guided"
+        },
+        "writingPreview": own("writingPreview"),
+        "writingKeys": own("writingKeys"),
+        "writingNotices": own("writingNotices"),
+        "noteDrag": own("noteDrag"),
+        "stringProposal": own("stringProposal"),
+        "takenString": own("takenString"),
+        "overChord": own("overChord"),
+        "staffDigits": own("staffDigits"),
+        "writingAdvance": own("writingAdvance"),
         "extendOnWriteAdvance": own("extendOnWriteAdvance"),
         "fillOnWriteAdvance": own("fillOnWriteAdvance"),
         "showVoiceGaps": own("showVoiceGaps"),
@@ -504,7 +527,8 @@ QtObject {
         return choice(entry, value)?.name
                ?? (entry.prefId === "symbols" ? qsTr("Your own mix")
                    : entry.prefId === "scoreView" && document?.mixedViews ? qsTr("Each track its own")
-                   : entry.prefId === "zoomFit" ? qsTr("Free") : String(value));
+                   : entry.prefId === "zoomFit" ? qsTr("Free")
+                   : entry.prefId === "writingHelp" ? qsTr("Your own way") : String(value));
     }
 
     /// What choosing it does, in a sentence.

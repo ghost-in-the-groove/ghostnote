@@ -2883,20 +2883,32 @@ Entry fretStep(const Song& song, const EditSession& session, const Step& step) {
     return enterFret(song, session.caret(), step.number<int>(1), session.input(), session.typing());
 }
 
-// pitch <C..B>[octave] [add]
+// pitch <C..B>[octave] [add] [string <n>]
 Entry pitchStep(const Song& song, const EditSession& session, const Step& step) {
-    if (step.has(2) && step.word(2) != "add") {
-        throw StepSyntaxError(std::format("pitch: expected add, got {}", step.word(2)),
-                              wordsOf({"add"}));
+    PitchMode mode = PitchMode::Replace;
+    StringRules strings;
+    for (std::size_t i = 2; step.has(i); ++i) {
+        if (step.word(i) == "add") {
+            mode = PitchMode::AddToChord;
+        } else if (step.word(i) == "string" && step.has(i + 1)) {
+            strings.string = step.number<int>(++i);
+        } else {
+            throw StepSyntaxError(
+                std::format("pitch: expected add or string <n>, got {}", step.word(i)),
+                wordsOf({"add", "string"}));
+        }
     }
-    const PitchMode mode = step.has(2) ? PitchMode::AddToChord : PitchMode::Replace;
     // With an octave, where it is written, as a click puts it (ADR-0200).
-    if (const std::optional<int> written = step.writtenNote(1)) {
-        return enterWritten(song, session.caret(), *written, session.input(), mode,
-                            session.typing());
+    const std::optional<int> written = step.writtenNote(1);
+    Entry entry = written ? enterWritten(song, session.caret(), *written, session.input(), mode,
+                                         session.typing(), strings)
+                          : enterPitch(song, session.caret(), step.noteName(1), session.input(),
+                                       mode, session.typing(), strings);
+    // A string named here is meant: no other one takes the note in its place.
+    if (strings.string != 0 && entry.command != nullptr && entry.caret.string != strings.string) {
+        return Entry{.command = nullptr, .caret = session.caret(), .refused = Refusal::NoString};
     }
-    return enterPitch(song, session.caret(), step.noteName(1), session.input(), mode,
-                      session.typing());
+    return entry;
 }
 
 // shift <semitones>
@@ -2908,8 +2920,12 @@ Entry shiftStep(const Song& song, const EditSession& session, const Step& step) 
 Entry stringStep(const Song& song, const EditSession& session, const Step& step) {
     const std::string_view side = step.word(1);
     if (side != "up" && side != "down") {
-        throw StepSyntaxError(std::format("string: expected up or down, got {}", side),
-                              wordsOf({"up", "down"}));
+        if (side.empty() || side.front() < '0' || side.front() > '9') {
+            throw StepSyntaxError(
+                std::format("string: expected up, down or a string, got {}", side),
+                wordsOf({"up", "down"}));
+        }
+        return moveToString(song, session.caret(), step.number<int>(1));
     }
     return moveToString(song, session.caret(),
                         side == "up" ? CaretMove::StringUp : CaretMove::StringDown);
@@ -4133,12 +4149,12 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
     {.verb = "fret", .section = Section::Caret, .forms = {"fret <n>"}, .run = &fretStep},
     {.verb = "pitch",
      .section = Section::Caret,
-     .forms = {"pitch <C|D|E|F|G|A|B>[octave] [add]"},
+     .forms = {"pitch <C|D|E|F|G|A|B>[octave] [add] [string <n>]"},
      .run = &pitchStep},
     {.verb = "shift", .section = Section::Caret, .forms = {"shift <semitones>"}, .run = &shiftStep},
     {.verb = "string",
      .section = Section::Caret,
-     .forms = {"string <up|down>"},
+     .forms = {"string <up|down|n>"},
      .run = &stringStep},
     {.verb = "shift-string",
      .section = Section::Caret,

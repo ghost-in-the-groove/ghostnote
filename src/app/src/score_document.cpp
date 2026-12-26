@@ -5398,14 +5398,14 @@ void ScoreDocument::clearCaretVoice() {
     enter(core::clearVoice(document_->song(), session_.caret()));
 }
 
-bool ScoreDocument::placeCaret(int index, double x, double y) {
+bool ScoreDocument::placeCaret(int index, double x, double y, bool onNotation) {
     const notation::EngravingFont* font = musicMetrics();
     if (!document_ || !hasCaret(document_->song()) || !pages_ || !pagesSong() || font == nullptr ||
         index < 0 || index >= static_cast<int>(pages_->size())) {
         return false;
     }
     const auto picked = notation::caretAt(*(*pages_)[static_cast<std::size_t>(index)], *pagesSong(),
-                                          {x, y}, session_.caret(), *font);
+                                          {x, y}, session_.caret(), *font, onNotation);
     if (!picked) {
         return false;
     }
@@ -5413,14 +5413,15 @@ bool ScoreDocument::placeCaret(int index, double x, double y) {
     return true;
 }
 
-QVariantMap ScoreDocument::notePlaceAt(int index, double x, double y) const {
+QVariantMap ScoreDocument::notePlaceAt(int index, double x, double y, bool onNotation) const {
     const notation::EngravingFont* font = musicMetrics();
     if (!document_ || !hasCaret(document_->song()) || !pages_ || !pagesSong() || font == nullptr ||
         index < 0 || index >= static_cast<int>(pages_->size())) {
         return {};
     }
-    const auto place = notation::notePlaceAt(*(*pages_)[static_cast<std::size_t>(index)],
-                                             *pagesSong(), {x, y}, session_.caret(), *font);
+    const auto place =
+        notation::notePlaceAt(*(*pages_)[static_cast<std::size_t>(index)], *pagesSong(), {x, y},
+                              session_.caret(), *font, onNotation);
     // The pages show this song, which an edit still being laid out is ahead
     // of: the place has to be in the song being edited as well.
     const core::Song& song = document_->song();
@@ -6075,6 +6076,24 @@ QVariantList ScoreDocument::layoutMarks(int index) const {
     return marks;
 }
 
+namespace {
+// "2 quarter notes missing", in the longest note that counts it whole.
+QString missingText(const core::Fraction& gap) {
+    if (gap.denominator() <= 4) {
+        const auto quarters = static_cast<int>(gap.numerator() * (4 / gap.denominator()));
+        return ScoreDocument::tr("%n quarter note(s) missing", nullptr, quarters);
+    }
+    const auto count = static_cast<int>(gap.numerator());
+    if (gap.denominator() == 8) {
+        return ScoreDocument::tr("%n eighth note(s) missing", nullptr, count);
+    }
+    if (gap.denominator() == 16) {
+        return ScoreDocument::tr("%n sixteenth note(s) missing", nullptr, count);
+    }
+    return ScoreDocument::tr("%1 of a whole note missing").arg(qstring(gap.toString()));
+}
+} // namespace
+
 QVariantList ScoreDocument::gapMarks(int index) const {
     QVariantList marks;
     const notation::EngravingFont* font = musicMetrics();
@@ -6092,6 +6111,7 @@ QVariantList ScoreDocument::gapMarks(int index) const {
                                  {QStringLiteral("barY"), gap.barY},
                                  {QStringLiteral("barHeight"), gap.barHeight},
                                  {QStringLiteral("remaining"), qstring(remaining.toString())},
+                                 {QStringLiteral("missing"), missingText(remaining)},
                                  {QStringLiteral("track"), static_cast<int>(gap.track)},
                                  {QStringLiteral("staff"), static_cast<int>(gap.staff)},
                                  {QStringLiteral("measure"), static_cast<int>(gap.measure)},

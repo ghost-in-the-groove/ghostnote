@@ -1092,14 +1092,18 @@ public:
     Q_INVOKABLE void clearCaretVoice();
     /// Puts the caret where a click at (x, y) on page `index` points, in staff
     /// spaces from the page's top-left corner. Returns whether it moved there.
-    Q_INVOKABLE bool placeCaret(int index, double x, double y);
+    /// With `onNotation` the room between a notation staff and its tablature
+    /// is the notation's, for a caret that is writing there (ADR-0503).
+    Q_INVOKABLE bool placeCaret(int index, double x, double y, bool onNotation = false);
     /// Notes by click (ADR-0200): the note a click at `x`, `y` (staff spaces)
     /// on page `index` puts on a standard staff, as {"written" (steps from
     /// C0), "name" ("E5"), "x" and "y" (the centre of its notehead), "top"
     /// and "bottom" (the staff's outer lines), "space" (its line space)};
     /// empty on tablature, a drum staff, away from the music or while the
     /// page is behind the song.
-    Q_INVOKABLE [[nodiscard]] QVariantMap notePlaceAt(int index, double x, double y) const;
+    /// `onNotation` is as for placeCaret().
+    Q_INVOKABLE [[nodiscard]] QVariantMap notePlaceAt(int index, double x, double y,
+                                                      bool onNotation = false) const;
     /// Puts the caret on the first beat of `measure` (from 0), on its track,
     /// staff, voice and string: a measure past the song's end is its last.
     [[nodiscard]] bool canExtendWriting() const;

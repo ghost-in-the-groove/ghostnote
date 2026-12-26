@@ -59,6 +59,11 @@ struct Touched {
 [[nodiscard]] Entry moveChainToString(const Song& song, const Caret& caret, int strings,
                                       std::string_view name);
 
+/// The same to `string` itself: Occupied when a beat of the chain has another
+/// note there.
+[[nodiscard]] Entry moveChainOnString(const Song& song, const Caret& caret, int string,
+                                      std::string_view name);
+
 /// Moves `harmonic` from `fromFret` to `toFret`. For a natural harmonic, shifts
 /// `fretTenths` by `(toFret - fromFret) * 10` and returns `std::nullopt` when
 /// the resulting fret has no natural harmonic node (`Refusal::NoNaturalHarmonic`).

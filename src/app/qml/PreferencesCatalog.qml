@@ -275,6 +275,147 @@ QtObject {
             keywords: "sound listen audition preview note typing ear sonar escuchar audicion audición previa nota teclear oido oído"
         },
         {
+            prefId: "writingHelp",
+            categoryId: "editor",
+            section: qsTr("Writing on the staff"),
+            title: qsTr("Help while writing"),
+            description: qsTr("How much the score shows and asks before a note is written on the staff. Each one sets all the options under it at once."),
+            kind: "segments",
+            scope: "window",
+            choices: [
+                { value: "guided", name: qsTr("Guided"), about: qsTr("Shows the number and the keys first, says everything worth a look, and only a note you chose can be dragged.") },
+                { value: "discreet", name: qsTr("Discreet"), about: qsTr("The same without the keys, and it only speaks when a note cannot be written or notes would be lost.") },
+                { value: "free", name: qsTr("Free"), about: qsTr("No preview, no notices and nothing held back: a taken string changes its note and any note can be dragged.") }
+            ],
+            keywords: "help guided discreet free mode beginner ayuda escribir modo guiado discreto libre avisos restricciones"
+        },
+        {
+            prefId: "writingPreview",
+            categoryId: "editor",
+            section: qsTr("Writing on the staff"),
+            title: qsTr("Number on the tablature"),
+            description: qsTr("With a note marked on the staff, shows the number and the string it would have before you write it."),
+            kind: "switch",
+            scope: "window",
+            on: qsTr("The number shows in outline until you write the note."),
+            off: qsTr("The number shows once written, or when you pick the string yourself."),
+            keywords: "preview fret string number ghost previsualización previsualizacion número numero traste cuerda"
+        },
+        {
+            prefId: "writingKeys",
+            categoryId: "editor",
+            section: qsTr("Writing on the staff"),
+            title: qsTr("Keys on the status bar"),
+            description: qsTr("With a note marked and not written yet, shows the keys that do something with it."),
+            kind: "switch",
+            scope: "window",
+            on: qsTr("The status bar shows Enter, the strings and the keys that go up the neck."),
+            off: qsTr("The status bar only says the note."),
+            keywords: "keys shortcuts hint status bar teclas atajos pista barra estado"
+        },
+        {
+            prefId: "writingNotices",
+            categoryId: "editor",
+            section: qsTr("Writing on the staff"),
+            title: qsTr("Notices by the note"),
+            description: qsTr("What the score tells you beside the note while you write."),
+            kind: "segments",
+            scope: "window",
+            choices: [
+                { value: "all", name: qsTr("All"), about: qsTr("Also stretches, very high frets and notes that change string.") },
+                { value: "important", name: qsTr("Only what matters"), about: qsTr("Only when a note cannot be written or others would be lost.") },
+                { value: "none", name: qsTr("None"), about: qsTr("Says nothing. What cannot be played on the strings is still not written.") }
+            ],
+            keywords: "notices warnings alerts messages avisos alertas mensajes advertencias"
+        },
+        {
+            prefId: "noteDrag",
+            categoryId: "editor",
+            section: qsTr("Writing on the staff"),
+            title: qsTr("Dragging a note"),
+            description: qsTr("Which notes a drag of the mouse moves. A drag from any other note selects."),
+            kind: "segments",
+            scope: "window",
+            choices: [
+                { value: "chosen", name: qsTr("Chosen first"), about: qsTr("A click chooses the note, and then a drag moves it: no note moves by accident.") },
+                { value: "any", name: qsTr("Any note"), about: qsTr("Any note moves with the first drag.") },
+                { value: "never", name: qsTr("None"), about: qsTr("A drag always selects. Notes move with the keyboard.") }
+            ],
+            keywords: "drag move note mouse accident arrastrar mover nota ratón raton accidente"
+        },
+        {
+            prefId: "stringProposal",
+            categoryId: "editor",
+            section: qsTr("Writing on the staff"),
+            title: qsTr("String proposed"),
+            description: qsTr("The string a note written on the staff takes when you do not pick one."),
+            kind: "segments",
+            scope: "window",
+            choices: [
+                { value: "hand", name: qsTr("Near the hand"), about: qsTr("The one that moves the hand least from the notes around it.") },
+                { value: "caret", name: qsTr("The cursor's"), about: qsTr("The string the cursor is on, or the nearest one that has the note.") }
+            ],
+            keywords: "string position hand fretting cuerda posición posicion mano digitación digitacion"
+        },
+        {
+            prefId: "takenString",
+            categoryId: "editor",
+            section: qsTr("Writing on the staff"),
+            title: qsTr("When the string is taken"),
+            description: qsTr("What happens when the best string for a new note already has one."),
+            kind: "segments",
+            scope: "window",
+            choices: [
+                { value: "avoid", name: qsTr("Another string"), about: qsTr("The note goes to another free string within reach. Nothing written moves.") },
+                { value: "regroup", name: qsTr("Make room"), about: qsTr("Notes of the chord move to other strings, as few as it takes, with the same sound.") },
+                { value: "replace", name: qsTr("Change it"), about: qsTr("The new note takes the place of the one on that string.") }
+            ],
+            keywords: "string taken occupied chord regroup replace cuerda ocupada acorde recolocar sustituir"
+        },
+        {
+            prefId: "overChord",
+            categoryId: "editor",
+            section: qsTr("Writing on the staff"),
+            title: qsTr("Over a chord"),
+            description: qsTr("What a new note does with those already on the beat. Shift always adds."),
+            kind: "segments",
+            scope: "window",
+            choices: [
+                { value: "point", name: qsTr("By how you write"), about: qsTr("A click or Enter joins the chord; a letter takes its place.") },
+                { value: "replace", name: qsTr("Takes its place"), about: qsTr("The new note replaces what was there.") },
+                { value: "join", name: qsTr("Joins it"), about: qsTr("The new note is added to the chord.") }
+            ],
+            keywords: "chord add replace join letter click acorde añadir anadir sustituir letra"
+        },
+        {
+            prefId: "staffDigits",
+            categoryId: "editor",
+            section: qsTr("Writing on the staff"),
+            title: qsTr("A number on the staff"),
+            description: qsTr("What a digit does with a note marked on the staff."),
+            kind: "segments",
+            scope: "window",
+            choices: [
+                { value: "string", name: qsTr("Picks the string"), about: qsTr("From 1, the thinnest. 0 goes back to the one proposed.") },
+                { value: "fret", name: qsTr("Types the fret"), about: qsTr("Writes that fret on the string of the note, as on the tablature.") }
+            ],
+            keywords: "digit number string fret número numero cifra cuerda traste"
+        },
+        {
+            prefId: "writingAdvance",
+            categoryId: "editor",
+            section: qsTr("Writing on the staff"),
+            title: qsTr("After writing a note"),
+            description: qsTr("Where the cursor goes once a note is written on the staff."),
+            kind: "segments",
+            scope: "window",
+            choices: [
+                { value: true, name: qsTr("Next beat"), about: qsTr("Goes on to the next beat, ready for another note. Shift goes back to add to the chord.") },
+                { value: false, name: qsTr("Stays"), about: qsTr("The cursor stays on the note.") }
+            ],
+            keywords: "advance next beat cursor stay avanzar siguiente tiempo cursor quedarse"
+        },
+        {
             prefId: "extendOnWriteAdvance",
             categoryId: "editor",
             section: qsTr("At the end of a measure"),

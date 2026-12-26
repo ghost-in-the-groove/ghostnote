@@ -1344,6 +1344,13 @@
     </message>
 </context>
 <context>
+    <name>ChordLoupe</name>
+    <message>
+        <source>The whole chord</source>
+        <translation>Todo el acorde</translation>
+    </message>
+</context>
+<context>
     <name>CommandBar</name>
     <message>
         <source>Go to a measure or section</source>
@@ -10873,6 +10880,22 @@
         <translation>Arrastrar</translation>
     </message>
     <message>
+        <source>Enter</source>
+        <translation>Intro</translation>
+    </message>
+    <message>
+        <source>The other voice is on this string</source>
+        <translation>La otra voz usa esta cuerda</translation>
+    </message>
+    <message>
+        <source>A stretch of %1 frets</source>
+        <translation>Estirón de %1 trastes</translation>
+    </message>
+    <message>
+        <source>Too low for string %1</source>
+        <translation>Demasiado grave para la cuerda %1</translation>
+    </message>
+    <message>
         <source>From inside a staff, selects the beats it goes over. From outside, or with Shift, it draws a box round the notes.</source>
         <translation>Desde dentro de un pentagrama selecciona los tiempos por los que pasas. Desde fuera, o con Mayús, dibuja un cuadro alrededor de las notas.</translation>
     </message>
@@ -11334,6 +11357,10 @@
     <message>
         <source>Free</source>
         <translation>Libre</translation>
+    </message>
+    <message>
+        <source>Your own way</source>
+        <translation>A tu manera</translation>
     </message>
     <message>
         <source>“%1” is not connected: choose another output or plug it in again.</source>
@@ -11818,6 +11845,266 @@
     <message>
         <source>Listen</source>
         <translation>Escuchar</translation>
+    </message>
+    <message>
+        <source>Writing on the staff</source>
+        <translation>Escribir en el pentagrama</translation>
+    </message>
+    <message>
+        <source>Help while writing</source>
+        <translation>Ayuda al escribir</translation>
+    </message>
+    <message>
+        <source>How much the score shows and asks before a note is written on the staff. Each one sets all the options under it at once.</source>
+        <translation>Cuánto enseña y avisa la partitura antes de escribir una nota en el pentagrama. Cada modo cambia de golpe las opciones de abajo.</translation>
+    </message>
+    <message>
+        <source>Guided</source>
+        <translation>Guiado</translation>
+    </message>
+    <message>
+        <source>Shows the number and the keys first, says everything worth a look, and only a note you chose can be dragged.</source>
+        <translation>Enseña antes el número y las teclas, avisa de todo lo que conviene mirar y solo se arrastra una nota que hayas elegido.</translation>
+    </message>
+    <message>
+        <source>Discreet</source>
+        <translation>Discreto</translation>
+    </message>
+    <message>
+        <source>The same without the keys, and it only speaks when a note cannot be written or notes would be lost.</source>
+        <translation>Igual, pero sin las teclas, y solo avisa si no se puede escribir o si vas a perder notas.</translation>
+    </message>
+    <message>
+        <source>Free</source>
+        <translation>Libre</translation>
+    </message>
+    <message>
+        <source>No preview, no notices and nothing held back: a taken string changes its note and any note can be dragged.</source>
+        <translation>Sin previsualización, sin avisos y sin protecciones: una cuerda ocupada cambia de nota y cualquier nota se arrastra.</translation>
+    </message>
+    <message>
+        <source>Number on the tablature</source>
+        <translation>Número en la tablatura</translation>
+    </message>
+    <message>
+        <source>With a note marked on the staff, shows the number and the string it would have before you write it.</source>
+        <translation>Con una nota marcada en el pentagrama, enseña el número y la cuerda que tendría antes de escribirla.</translation>
+    </message>
+    <message>
+        <source>The number shows in outline until you write the note.</source>
+        <translation>El número sale perfilado hasta que escribes la nota.</translation>
+    </message>
+    <message>
+        <source>The number shows once written, or when you pick the string yourself.</source>
+        <translation>El número sale al escribir la nota, o cuando eliges tú la cuerda.</translation>
+    </message>
+    <message>
+        <source>Keys on the status bar</source>
+        <translation>Teclas en la barra de estado</translation>
+    </message>
+    <message>
+        <source>With a note marked and not written yet, shows the keys that do something with it.</source>
+        <translation>Con una nota marcada y sin escribir, enseña las teclas que hacen algo con ella.</translation>
+    </message>
+    <message>
+        <source>The status bar shows Enter, the strings and the keys that go up the neck.</source>
+        <translation>La barra de estado enseña Intro, las cuerdas y las teclas que suben de traste.</translation>
+    </message>
+    <message>
+        <source>The status bar only says the note.</source>
+        <translation>La barra de estado solo dice la nota.</translation>
+    </message>
+    <message>
+        <source>Notices by the note</source>
+        <translation>Avisos junto a la nota</translation>
+    </message>
+    <message>
+        <source>What the score tells you beside the note while you write.</source>
+        <translation>Lo que te dice la partitura junto a la nota mientras escribes.</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Todos</translation>
+    </message>
+    <message>
+        <source>Also stretches, very high frets and notes that change string.</source>
+        <translation>También estirones, trastes muy altos y notas que cambian de cuerda.</translation>
+    </message>
+    <message>
+        <source>Only what matters</source>
+        <translation>Solo lo importante</translation>
+    </message>
+    <message>
+        <source>Only when a note cannot be written or others would be lost.</source>
+        <translation>Solo cuando una nota no se puede escribir o se perderían otras.</translation>
+    </message>
+    <message>
+        <source>Says nothing. What cannot be played on the strings is still not written.</source>
+        <translation>No dice nada. Lo que no se puede tocar en las cuerdas sigue sin escribirse.</translation>
+    </message>
+    <message>
+        <source>Dragging a note</source>
+        <translation>Arrastrar una nota</translation>
+    </message>
+    <message>
+        <source>Which notes a drag of the mouse moves. A drag from any other note selects.</source>
+        <translation>Qué notas mueve el ratón al arrastrar. Desde cualquier otra nota, arrastrar selecciona.</translation>
+    </message>
+    <message>
+        <source>Chosen first</source>
+        <translation>La elegida</translation>
+    </message>
+    <message>
+        <source>A click chooses the note, and then a drag moves it: no note moves by accident.</source>
+        <translation>Un clic elige la nota y después se arrastra: ninguna se mueve sin querer.</translation>
+    </message>
+    <message>
+        <source>Any note</source>
+        <translation>Cualquiera</translation>
+    </message>
+    <message>
+        <source>Any note moves with the first drag.</source>
+        <translation>Cualquier nota se mueve a la primera.</translation>
+    </message>
+    <message>
+        <source>A drag always selects. Notes move with the keyboard.</source>
+        <translation>Arrastrar siempre selecciona. Las notas se mueven con el teclado.</translation>
+    </message>
+    <message>
+        <source>String proposed</source>
+        <translation>Cuerda propuesta</translation>
+    </message>
+    <message>
+        <source>The string a note written on the staff takes when you do not pick one.</source>
+        <translation>La cuerda en la que cae una nota escrita en el pentagrama si no eliges ninguna.</translation>
+    </message>
+    <message>
+        <source>Near the hand</source>
+        <translation>Cerca de la mano</translation>
+    </message>
+    <message>
+        <source>The one that moves the hand least from the notes around it.</source>
+        <translation>La que menos mueve la mano desde las notas de alrededor.</translation>
+    </message>
+    <message>
+        <source>The cursor&apos;s</source>
+        <translation>La del cursor</translation>
+    </message>
+    <message>
+        <source>The string the cursor is on, or the nearest one that has the note.</source>
+        <translation>La cuerda donde está el cursor, o la más cercana que tenga la nota.</translation>
+    </message>
+    <message>
+        <source>When the string is taken</source>
+        <translation>Si la cuerda está ocupada</translation>
+    </message>
+    <message>
+        <source>What happens when the best string for a new note already has one.</source>
+        <translation>Qué pasa cuando la mejor cuerda para una nota nueva ya tiene otra.</translation>
+    </message>
+    <message>
+        <source>Another string</source>
+        <translation>Otra cuerda</translation>
+    </message>
+    <message>
+        <source>The note goes to another free string within reach. Nothing written moves.</source>
+        <translation>La nota va a otra cuerda libre al alcance. Lo escrito no se mueve.</translation>
+    </message>
+    <message>
+        <source>Make room</source>
+        <translation>Hacer sitio</translation>
+    </message>
+    <message>
+        <source>Notes of the chord move to other strings, as few as it takes, with the same sound.</source>
+        <translation>Las notas del acorde que haga falta pasan a otras cuerdas y suenan igual.</translation>
+    </message>
+    <message>
+        <source>Change it</source>
+        <translation>Sustituir</translation>
+    </message>
+    <message>
+        <source>The new note takes the place of the one on that string.</source>
+        <translation>La nota nueva ocupa el lugar de la que hay en esa cuerda.</translation>
+    </message>
+    <message>
+        <source>Over a chord</source>
+        <translation>Sobre un acorde</translation>
+    </message>
+    <message>
+        <source>What a new note does with those already on the beat. Shift always adds.</source>
+        <translation>Qué hace una nota nueva con las que ya hay en el tiempo. Mayús siempre añade.</translation>
+    </message>
+    <message>
+        <source>By how you write</source>
+        <translation>Según escribas</translation>
+    </message>
+    <message>
+        <source>A click or Enter joins the chord; a letter takes its place.</source>
+        <translation>Un clic o Intro se suma al acorde; una letra lo sustituye.</translation>
+    </message>
+    <message>
+        <source>Takes its place</source>
+        <translation>Lo sustituye</translation>
+    </message>
+    <message>
+        <source>The new note replaces what was there.</source>
+        <translation>La nota nueva reemplaza lo que había.</translation>
+    </message>
+    <message>
+        <source>Joins it</source>
+        <translation>Se suma</translation>
+    </message>
+    <message>
+        <source>The new note is added to the chord.</source>
+        <translation>La nota nueva se añade al acorde.</translation>
+    </message>
+    <message>
+        <source>A number on the staff</source>
+        <translation>Un número en el pentagrama</translation>
+    </message>
+    <message>
+        <source>What a digit does with a note marked on the staff.</source>
+        <translation>Qué hace una cifra con una nota marcada en el pentagrama.</translation>
+    </message>
+    <message>
+        <source>Picks the string</source>
+        <translation>Elige la cuerda</translation>
+    </message>
+    <message>
+        <source>From 1, the thinnest. 0 goes back to the one proposed.</source>
+        <translation>Desde la 1, la más fina. El 0 vuelve a la propuesta.</translation>
+    </message>
+    <message>
+        <source>Types the fret</source>
+        <translation>Escribe el traste</translation>
+    </message>
+    <message>
+        <source>Writes that fret on the string of the note, as on the tablature.</source>
+        <translation>Escribe ese traste en la cuerda de la nota, como en la tablatura.</translation>
+    </message>
+    <message>
+        <source>After writing a note</source>
+        <translation>Después de escribir</translation>
+    </message>
+    <message>
+        <source>Where the cursor goes once a note is written on the staff.</source>
+        <translation>Adónde va el cursor cuando escribes una nota en el pentagrama.</translation>
+    </message>
+    <message>
+        <source>Next beat</source>
+        <translation>Siguiente tiempo</translation>
+    </message>
+    <message>
+        <source>Goes on to the next beat, ready for another note. Shift goes back to add to the chord.</source>
+        <translation>Pasa al siguiente tiempo, listo para otra nota. Con Mayús vuelve para añadir al acorde.</translation>
+    </message>
+    <message>
+        <source>Stays</source>
+        <translation>Se queda</translation>
+    </message>
+    <message>
+        <source>The cursor stays on the note.</source>
+        <translation>El cursor se queda en la nota.</translation>
     </message>
     <message>
         <source>At the end of a measure</source>
@@ -15802,14 +16089,6 @@
 <context>
     <name>ScoreBarline</name>
     <message>
-        <source>Start the next system here</source>
-        <translation>Iniciar aquí el siguiente sistema</translation>
-    </message>
-    <message>
-        <source>Keep together if space allows</source>
-        <translation>Mantener juntos si caben</translation>
-    </message>
-    <message>
         <source>Measures %1–%2</source>
         <translation>Compases %1–%2</translation>
     </message>
@@ -15972,8 +16251,16 @@
         <translation>Partitura</translation>
     </message>
     <message>
+        <source>To move a note, click it first</source>
+        <translation>Para mover una nota, haz clic en ella primero</translation>
+    </message>
+    <message>
         <source>Voice %1 · %2 left in this measure</source>
         <translation>Voz %1 · Queda %2 del compás</translation>
+    </message>
+    <message>
+        <source>Fill</source>
+        <translation>Completar</translation>
     </message>
     <message>
         <source>V%1</source>
@@ -17003,14 +17290,6 @@
     <message>
         <source>Zoom in</source>
         <translation>Acercar</translation>
-    </message>
-    <message>
-        <source>Staff · %1</source>
-        <translation>Pentagrama · %1</translation>
-    </message>
-    <message>
-        <source>A–G, Enter or a second click writes the note</source>
-        <translation>A–G, Intro u otro clic escribe la nota</translation>
     </message>
     <message>
         <source>Zoom: %1</source>
@@ -18445,6 +18724,13 @@
     </message>
 </context>
 <context>
+    <name>UndoTip</name>
+    <message>
+        <source>Undo</source>
+        <translation>Deshacer</translation>
+    </message>
+</context>
+<context>
     <name>UpdatesDialog</name>
     <message>
         <source>Asking GitHub for the latest Ghostnote…</source>
@@ -19054,6 +19340,13 @@
     <message>
         <source>Grace notes</source>
         <translation>Notas de adorno</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n note(s) deleted</source>
+        <translation>
+            <numerusform>%n nota borrada</numerusform>
+            <numerusform>%n notas borradas</numerusform>
+        </translation>
     </message>
     <message>
         <source>Dive %1</source>
@@ -26899,6 +27192,31 @@
         <source>That voice has notes of its own in this measure. Swap the two voices, or clear it first.</source>
         <translation>Esa voz ya tiene notas en este compás. Intercambia las dos voces o vacíala antes.</translation>
     </message>
+    <message numerus="yes">
+        <source>%n quarter note(s) missing</source>
+        <translation>
+            <numerusform>Falta %n negra</numerusform>
+            <numerusform>Faltan %n negras</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n eighth note(s) missing</source>
+        <translation>
+            <numerusform>Falta %n corchea</numerusform>
+            <numerusform>Faltan %n corcheas</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n sixteenth note(s) missing</source>
+        <translation>
+            <numerusform>Falta %n semicorchea</numerusform>
+            <numerusform>Faltan %n semicorcheas</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 of a whole note missing</source>
+        <translation>Faltan %1 de redonda</translation>
+    </message>
     <message>
         <source>Copied measure %1.</source>
         <translation>Compás %1 copiado.</translation>
@@ -27104,9 +27422,35 @@
         <source> · String %1, fret %2</source>
         <translation> · Cuerda %1, traste %2</translation>
     </message>
+    <message numerus="yes">
+        <source>%n note(s) moved</source>
+        <translation>
+            <numerusform>%n nota movida</numerusform>
+            <numerusform>%n notas movidas</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 moved to string %2</source>
+        <translation>%1 movida a la cuerda %2</translation>
+    </message>
+    <message>
+        <source>%1 changed to %2</source>
+        <translation>%1 cambiada por %2</translation>
+    </message>
     <message>
         <source>Drop on the same staff.</source>
         <translation>Suelta en el mismo pentagrama.</translation>
+    </message>
+    <message>
+        <source>%1 · string %2, fret %3</source>
+        <translation>%1 · cuerda %2, traste %3</translation>
+    </message>
+    <message numerus="yes">
+        <source>The whole chord (%n note(s))</source>
+        <translation>
+            <numerusform>La nota</numerusform>
+            <numerusform>Todo el acorde (%n notas)</numerusform>
+        </translation>
     </message>
     <message>
         <source> · Measure %1 + %2 · Length %3</source>
@@ -27370,6 +27714,160 @@
     <message>
         <source>Head A3</source>
         <translation>Tema A3</translation>
+    </message>
+</context>
+<context>
+    <name>ghostnote::app::StaffCaret</name>
+    <message>
+        <source>No free string for %1</source>
+        <translation>Sin cuerda libre para %1</translation>
+    </message>
+    <message>
+        <source>Type the number of the string to change.</source>
+        <translation>Escribe el número de la cuerda que quieres cambiar.</translation>
+    </message>
+    <message>
+        <source>%1 is off the neck</source>
+        <translation>%1 no cabe en el mástil</translation>
+    </message>
+    <message numerus="yes">
+        <source>Deletes the chord (%n note(s))</source>
+        <translation>
+            <numerusform>Borra la nota que hay</numerusform>
+            <numerusform>Borra el acorde (%n notas)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Changes %1 to %2</source>
+        <translation>Cambia %1 por %2</translation>
+    </message>
+    <message>
+        <source>Moves %1 to string %2</source>
+        <translation>Mueve %1 a la cuerda %2</translation>
+    </message>
+    <message>
+        <source>Moves %1 to other strings</source>
+        <translation>Mueve %1 a otras cuerdas</translation>
+    </message>
+    <message>
+        <source> and </source>
+        <translation> y </translation>
+    </message>
+    <message>
+        <source>A stretch of %1 frets</source>
+        <translation>Estirón de %1 trastes</translation>
+    </message>
+    <message>
+        <source>Fret %1: very high</source>
+        <translation>Traste %1: muy alto</translation>
+    </message>
+    <message>
+        <source>The other voice is on this string</source>
+        <translation>La otra voz usa esta cuerda</translation>
+    </message>
+    <message>
+        <source>Try string %1.</source>
+        <translation>Prueba en la %1.</translation>
+    </message>
+    <message>
+        <source>Try string %1 or %2.</source>
+        <translation>Prueba en la %1 o %2.</translation>
+    </message>
+    <message>
+        <source>Too low for string %1</source>
+        <translation>Demasiado grave para la cuerda %1</translation>
+    </message>
+    <message>
+        <source>Too high for string %1</source>
+        <translation>Demasiado aguda para la cuerda %1</translation>
+    </message>
+    <message>
+        <source>Staff · %1 · string %2, open</source>
+        <translation>Pentagrama · %1 · cuerda %2 al aire</translation>
+    </message>
+    <message>
+        <source>Staff · %1 · string %2, fret %3</source>
+        <translation>Pentagrama · %1 · cuerda %2, traste %3</translation>
+    </message>
+    <message>
+        <source>Staff · %1</source>
+        <translation>Pentagrama · %1</translation>
+    </message>
+    <message>
+        <source>Enter</source>
+        <comment>a key</comment>
+        <translation>Intro</translation>
+    </message>
+    <message>
+        <source>writes it</source>
+        <translation>escribe</translation>
+    </message>
+    <message>
+        <source>Ctrl + </source>
+        <translation>Ctrl + </translation>
+    </message>
+    <message>
+        <source>higher fret</source>
+        <translation>traste más alto</translation>
+    </message>
+    <message>
+        <source>lower fret</source>
+        <translation>traste más bajo</translation>
+    </message>
+    <message>
+        <source>string</source>
+        <translation>cuerda</translation>
+    </message>
+    <message>
+        <source>change that string</source>
+        <translation>cambia esa cuerda</translation>
+    </message>
+    <message>
+        <source>back to the suggestion</source>
+        <translation>vuelve a la propuesta</translation>
+    </message>
+    <message>
+        <source>Chord changed to %1</source>
+        <translation>Acorde cambiado por %1</translation>
+    </message>
+    <message>
+        <source>%1 changed to %2</source>
+        <translation>%1 cambiada por %2</translation>
+    </message>
+    <message>
+        <source>%1 moved to string %2</source>
+        <translation>%1 movida a la cuerda %2</translation>
+    </message>
+    <message>
+        <source>%1 moved to other strings</source>
+        <translation>%1 movidas a otras cuerdas</translation>
+    </message>
+    <message numerus="yes">
+        <source>There are only %n string(s)</source>
+        <translation>
+            <numerusform>Solo hay %n cuerda</numerusform>
+            <numerusform>Solo hay %n cuerdas</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>String %1 is taken</source>
+        <translation>Cuerda %1 ocupada</translation>
+    </message>
+    <message>
+        <source>No other free string</source>
+        <translation>Sin otra cuerda libre</translation>
+    </message>
+    <message>
+        <source>Ctrl + ↓ goes up the neck</source>
+        <translation>Ctrl + ↓ sube de traste</translation>
+    </message>
+    <message>
+        <source>This is the thinnest string that has the note.</source>
+        <translation>Esta es la cuerda más fina que tiene la nota.</translation>
+    </message>
+    <message>
+        <source>No higher fret</source>
+        <translation>No hay traste más alto</translation>
     </message>
 </context>
 <context>

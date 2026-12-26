@@ -97,9 +97,10 @@ public:
     /// the previous note, replacing the beat's notes or added above them.
     Q_INVOKABLE void typeNoteName(int step, bool addToChord);
     /// Notes by click (ADR-0200): the note written `written` steps from C0
-    /// (ScoreDocument::notePlaceAt()) at the caret, joining its beat's chord
-    /// with `addToChord`.
-    Q_INVOKABLE void putWritten(int written, bool addToChord);
+    /// (ScoreDocument::notePlaceAt()) at the caret, joining its beat's chord or
+    /// in its place by `mode`, on the string `strings` finds on a staff that has
+    /// them. Whether the song changed.
+    bool putWritten(int written, core::PitchMode mode, const core::StringRules& strings = {});
     /// Moves the caret's note by `semitones` (12 for an octave), or the notes
     /// or the measures chosen.
     Q_INVOKABLE void shiftPitch(int semitones);
@@ -191,6 +192,8 @@ signals:
     void documentChanged();
     /// The caret moved, or what is at it changed.
     void caretChanged();
+    /// deleteAtCaret() took away several notes: what to say of it.
+    void notesDeleted(const QString& message);
 
 private:
     /// The song being edited; null without a document or before a song is open.
@@ -233,7 +236,7 @@ private:
     /// runEntry() for what is typed at the caret (ScoreDocument::enterTyped()).
     bool typeEntry(const std::function<core::Entry(const core::Song&)>& make);
     /// typeEntry() for a note written, which the document says (noteEntered()).
-    void writeNote(const std::function<core::Entry(const core::Song&)>& make);
+    bool writeNote(const std::function<core::Entry(const core::Song&)>& make);
     QPointer<ScoreDocument> document_;
 };
 

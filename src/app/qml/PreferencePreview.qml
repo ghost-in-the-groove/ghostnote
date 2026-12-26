@@ -1530,7 +1530,7 @@ Loader {
         PreviewLowerPanel {
             width: root.width
             height: Theme.scaled(130)
-            tabLook: root.value ?? "folder"
+            tabLook: root.value ?? "line"
             kinds: ["tracks", "piano-roll", "fretboard", "rig", "effects"]
         }
     }
@@ -1543,7 +1543,7 @@ Loader {
 
             width: root.width
             height: Theme.scaled(130)
-            tabLook: "folder"
+            tabLook: "line"
             foldLook: root.value ?? "panel"
 
             Timer {

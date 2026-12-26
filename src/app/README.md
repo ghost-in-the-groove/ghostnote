@@ -272,7 +272,7 @@ folder. Stopping it closes existing connections and removes its file.
 | `qml/ProgramMenu.qml` | The sound of a track (ADR-0206): the 128 General MIDI programs in 16 submenus by family, the track's own marked; choosing one is one undo step, Change sound (`setTrackProgram`). With `atCaret`, the sound the caret's track plays from the caret's beat on, which choosing one changes there (`setCaretSound`, ADR-0208). Its submenus and items are made the first time it opens, not with the window. Off on a drum track. |
 | `qml/TuningFields.qml` | A track's strings, each with arrows that tune it (`turnString`), its capo and, once a change moved notes, whether to keep them or the frets (`retune`, `retuned`; ADR-0046, ADR-0495). |
 | `qml/PlayingStyleFields.qml` | How a plucked track is played: a tile for each hand, its ways and what the chosen one does (ADR-0495). |
-| `qml/SwitchRow.qml` | A choice that is on or off, in a panel: its name, what it does and a switch. |
+| `qml/SwitchRow.qml`, `qml/SwitchTrack.qml` | A choice that is on or off, in a panel (and the switch alone, which a menu's row draws with `turns`): its name, what it does and a switch. |
 | `src/personal_tunings_model.hpp` | `PersonalTuningsModel`: manages personal tuning presets, replacement confirmation, read-only built-in duplication and Add-track filtering persisted through `personal_tuning_io.hpp` (IT-09). Built into `ghostnote_app_view`. |
 
 ## The tuner (ADR-0029)

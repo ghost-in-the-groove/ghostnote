@@ -818,7 +818,6 @@ TEST_CASE("UX-03: both panels of tracks share a track's mix and edit only the st
     REQUIRE(other);
     REQUIRE(mute);
     REQUIRE(muted);
-    REQUIRE(findItem(rig.tracksPane, QStringLiteral("rowEffectsButton")));
     const auto original = rig.score.song()->track(0).mix();
     REQUIRE(QMetaObject::invokeMethod(pan, "preview", Q_ARG(double, -0.5)));
     CHECK(rig.score.song()->track(0).mix() == original);
@@ -853,8 +852,7 @@ TEST_CASE("UX-03: both panels of tracks share a track's mix and edit only the st
     CHECK(rig.score.trackNames().at(0) != QStringLiteral("Lead"));
 }
 
-TEST_CASE("Track controls shrink, then hide: numbers, names, then effects and pan",
-          "[app][tracks]") {
+TEST_CASE("Track controls shrink, then hide: numbers, names, then the pan", "[app][tracks]") {
     SurfaceRig rig;
     REQUIRE(rig.setupSurfaces(1));
     rig.tracksPane->setWidth(900);
@@ -883,7 +881,6 @@ TEST_CASE("Track controls shrink, then hide: numbers, names, then effects and pa
     width(376); // the numbers go, the names stay whole
     CHECK_FALSE(shows("trackPanValue"));
     CHECK(shows("trackPan"));
-    CHECK(shows("rowEffectsButton"));
     CHECK(part("trackNameLabel")->property("text").toString() == fullName);
     CHECK(part("trackVolume")->width() < wide);
 
@@ -892,18 +889,36 @@ TEST_CASE("Track controls shrink, then hide: numbers, names, then effects and pa
     CHECK(shows("trackMuteButton"));
 
     width(212); // the least: what is left is the volume and its switches
-    CHECK_FALSE(shows("rowEffectsButton"));
     CHECK_FALSE(shows("trackPan"));
     CHECK(shows("trackVolume"));
     CHECK(shows("trackMuteButton"));
     CHECK(part("trackNameLabel")->property("text").toString() != fullName);
 
-    // Tall enough, its mix has a line of its own and loses nothing.
+    // Tall enough, its volume has a line of its own and it loses nothing. The
+    // dial grows over both lines, with its number under it, and nothing lies
+    // over anything else.
+    const double small = part("trackPan")->width();
     rig.settings->setProperty("rowHeight", 64);
     QCoreApplication::processEvents();
     CHECK(shows("trackPan"));
-    CHECK(shows("rowEffectsButton"));
+    CHECK(shows("trackPanValue"));
+    CHECK(part("trackPan")->width() > small);
+    CHECK(part("trackPan")->height() == part("trackPan")->width());
     CHECK(part("trackVolume")->y() > part("trackNameLabel")->y());
+    for (const int side : {212, 285, 376}) {
+        width(side);
+        INFO(side);
+        const auto* dial = part("trackPan");
+        const auto* value = part("trackPanValue");
+        const auto* switches = part("trackMuteButton")->parentItem();
+        CHECK(part("trackVolume")->x() + part("trackVolume")->width() <= dial->x());
+        CHECK(switches->x() + switches->width() <= dial->x());
+        CHECK(part("trackNameLabel")->x() + part("trackNameLabel")->width() <= switches->x());
+        CHECK(dial->x() + dial->width() <= side);
+        CHECK(dial->y() >= 0.0);
+        CHECK(value->y() + value->height() <= 64.0);
+    }
+    width(212);
 
     width(56); // a strip of icons
     CHECK(rig.tracksPane->property("folded").toBool());

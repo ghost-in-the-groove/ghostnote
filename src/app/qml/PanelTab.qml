@@ -13,7 +13,7 @@ AbstractButton {
     /// Its drawing in Icons.tabs.
     required property string kind
     /// "folder", "pill" or "line".
-    property string look: "folder"
+    property string look: "line"
     /// The one open, and whether its panel is folded: folded, none is lit.
     property bool chosen: false
     property bool folded: false

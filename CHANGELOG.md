@@ -22,6 +22,19 @@ writes songs.
   light a piece while their panel is open, as the lower panel's do.
 - Closed, the lower panel leaves its tabs under the score, and the rail at the right no
   longer repeats them.
+- The pan of each track is a larger dial, over both lines of its row in the lower panel's
+  Tracks tab, with its number under it, and in Tracks in view. The button to a track's
+  effects is gone from the rows: the Effects tab, the table and the track's panel have them.
+- The lower panel's menu is four rows: a window of its own, the whole width, the full
+  height and its settings. Dragging does the rest: a tab moves it, its edge sizes it. A
+  rail button's menu is as short, and View ▸ Panels still has every place.
+- View has an icon of its own, the same in every tab. In Tracks it has the height of the
+  rows, drawn, and the volume changes; where the master goes is a right click on it, or
+  in Settings.
+- The lower panel spans the window and marks its open tab with a line, unless Settings says
+  otherwise.
+- The tuner's scale shows from the first time it opens, and while there is no note it says
+  "Play a note" where the note goes.
 - New icons for the note effects, the tracks in view, the lyrics, adding a track,
   quantizing, keeping measures together and more options. The count-in's button says how
   many clicks sound before the song.

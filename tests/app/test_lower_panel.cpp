@@ -1232,7 +1232,6 @@ TEST_CASE("Lower panel: a hand folds it to its tabs and brings it back", "[app][
     // Without buttons for it, the edge and the open tab still do.
     alone.panel->setProperty("foldLook", QStringLiteral("none"));
     CHECK_FALSE(alone.item("lowerFold")->isVisible());
-    CHECK_FALSE(alone.item("lowerFullHeight")->isVisible());
     CHECK(alone.item("lowerPanelMenuButton")->isVisible());
 }
 

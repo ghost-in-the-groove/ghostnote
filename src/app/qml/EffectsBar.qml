@@ -81,7 +81,7 @@ HeadTools {
         id: view
         objectName: "consoleView"
         shown: root.desked
-        path: Icons.eye
+        path: Icons.layers
         text: qsTr("View")
         tip: qsTr("What the columns show")
         opens: true

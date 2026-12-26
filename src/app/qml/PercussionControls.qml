@@ -63,7 +63,7 @@ HeadTools {
     HeadTool {
         id: show
         shown: tools.instruments
-        path: Icons.eye
+        path: Icons.layers
         text: qsTr("View")
         tip: qsTr("What the kit shows")
         opens: true

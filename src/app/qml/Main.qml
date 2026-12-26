@@ -1172,7 +1172,7 @@ ApplicationWindow {
         readonly property bool rollShown: roll !== null && panelLayout.pianoRoll.open
                                           && (panelLayout.pianoRoll.detached
                                               || panelLayout.pianoRoll.place !== "bottom"
-                                              || (lowerPanelState.shown && !lowerPanelState.folded))
+                                              || (lowerPanelState.shown && !lowerPanelState.tucked))
 
         /// Where panel `name` goes in a window of its own: `slot`, or nothing.
         function take(name: string, slot: Item) {
@@ -1192,7 +1192,8 @@ ApplicationWindow {
 
         objectName: "lowerPanelState"
 
-        /// It shows a panel, or would with room and a song.
+        /// It shows a panel, or would with room and a song; closed, it stays
+        /// as its tabs do when folded (ADR-0500).
         readonly property bool open: panelLayout.bottom.open
         /// The panel it shows, or shows when it opens.
         readonly property string tab: panelLayout.bottom.chosen
@@ -1203,7 +1204,7 @@ ApplicationWindow {
         readonly property real unfolded: Math.min(Math.max(least, height), content.height - Theme.scoreRoom)
         /// Folded to its tabs (ADR-0488), for the panels that have them.
         property alias folded: windowState.lowerPanelFolded
-        readonly property bool tucked: folded && PanelNames.isLower(tab)
+        readonly property bool tucked: (folded || !open) && PanelNames.isLower(tab)
         /// It slides to its height: a button or a menu changed it, not a hand
         /// on its edge.
         property bool slides: false
@@ -1216,13 +1217,14 @@ ApplicationWindow {
         /// It takes the score's place, which folds to a line of tablature
         /// over it (ADR-0487, ADR-0488).
         property bool scoreFolded: false
-        readonly property bool overScore: scoreFolded && shown && !folded && PanelNames.isLower(tab)
+        readonly property bool overScore: scoreFolded && shown && !tucked && PanelNames.isLower(tab)
         /// The score keeps Theme.scoreRoom over it: in a short window it gives
         /// way to the score.
         readonly property bool roomFor: content.height - Theme.scoreRoom >= Theme.panelRow
                                         + Theme.ruler + 56
-        /// It is open, on a panel there is a song for, with room.
-        readonly property bool shown: open && (window.hasScore || tab === "tuner") && roomFor
+        /// It is on screen, if only as its tabs: a panel there is a song for,
+        /// with room.
+        readonly property bool shown: (open || PanelNames.isLower(tab)) && (window.hasScore || tab === "tuner") && roomFor
         /// It is shown and spans the window: the side panels and the rails
         /// end at its top. Over the folded score it stays between them.
         readonly property bool full: shown && fullWidth && !overScore
@@ -1232,16 +1234,24 @@ ApplicationWindow {
             sliding.restart();
         }
         function fold(on: bool) {
-            if (folded === on)
+            if (tucked === on)
                 return;
             slide();
-            folded = on;
+            if (on)
+                folded = true;
+            else
+                unfold();
+        }
+        function unfold() {
+            folded = false;
+            if (!open)
+                panelLayout.bottom.open = true;
         }
         /// All the height, with the score in one line, or the one it had.
         function fill(on: bool) {
             slide();
-            scoreFolded = on || folded;
-            folded = false;
+            scoreFolded = on || tucked;
+            unfold();
         }
 
         /// The heights its menu offers, and the one nearest to its own.
@@ -1251,7 +1261,7 @@ ApplicationWindow {
             { name: qsTr("High"), part: Icons.windowFoot(12.4), tall: content.height * 0.72 },
             { name: qsTr("All"), part: Icons.windowFoot(17.2), tall: content.height }]
         readonly property int heightChosen: {
-            if (folded)
+            if (tucked)
                 return -1;
             if (scoreFolded)
                 return 3;
@@ -1264,7 +1274,7 @@ ApplicationWindow {
                 return;
             }
             slide();
-            folded = false;
+            unfold();
             scoreFolded = false;
             height = Math.round(heights[index].tall);
         }
@@ -1272,7 +1282,7 @@ ApplicationWindow {
         /// takes the score's place.
         function drag(wanted: int) {
             slides = false;
-            folded = false;
+            unfold();
             scoreFolded = wanted > content.height - Theme.scaled(120);
             if (!scoreFolded)
                 height = Math.max(least, Math.min(wanted, content.height - Theme.scoreRoom));
@@ -2944,7 +2954,7 @@ ApplicationWindow {
                     AppMenuItem {
                         command: "view.horizontalReading"
                         previewTitle: text
-                        previewIcon: Icons.continuousView
+                        previewIcon: Icons.pagesAcross
                         previewDetail: score.title
                         text: qsTranslate("ScoreOrientationMenu", "Horizontal reading direction")
                         enabled: window.hasScore
@@ -3376,10 +3386,10 @@ ApplicationWindow {
                         text: qsTr("Fold the lower panel")
                         disabledReason: qsTr("Show a panel under the score first.")
                         enabled: lowerPanelState.shown && PanelNames.isLower(lowerPanelState.tab)
-                        chosen: lowerPanelState.folded
+                        chosen: lowerPanelState.tucked
                         previewTitle: chosen ? qsTr("On → Off") : qsTr("Off → On")
                         previewDetail: text
-                        onTriggered: lowerPanelState.fold(!lowerPanelState.folded)
+                        onTriggered: lowerPanelState.fold(!lowerPanelState.tucked)
                     }
                     AppMenuItem {
                         objectName: "lowerPanelFullHeightMenuItem"
@@ -4481,40 +4491,51 @@ ApplicationWindow {
                 onLyricsRequested: window.toggleLyrics()
             }
 
-            Row {
+            // The track the caret is in, or the one shown.
+            HeadTrack {
+                id: trackPicker
+
+                readonly property int channel: Math.max(0, score.multiTrack ? score.caretTrack : score.track)
+
+                objectName: "trackPicker"
+                part: "picker"
+                night: true
                 anchors.right: parent.right
                 anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 8
+                height: Theme.control
+                squeezed: toolRow.spare < Theme.scaled(140)
+                width: squeezed ? least : Math.min(wide, toolRow.spare)
+                visible: score.trackNames.length > 1
+                name: score.trackNames[channel] ?? ""
+                names: score.trackNames
+                path: Icons.instrument(score.tracks[channel]?.icon ?? "")
+                hue: Theme.trackHue(channel)
+                opened: trackMenu.opened
+                onStepped: delta => {
+                    const count = score.trackNames.length;
+                    score.focusTrack((channel + delta + count) % count);
+                }
+                onListRequested: trackMenu.opened ? trackMenu.close() : trackMenu.openBy(trackPicker)
+                onIconRequested: trackIcons.made().openFor(channel, trackPicker)
 
-                Picker {
-                    id: trackPicker
-                    editableIcons: true
-                    ToolTip.visible: hovered && !popup.visible && !nameCut
-                    ToolTip.text: qsTr("Right-click to change the track icon")
-                    ToolTip.delay: Theme.tipDelay
-                    TrackIconPicker {
-                        id: trackIcons
+                LaterMenu {
+                    id: trackMenu
+
+                    sourceComponent: TrackMenu {
+                        objectName: "trackPickerMenu"
+                        document: score
+                        channel: trackPicker.channel
+                        onTrackRequested: track => score.focusTrack(track)
+                        onIconRequested: track => trackIcons.made().openFor(track, trackPicker)
+                    }
+                }
+                LaterMenu {
+                    id: trackIcons
+
+                    sourceComponent: TrackIconPicker {
                         document: window.score
                     }
-                    onEditIcon: index => {
-                        popup.close();
-                        trackIcons.openFor(index, trackPicker);
-                    }
-
-                    objectName: "trackPicker"
-                    width: Math.max(88, Math.min(200, toolRow.spare))
-                    filled: true
-                    visible: score.trackNames.length > 1
-                    takesFocus: false
-                    model: score.trackNames
-                    // Each track in its hue and instrument icon, as in the song panel.
-                    swatches: score.trackNames.map((name, index) => Theme.trackHue(index))
-                    icons: score.tracks.map(track => Icons.instrument(track.icon ?? ""))
-                    iconSolid: true
-                    currentIndex: Math.max(0, score.multiTrack ? score.caretTrack : score.track)
-                    onActivated: index => score.focusTrack(index)
-                    Accessible.name: qsTr("Track")
                 }
             }
 
@@ -4780,8 +4801,23 @@ ApplicationWindow {
                 if (panel.length > 0)
                     held = panel;
             }
-            onHeldChanged: window.makePanel(held, lowerPanelLoader)
+            // Closed, the tabs come in steps once the window is painted: their
+            // room is there from the first frame (START-1).
+            function make() {
+                if (!lowerPanelState.tucked) {
+                    window.makePanel(held, lowerPanelLoader);
+                } else if (PanelNames.isLower(held) && !lowerPanelLoader.active) {
+                    lowerPanelLoader.asynchronous = true;
+                    lowerPanelLoader.active = true;
+                }
+            }
+            onHeldChanged: make()
             Component.onCompleted: held = panel
+
+            Connections {
+                target: lowerPanelState
+                function onTuckedChanged() { bottomDock.make(); }
+            }
 
             anchors.bottom: parent.bottom
             anchors.left: lowerPanelState.full ? parent.left : leftDock.right
@@ -5127,8 +5163,8 @@ ApplicationWindow {
                 anchors.centerIn: parent
                 spacing: 6
 
-                Icon {
-                    path: PanelNames.icon(dragGhost.panel)
+                TabIcon {
+                    kind: PanelNames.kind(dragGhost.panel)
                     color: Theme.accentInk
                 }
                 PlainLabel {
@@ -5207,7 +5243,7 @@ ApplicationWindow {
                 onTabDropped: (tab, point) => window.panelDropped(tab, point)
                 tabLook: windowState.lowerTabStyle
                 foldLook: windowState.lowerFoldButton
-                folded: atBottom && lowerPanelState.folded
+                folded: atBottom && lowerPanelState.tucked
                 onFoldRequested: folded => lowerPanelState.fold(folded)
                 restHeight: !atBottom ? height : lowerPanelState.overScore ? content.height : lowerPanelState.unfolded
                 scoreFolded: lowerPanelState.scoreFolded

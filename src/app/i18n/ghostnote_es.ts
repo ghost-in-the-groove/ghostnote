@@ -6564,10 +6564,6 @@
         <source>Move the panel</source>
         <translation>Mover el panel</translation>
     </message>
-    <message>
-        <source>Change icon…</source>
-        <translation>Cambiar el icono…</translation>
-    </message>
     <message numerus="yes">
         <source>%n note(s) above</source>
         <translation>
@@ -7566,10 +7562,6 @@
     <message>
         <source>All tracks</source>
         <translation>Todas las pistas</translation>
-    </message>
-    <message>
-        <source>Track</source>
-        <translation>Pista</translation>
     </message>
     <message>
         <source>Open recent</source>
@@ -8626,10 +8618,6 @@
     <message>
         <source>Insert X before beat 2: 1 X 2 3. Later beats shift and may overfill the measure.</source>
         <translation>Inserta X antes del pulso 2: 1 X 2 3. Los siguientes se desplazan y pueden exceder la duración del compás.</translation>
-    </message>
-    <message>
-        <source>Right-click to change the track icon</source>
-        <translation>Clic derecho para cambiar el icono de la pista</translation>
     </message>
     <message>
         <source>In a window of its own</source>
@@ -10599,6 +10587,10 @@
     <message>
         <source>A</source>
         <translation>A</translation>
+    </message>
+    <message>
+        <source>Clicks: %1</source>
+        <translation>Golpes: %1</translation>
     </message>
     <message>
         <source>Mute clicks</source>
@@ -16148,22 +16140,6 @@
 <context>
     <name>ScoreOrientationMenu</name>
     <message>
-        <source>Horizontal</source>
-        <translation>Horizontal</translation>
-    </message>
-    <message>
-        <source>Vertical</source>
-        <translation>Vertical</translation>
-    </message>
-    <message>
-        <source>Continuous view</source>
-        <translation>Vista continua</translation>
-    </message>
-    <message>
-        <source>Page view</source>
-        <translation>Vista de página</translation>
-    </message>
-    <message>
         <source>Landscape</source>
         <translation>Apaisado</translation>
     </message>
@@ -16172,72 +16148,52 @@
         <translation>Vertical</translation>
     </message>
     <message>
-        <source>Score orientation: %1, %2, %3 paper</source>
-        <translation>Orientación de la partitura: %1, %2, papel %3</translation>
+        <source>Continuous across</source>
+        <translation>Continua de lado</translation>
     </message>
     <message>
-        <source>Change reading direction, page or continuous view, and open paper settings</source>
-        <translation>Cambia la dirección de lectura, la vista de página o continua y abre los ajustes de papel</translation>
+        <source>Continuous down</source>
+        <translation>Continua hacia abajo</translation>
     </message>
     <message>
-        <source>Score orientation: %1 · %2 · %3 paper</source>
-        <translation>Orientación de la partitura: %1 · %2 · papel %3</translation>
+        <source>Pages across</source>
+        <translation>Páginas de lado</translation>
     </message>
     <message>
-        <source>Reading direction</source>
-        <translation>Dirección de lectura</translation>
+        <source>Pages down</source>
+        <translation>Páginas hacia abajo</translation>
     </message>
     <message>
-        <source>Scroll direction on screen; printed pages stay unchanged</source>
-        <translation>Dirección de desplazamiento en pantalla; las páginas impresas no cambian</translation>
+        <source>Score view: %1, %2 paper</source>
+        <translation>Vista de la partitura: %1, papel %2</translation>
+    </message>
+    <message>
+        <source>Continuous</source>
+        <translation>Continua</translation>
+    </message>
+    <message>
+        <source>Pages</source>
+        <translation>Páginas</translation>
+    </message>
+    <message>
+        <source>Settings…</source>
+        <translation>Ajustes…</translation>
     </message>
     <message>
         <source>Vertical reading direction</source>
         <translation>Dirección de lectura vertical</translation>
     </message>
     <message>
-        <source>Arrange and scroll score pages top to bottom</source>
-        <translation>Organiza y desplaza las páginas de la partitura de arriba abajo</translation>
-    </message>
-    <message>
         <source>Horizontal reading direction</source>
         <translation>Dirección de lectura horizontal</translation>
-    </message>
-    <message>
-        <source>Arrange and scroll score pages left to right</source>
-        <translation>Organiza y desplaza las páginas de la partitura de izquierda a derecha</translation>
-    </message>
-    <message>
-        <source>View mode</source>
-        <translation>Modo de vista</translation>
-    </message>
-    <message>
-        <source>Show discrete pages separated by page breaks</source>
-        <translation>Muestra páginas separadas por saltos de página</translation>
-    </message>
-    <message>
-        <source>Show the score as one continuous strip</source>
-        <translation>Muestra la partitura como una tira continua</translation>
     </message>
     <message>
         <source>Paper: %1</source>
         <translation>Papel: %1</translation>
     </message>
     <message>
-        <source>Printed page shape (portrait or landscape)</source>
-        <translation>Forma de la página impresa (vertical o apaisada)</translation>
-    </message>
-    <message>
-        <source>Paper &amp; layout settings…</source>
-        <translation>Papel y ajustes de maquetación…</translation>
-    </message>
-    <message>
         <source>Paper and layout settings</source>
         <translation>Papel y ajustes de maquetación</translation>
-    </message>
-    <message>
-        <source>Open paper size, portrait or landscape orientation, and page layout settings</source>
-        <translation>Abre el tamaño de papel, la orientación vertical o apaisada y los ajustes de maquetación</translation>
     </message>
 </context>
 <context>
@@ -17951,6 +17907,24 @@
     <message>
         <source>Add effect</source>
         <translation>Añadir efecto</translation>
+    </message>
+</context>
+<context>
+    <name>TrackMenu</name>
+    <message>
+        <source>Track</source>
+        <translation>Pista</translation>
+    </message>
+    <message>
+        <source>Change icon…</source>
+        <translation>Cambiar icono…</translation>
+    </message>
+</context>
+<context>
+    <name>TrackMenuItem</name>
+    <message>
+        <source>%1, not heard</source>
+        <translation>%1, no suena</translation>
     </message>
 </context>
 <context>

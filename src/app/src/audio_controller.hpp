@@ -262,6 +262,9 @@ public:
     static constexpr int kMostCountIn = 2;
     [[nodiscard]] int countInMeasures() const { return countInMeasures_; }
     void setCountInMeasures(int measures);
+    /// The clicks that count in one measure when playback starts `seconds`
+    /// into the song; from its end it starts over. 0 without a measure.
+    Q_INVOKABLE [[nodiscard]] int countInClicksAt(double seconds) const;
     /// The volume at which the clicks sound as ADR-0024 made them.
     static constexpr int kClickVolume = 70;
     [[nodiscard]] int clickVolume() const { return clickVolume_; }

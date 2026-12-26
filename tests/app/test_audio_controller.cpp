@@ -941,6 +941,14 @@ TEST_CASE("transport: practice at half speed with the metronome keeps the place 
     audio.setCountIn(false);
     CHECK_FALSE(audio.countIn());
 
+    // As many clicks as beats has the measure played there; past the end it
+    // starts over.
+    const int beats = score.sequence()->countInAt(0.0).perMeasure;
+    CHECK(beats > 0);
+    CHECK(audio.countInClicksAt(0.0) == beats);
+    CHECK(audio.countInClicksAt(score.duration() + 1.0) == beats);
+    CHECK(AudioController().countInClicksAt(0.0) == 0);
+
     // Off and on again, it counts what was chosen last.
     audio.setCountInMeasures(2);
     CHECK(audio.countIn());

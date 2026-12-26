@@ -146,8 +146,6 @@ Rectangle {
         implicitWidth: Theme.toolSmall
         implicitHeight: Theme.toolSmall
         padding: 4
-        readonly property string kind: PanelNames.kind(modelData)
-        iconPath: kind ? "" : PanelNames.icon(modelData)
         tip: entry && entry.detached ? qsTr("%1 (in a window of its own)").arg(PanelNames.title(modelData))
              : modelData === "sight" && root.tracks > 0
                ? qsTr("Tracks in view: %1 of %2").arg(root.tracksSeen).arg(root.tracks)
@@ -167,8 +165,7 @@ Rectangle {
 
         TabIcon {
             anchors.centerIn: parent
-            visible: button.kind.length > 0
-            kind: button.kind
+            kind: PanelNames.kind(button.modelData)
             color: Theme.ink
             lit: button.checked ? Theme.accentInk : Theme.ink
         }

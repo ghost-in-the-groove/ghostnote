@@ -24,10 +24,28 @@ QtObject {
     readonly property string rowsTight: "M4 5H20M4 9.7H20M4 14.3H20M4 19H20"
     readonly property string gear: "M10 2H14L14.6 4.6L16 5.2L18.3 3.9L21 6.7L19.6 9L20.2 10.3L22 10.6V14L19.7 14.6L19 16L20.2 18.4L17.6 21L15.3 19.5L14 20L13.5 22H10L9.5 19.8L8 19.1L5.8 20.3L3.2 17.6L4.5 15.3L4 14L2 13.5V10L4.4 9.4L5 8L3.8 5.7L6.5 3.1L8.7 4.5L9.6 4Z M15.5 12A3.5 3.5 0 1 1 8.5 12A3.5 3.5 0 1 1 15.5 12Z"
 
-    /// The lower panel's tabs, each known by its shape (ADR-0488), drawn by
+    /// The panels, each known by its shape (ADR-0488, ADR-0499), drawn by
     /// TabIcon: `line` is stroked, `bold` with a thicker line, `solid` filled,
-    /// and `lit` is the piece that lights while its tab is open.
+    /// and `lit` is the piece that lights while the panel is open.
     readonly property var tabs: ({
+        "song": {
+            line: "M6.2 2.8H17.8Q20 2.8 20 5V19Q20 21.2 17.8 21.2H6.2Q4 21.2 4 19V5Q4 2.8 6.2 2.8ZM8 13.4H16M8 17H13",
+            lit: "M8.8 6.6H15.2Q16 6.6 16 7.4V8.6Q16 9.4 15.2 9.4H8.8Q8 9.4 8 8.6V7.4Q8 6.6 8.8 6.6Z"
+        },
+        "track": {
+            line: "M4.6 18.2C2.4 20 3.2 22.2 6 21.6C10.6 20.6 13.8 14.4 18 14.4C21.6 14.4 21.8 18 19.6 21.6",
+            lit: "M5.52 15.52L5.81 13.84L10.06 9.60L12.60 12.14L8.36 16.39L6.68 16.68Z",
+            bold: "M13.88 8.32L15.71 6.49M18.68 3.52L18.75 3.45"
+        },
+        // Each wave goes and comes back the same way, so that it has no inside.
+        "tuner": {
+            line: "M9 2.6V11Q9 14 12 14Q15 14 15 11V2.6M12 14V21.4",
+            lit: "M5.4 4.4Q3 7.4 5.4 10.4Q3 7.4 5.4 4.4ZM18.6 4.4Q21 7.4 18.6 10.4Q21 7.4 18.6 4.4Z"
+        },
+        "chat": {
+            line: "M17 7.6V5.8Q17 3.8 15 3.8H5Q3 3.8 3 5.8V11.6Q3 13.6 5 13.6V17L8 13.9",
+            lit: "M13 11.2H19Q21 11.2 21 13.2V15.8Q21 17.8 19 17.8V20.6L15.8 17.8H13Q11 17.8 11 15.8V13.2Q11 11.2 13 11.2Z"
+        },
         "tracks": {
             line: "M4.2 3.6H11.2Q12.4 3.6 12.4 4.8V6.4Q12.4 7.6 11.2 7.6H4.2Q3 7.6 3 6.4V4.8Q3 3.6 4.2 3.6ZM4.2 16.4H7.4Q8.6 16.4 8.6 17.6V19.2Q8.6 20.4 7.4 20.4H4.2Q3 20.4 3 19.2V17.6Q3 16.4 4.2 16.4ZM13.8 16.4H19.8Q21 16.4 21 17.6V19.2Q21 20.4 19.8 20.4H13.8Q12.6 20.4 12.6 19.2V17.6Q12.6 16.4 13.8 16.4Z",
             lit: "M7.6 10H19.8Q21 10 21 11.2V12.8Q21 14 19.8 14H7.6Q6.4 14 6.4 12.8V11.2Q6.4 10 7.6 10Z"
@@ -138,10 +156,10 @@ QtObject {
     readonly property string countIn: "M3.5 11 V15 M7.5 8 V15 M11.5 5 V15 M16 6 L21 10.5 L16 15 Z M3.5 19 H11.5"
     readonly property string tuning: "M6 4 V8 M12 4 V8 M18 4 V8 M6 12 V20 M12 12 V20 M18 12 V20 M4 8 H20 V12 H4 Z"
     readonly property string sound: "M4.5 9.5 L8 9.5 L12.5 5.5 L12.5 18.5 L8 14.5 L4.5 14.5 Z M15.5 9 Q17 12 15.5 15 M18 6.5 Q21 12 18 17.5"
-    readonly property string tuner:"M9 3 L9 10 Q9 14 12 14 Q15 14 15 10 L15 3 M12 14 L12 21"
+    readonly property string tuner: tabs["tuner"].line + tabs["tuner"].lit
 
     // Panels and views.
-    readonly property string chat: "M5 4.5 H19 Q21 4.5 21 6.5 V15 Q21 17 19 17 H11 L5 21 V17 Q3 17 3 15 V6.5 Q3 4.5 5 4.5 Z M7.5 9 H16.5 M7.5 12.5 H13"
+    readonly property string chat: tabs["chat"].line + tabs["chat"].lit
     readonly property string panelLeft: "M4 6 Q4 4.5 5.5 4.5 L18.5 4.5 Q20 4.5 20 6 L20 18 Q20 19.5 18.5 19.5 L5.5 19.5 Q4 19.5 4 18 Z M9.5 4.5 L9.5 19.5 M6.25 8 L7.25 8 M6.25 11 L7.25 11"
     readonly property string panelRight: "M4 6 Q4 4.5 5.5 4.5 L18.5 4.5 Q20 4.5 20 6 L20 18 Q20 19.5 18.5 19.5 L5.5 19.5 Q4 19.5 4 18 Z M14.5 4.5 L14.5 19.5 M16.75 8 L17.75 8 M16.75 11 L17.75 11"
     readonly property string panelBottom: "M4 6 Q4 4.5 5.5 4.5 L18.5 4.5 Q20 4.5 20 6 L20 18 Q20 19.5 18.5 19.5 L5.5 19.5 Q4 19.5 4 18 Z M4 13.5 L20 13.5 M7 16.5 L11 16.5"
@@ -154,7 +172,6 @@ QtObject {
     readonly property string rig: "M4 5.5 L20 5.5 L20 18.5 L4 18.5 Z M4 9 L20 9 M7.5 7.25 L7.5 7.25 M11 7.25 L11 7.25 M14.5 7.25 L14.5 7.25 M8.5 13.75 A3.5 3.5 0 1 1 15.5 13.75 A3.5 3.5 0 1 1 8.5 13.75"
     /// The board of a rig: blocks joined by a cable, and the strip it goes back to.
     readonly property string board: "M3.5 6.5 L9.5 6.5 L9.5 11.5 L3.5 11.5 Z M14.5 12.5 L20.5 12.5 L20.5 17.5 L14.5 17.5 Z M9.5 9 L12 9 L12 15 L14.5 15"
-    readonly property string strip: "M3.5 8 L9 8 L9 16 L3.5 16 Z M15 8 L20.5 8 L20.5 16 L15 16 Z M9 12 L15 12"
     /// The groups of a rig's blocks, in the order of BoardCategory: drive, dynamics,
     /// filter and wah, pitch, modulation, delay, reverb, amp, cabinet, utility; and
     /// the rig's input and output.

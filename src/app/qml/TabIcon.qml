@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The icon of one of the lower panel's tabs (ADR-0488): line work and one
-// piece that takes a colour of its own while the tab is open.
+// The icon of a panel, on its tab or its button (ADR-0488): line work and one
+// piece that takes a colour of its own while the panel is open.
 import QtQuick
 import QtQuick.Shapes
 import Ghostnote.App

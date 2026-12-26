@@ -71,7 +71,8 @@ ghostnote-cli [--json] dump <FILE>                    # with --json: the whole m
 ghostnote-cli [--json] read <FILE> [--measures FIRST LAST] [--tracks T...]  # measures as edit steps
                        [--max-bytes N] [--from N]  # a page and where it starts
 ghostnote-cli [--json] find <FILE> [--notes N] [--technique T] [--section NAME] [--sections]
-                       [--issues] [--measures FIRST LAST] [--tracks T...] [--max-bytes N] [--from N]
+                       [--outline] [--issues] [--measures FIRST LAST] [--tracks T...]
+                       [--max-bytes N] [--from N]
 ghostnote-cli [--json] lyrics <FILE> [--track N] [--staff N] [--syllables spanish|hyphens]  # the words as lines, a note a syllable
                        [--max-bytes N] [--from N]
 ghostnote-cli [--json] import <FILE> [--out FILE.ghost] [--force] [--tuning T]... [--time N/D] [--beat-columns N]  # .musicxml, .xml, .mxl, .mid, .midi, .smf, .kar, .gp, .gpx, .gp5, .gp4, .gp3, .txt
@@ -383,14 +384,17 @@ A note's marks follow it after `/`, a beat's in brackets:
 `find` prints the beats that hold `--notes` (a pitch `E4`, a pitch in any
 octave `E`, a string and fret `6:3`, a drum's key `d38`) or `--technique` (a
 mark above, a dynamic or `grace`), `--sections` (each with its measures),
-`--issues` (validation's), within `--measures`, `--tracks` and `--section
-NAME`, then how many: each beat as `<track>[.<staff>] <measure> <beat>[ v<n>]:`
-and the beat in the notation, the beat counted from 0 as the `caret` step
-counts it. With `--json`: `{"sections", "beats": [{"track", "staff",
-"measure", "voice", "beat", "text"}], "issues", "count"}`, `count` of every
-match, those of the page in the arrays. Asking for
-nothing, or a technique or section not in the song, fails with the names
-there are.
+`--outline` (the sections with the tempo, the time signature and the key that
+change where each starts, and the measures between where one changes, as the
+song panel lists them), `--issues` (validation's), within `--measures`,
+`--tracks` and `--section NAME`, then how many: each beat as
+`<track>[.<staff>] <measure> <beat>[ v<n>]:` and the beat in the notation, the
+beat counted from 0 as the `caret` step counts it. With `--json`:
+`{"sections", "outline": [{"measure", "name", "last", "tempo", "time",
+"key"}], "beats": [{"track", "staff", "measure", "voice", "beat", "text"}],
+"issues", "count"}`, `count` of every match, those of the page in the arrays.
+Asking for nothing, or a technique or section not in the song, fails with the
+names there are.
 
 `lyrics` prints the lyrics of one staff (`--track`, `--staff`) as the rows of
 its lyric sheet (ADR-0480): a line of the words, or a phrase of the music where

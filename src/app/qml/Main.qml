@@ -4934,6 +4934,8 @@ ApplicationWindow {
                         objectName: "songPane"
                         document: score
                         onCloseRequested: window.showSongPane = false
+                        onMeasureRequested: measure => commandPalette.goToMeasure(measure)
+                        onLoopRequested: (first, last) => scoreView.loopMeasures(first, last)
                     }
                 }
 

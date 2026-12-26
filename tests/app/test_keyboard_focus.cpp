@@ -1087,7 +1087,7 @@ TEST_CASE("Keyboard: Escape in a field of the song gives up what was typed", "[a
     app.score->setArtist(QStringLiteral("C"));
     CHECK(artist->property("text").toString() == QStringLiteral("C"));
 
-    field("songCredits")->setProperty("open", true);
+    field("songNotesPart")->setProperty("open", true);
     giveUp(field("songNotes"));
     CHECK(app.score->credits().value(8).isEmpty());
 }
@@ -1448,12 +1448,12 @@ TEST_CASE("Keyboard: Undo in the notes of the song is theirs, whatever Enter add
     REQUIRE(settle([&] { return !app.score->busy(); }));
     REQUIRE(app.score->canUndo());
     type(app.window, Qt::Key_I, Qt::ControlModifier);
-    QQuickItem* credits = nullptr;
+    QQuickItem* part = nullptr;
     REQUIRE(settle([&] {
-        credits = shownIn(app.window->contentItem(), QStringLiteral("songCredits"));
-        return credits != nullptr;
+        part = shownIn(app.window->contentItem(), QStringLiteral("songNotesPart"));
+        return part != nullptr;
     }));
-    credits->setProperty("open", true);
+    part->setProperty("open", true);
     QQuickItem* notes = nullptr;
     REQUIRE(settle([&] {
         notes = shownIn(app.window->contentItem(), QStringLiteral("songNotes"));

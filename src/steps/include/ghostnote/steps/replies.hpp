@@ -58,6 +58,7 @@ struct FindOptions {
     std::string technique;
     std::string section;
     bool sections = false;
+    bool outline = false;
     bool issues = false;
 };
 

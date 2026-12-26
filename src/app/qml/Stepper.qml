@@ -8,6 +8,9 @@ import Ghostnote.App
 T.SpinBox {
     id: root
 
+    /// What it is filled with: another colour on a card of the surface's.
+    property color fill: Theme.surface
+
     // Reserve room for both limits so typing a third digit never shifts the ends.
     implicitWidth: 2 * Theme.control + Math.max(Theme.scaled(40),
                    Math.ceil(Math.max(bounds.advanceWidth(textFromValue(from, locale)),
@@ -148,7 +151,7 @@ T.SpinBox {
 
     background: Rectangle {
         radius: Theme.radiusSmall
-        color: Theme.surface
+        color: root.fill
         border.width: root.activeFocus ? 2 : 1
         border.color: root.activeFocus ? Theme.accentInk : root.hovered ? Theme.faint : Theme.line
     }

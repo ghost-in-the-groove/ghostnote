@@ -43,17 +43,15 @@ QtObject {
             return Icons.vibrato;
         case "sight":
             return Icons.eye;
-        case "song":
-            return Icons.allTracks;
-        case "track":
-            return Icons.strip;
-        case "chat":
-            return Icons.chat;
-        case "tuner":
-            return Icons.tuner;
         }
-        const drawing = Icons.tabs[name === "instrument" ? "fretboard" : name];
-        return drawing ? drawing.line + drawing.lit : "";
+        const drawing = Icons.tabs[kind(name)];
+        return drawing ? drawing.line + (drawing.bold ?? "") + drawing.lit : "";
+    }
+
+    /// Its icon for TabIcon, which lights a piece of it; empty for a panel
+    /// whose icon is one line.
+    function kind(name: string): string {
+        return name === "instrument" ? "fretboard" : name in Icons.tabs ? name : "";
     }
 
     /// The command of the View menu that shows and hides it, for its keys.

@@ -146,7 +146,8 @@ Rectangle {
         implicitWidth: Theme.toolSmall
         implicitHeight: Theme.toolSmall
         padding: 4
-        iconPath: PanelNames.icon(modelData)
+        readonly property string kind: PanelNames.kind(modelData)
+        iconPath: kind ? "" : PanelNames.icon(modelData)
         tip: entry && entry.detached ? qsTr("%1 (in a window of its own)").arg(PanelNames.title(modelData))
              : modelData === "sight" && root.tracks > 0
                ? qsTr("Tracks in view: %1 of %2").arg(root.tracksSeen).arg(root.tracks)
@@ -162,6 +163,14 @@ Rectangle {
                 root.menuRequested(button.modelData, button);
                 event.accepted = true;
             }
+        }
+
+        TabIcon {
+            anchors.centerIn: parent
+            visible: button.kind.length > 0
+            kind: button.kind
+            color: Theme.ink
+            lit: button.checked ? Theme.accentInk : Theme.ink
         }
 
         // In a window of its own: a dot at the corner away from the score.

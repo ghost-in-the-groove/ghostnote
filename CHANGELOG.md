@@ -13,6 +13,13 @@ writes songs.
 
 ### Interface
 
+- The Song panel, made again. The title and artist on a card; the initial tempo, time
+  signature and key as music writes them, each a click from its card; and the structure of
+  the song, a row for each section with its measures and what changes there. Click a
+  section to go to it, double click or press F2 to rename it, or repeat it as a loop from
+  its menu. Folded, each part says in a line what is in it.
+- New icons for the Song, Track, tuner and chat panels, and those at the edge of the window
+  light a piece while their panel is open, as the lower panel's do.
 - The track's panel, made again: its sound, how it is played, its strings and its effects
   one under another, with nothing hidden behind another window. Each string is tuned with
   the arrows beside it, and trying a tuning is one undo step.

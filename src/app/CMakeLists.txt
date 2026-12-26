@@ -280,6 +280,9 @@ qt_add_qml_module(ghostnote_app_qml
     qml/UpdatesDialog.qml
     qml/LayoutSettingsDialog.qml
     qml/SongPane.qml
+    qml/SongDetails.qml
+    qml/SongStart.qml
+    qml/SongOutline.qml
     qml/PlayingStyleFields.qml
     qml/TuningFields.qml
     qml/RetuneDialog.qml
@@ -771,6 +774,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/chord_positions_model.cpp
     src/song_profile.hpp
     src/song_profile.cpp
+    src/song_outline.hpp
+    src/song_outline.cpp
     src/tempo_map_view.hpp
     src/tempo_map_view.cpp
     src/picker_choice.hpp

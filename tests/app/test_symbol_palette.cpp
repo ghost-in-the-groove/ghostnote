@@ -523,9 +523,12 @@ TEST_CASE("symbol palette: what is typed is found, and Enter puts the first on")
     test.settle();
     auto* field = test.at("findSymbol");
     CHECK(field->hasActiveFocus());
+    field->setProperty("text", QStringLiteral("vibrat"));
+    test.settle();
+    const QQuickItem* first = test.at("found-0");
     field->setProperty("text", QStringLiteral("vibrato"));
     test.settle();
-    CHECK(test.has("found-0"));
+    CHECK(test.at("found-0") == first); // the rows still found are not made again
     CHECK_FALSE(test.has("symbol-palm-mute"));
     test.key(Qt::Key_Return);
     CHECK_FALSE(test.panel->symbol(QStringLiteral("vibrato"))->form().isEmpty());

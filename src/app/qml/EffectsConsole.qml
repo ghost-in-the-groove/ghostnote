@@ -373,6 +373,7 @@ FocusScope {
     function findChannels() {
         finder.channels = Array.from({length: count}, (_, i) => i).concat(buses);
         search.clear();
+        matches.currentIndex = 0;
         finder.open();
     }
     function resetChannels() {
@@ -949,12 +950,18 @@ FocusScope {
                 width: parent.width
                 height: parent.height - search.height - 6
                 clip: true
-                model: {
-                    const term = search.text.trim().toLowerCase();
-                    return finder.channels.filter(n => !term || root.nameOf(n).toLowerCase().includes(term)
-                        || (n >= 0 && String(n + 1) === term));
+                reuseItems: true
+                model: FoundRows {
+                    rows: {
+                        const term = search.text.trim().toLowerCase();
+                        return finder.channels.filter(n => !term || root.nameOf(n).toLowerCase().includes(term)
+                            || (n >= 0 && String(n + 1) === term));
+                    }
+                    onRowsChanged: {
+                        matches.currentIndex = matches.count > 0 ? 0 : -1;
+                        matches.positionViewAtBeginning();
+                    }
                 }
-                currentIndex: count > 0 ? 0 : -1
                 ScrollBar.vertical: Scroll {}
                 delegate: ConsoleButton {
                     required property int modelData

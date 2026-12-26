@@ -307,6 +307,16 @@ FocusScope {
                     list.positionViewAtIndex(session.current, ListView.Contain);
             }
         }
+        // What is found shows from its first row, or where the chosen one is.
+        Connections {
+            target: session.list
+
+            function onFilterChanged() {
+                list.positionViewAtBeginning();
+                if (session.current >= 0)
+                    list.positionViewAtIndex(session.current, ListView.Contain);
+            }
+        }
 
         delegate: Item {
             id: row

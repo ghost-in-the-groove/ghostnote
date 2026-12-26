@@ -71,14 +71,15 @@ AppDialog {
     property var trial: undefined
 
     /// The lines of the list, top to bottom: {kind: "heading" | "fold" | "row" |
-    /// "note" | "elsewhere" | "nothing" | "changed" | "libraries", …}.
+    /// "note" | "elsewhere" | "nothing" | "changed" | "libraries", …}. What is
+    /// found has a `key` too, by which a row keeps its item from letter to letter.
     readonly property var lines: linesOf(sheet)
     /// The sheet of rows shown: a category's, "changed" or "found".
     readonly property string sheet: found ? "found" : category
     readonly property int symbolsChanged: values.changes.filter(id => id.startsWith("symbol-")).length
 
     function row(entry: var, hit: var): var {
-        return { kind: "row", prefId: entry.prefId, hit: hit ?? null };
+        return { key: entry.prefId, kind: "row", prefId: entry.prefId, hit: hit ?? null };
     }
 
     function linesOf(sheet: string): var {
@@ -130,7 +131,7 @@ AppDialog {
                 words: found.words
             };
         }
-        const list = found.partial ? [{ kind: "note", text: qsTr("Nothing has every word. This is the nearest:") }] : [];
+        const list = found.partial ? [{ key: "note", kind: "note", text: qsTr("Nothing has every word. This is the nearest:") }] : [];
         // The categories by their best hit, and each one's hits likewise.
         const order = [];
         for (const result of found.found) {
@@ -139,7 +140,7 @@ AppDialog {
                 order.push(id);
         }
         for (const id of order) {
-            list.push({ kind: "heading", text: PreferencesCatalog.categoryById(id).label });
+            list.push({ key: "heading-" + id, kind: "heading", text: PreferencesCatalog.categoryById(id).label });
             for (const result of found.found) {
                 const entry = PreferencesCatalog.entryById(result.id);
                 if (entry.categoryId === id)
@@ -147,14 +148,16 @@ AppDialog {
             }
         }
         if (found.elsewhere.length > 0)
-            list.push({ kind: "heading", text: qsTr("Elsewhere in Ghostnote") },
+            list.push({ key: "elsewhere", kind: "heading", text: qsTr("Elsewhere in Ghostnote") },
                       ...found.elsewhere.map(item => ({
+                              key: "elsewhere-" + item.title,
                               kind: "elsewhere",
                               text: Search.marked(item.title, found.words, values.markColour),
                               place: item.place
                           })));
         if (list.length === 0)
             list.push({
+                key: "nothing",
                 kind: "nothing",
                 text: qsTr("Nothing for “%1”").arg(searchField.text.trim()),
                 more: qsTr("Try with what you want to get:"),
@@ -823,10 +826,17 @@ AppDialog {
                         sourceComponent: Column {
                             readonly property Repeater rows: lines
 
+                            FoundRows {
+                                id: hits
+
+                                key: "key"
+                                rows: each.modelData === "found" && each.shown ? root.lines : []
+                            }
                             Repeater {
                                 id: lines
 
-                                model: root.linesOf(each.modelData)
+                                // What is found changes with each letter: its rows are the ones that stay.
+                                model: each.modelData === "found" ? hits : root.linesOf(each.modelData)
 
                                 Loader {
                                     id: line

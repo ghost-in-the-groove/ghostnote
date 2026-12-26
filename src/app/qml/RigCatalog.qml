@@ -9,24 +9,26 @@ Popup {
     id: root
     required property RigEditor editor
     signal picked(string kind)
-    readonly property var entries: {
-        const entries = [];
+    /// Every block, apart from what is typed: reading the editor's list costs.
+    readonly property var blocks: {
+        const blocks = [];
         if (!visible)
-            return entries;
-        const query = search.text.trim().toLowerCase();
+            return blocks;
         for (const section of editor.blockCategories) {
             for (const effect of section.kinds) {
                 const family = effect.kind === "amp" ? "Ghostnote Circuits" : effect.kind === "capture" ? "Ghostnote Captures" : section.title;
-                const line = [effect.name, effect.kind, family].join(" ").toLowerCase();
-                if (line.includes(query))
-                    entries.push({
-                        name: effect.name,
-                        kind: effect.kind,
-                        family: family
-                    });
+                blocks.push({
+                    name: effect.name,
+                    kind: effect.kind,
+                    family: family
+                });
             }
         }
-        return entries;
+        return blocks;
+    }
+    readonly property var entries: {
+        const query = search.text.trim().toLowerCase();
+        return blocks.filter(block => [block.name, block.kind, block.family].join(" ").toLowerCase().includes(query));
     }
     function choose(index: int) {
         if (index >= 0 && index < entries.length && !editor.full) {
@@ -79,7 +81,8 @@ Popup {
             width: parent.width
             height: parent.height - search.height - 7
             clip: true
-            model: root.entries
+            model: FoundRows { rows: root.entries }
+            reuseItems: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: Scroll {}
             delegate: AbstractButton {

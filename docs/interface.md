@@ -211,6 +211,11 @@ several notes or a letter over a chord did is told by the note with an Undo. A
 measure short of beats with one voice has only its shade, and says what is
 missing to the pointer.
 
+A drag shows every step it gets done (ADR-0504). A barline stays under the pointer
+and holds a little at 100 % and at the width of the measure before it, which its
+label says; the lines round it wait until it is let go. A selection moves once a
+frame and the panels follow it at its end.
+
 A drag selects by where it starts: inside a staff, the beats it goes over, as
 text is, and whole measures once it has every beat of them; anywhere else, or
 with Shift, the notes in a box. A double click selects a measure, Shift and a

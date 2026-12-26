@@ -15,7 +15,7 @@
 // of blocks. All of it is RigBoardDrag's: while one lasts the rig does not
 // change, only the dragged card and the cables' vertices move, Escape gives
 // everything back, and what the song would refuse is said by the pointer before
-// the drop. Nothing needs a drag: Sound > Rig has each edit as a command.
+// the drop. Nothing needs a drag: Track > Rig has each edit as a command.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Shapes

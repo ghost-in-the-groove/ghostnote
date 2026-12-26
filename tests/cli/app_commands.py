@@ -34,17 +34,18 @@ def run(cli: pathlib.Path, *args: str) -> str:
 
 
 def menu_items(main: str) -> tuple[set[str], int]:
-    """The `command:` ids of the menu items, and how many items have none."""
+    """The `command:` ids of the menu items, and how many items have none. One
+    that only draws others is none of its own, as in the palette."""
     ids: set[str] = set()
     unnamed = 0
-    for match in re.finditer(r"\n( *)(?:delegate: )?AppMenuItem \{", main):
+    for match in re.finditer(r"\n( *)(?:\w+: )?(?:AppMenuItem|MenuAct) \{", main):
         indent = match.group(1)
         end = main.find("\n" + indent + "}", match.end())
         block = main[match.end():end]
         command = re.search(r'\bcommand:\s*(?:[^\n]*\?\s*\()?"([^"]+)"( \+ )?', block)
         if command:
             ids.add(command.group(1) + "*" if command.group(2) else command.group(1))
-        else:
+        elif not re.search(r"\bdraws: true\b", block):
             unnamed += 1
     return ids, unnamed
 

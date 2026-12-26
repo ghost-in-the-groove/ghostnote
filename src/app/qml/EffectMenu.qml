@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What can be done with an effect of the chosen channel: the same as
-// Sound ▸ Effects does with the current one, and copying it.
+// Track ▸ Effects does with the current one, and copying it.
 import QtQuick
 import Ghostnote.App
 

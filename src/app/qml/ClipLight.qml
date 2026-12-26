@@ -2,7 +2,7 @@
 // The light of a block, or of the rig's input, that clipped (ADR-0441, section
 // 8): it stays lit until clicked, as the meters' peaks do, and its tip says what
 // went past full scale. A pointer's door only: the keyboard clears every light
-// with Sound > Rig > Clear the clip lights.
+// with Track > Rig > Clear the clip lights.
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App

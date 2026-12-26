@@ -224,9 +224,7 @@ TEST_CASE("Chat measurements need a hold and a song", "[app][command line]") {
 
 TEST_CASE("The menus --menu opens are one list, which the help names", "[app][command line]") {
     const QStringList& menus = ghostnote::app::menuNames();
-    CHECK(menus == QStringList{QStringLiteral("file"), QStringLiteral("edit"),
-                               QStringLiteral("view"), QStringLiteral("layout"),
-                               QStringLiteral("sound"), QStringLiteral("help")});
+    CHECK(menus.join(' ') == QStringLiteral("file edit view note measure track layout sound help"));
     for (const QString& menu : menus) {
         const QByteArray name = menu.toUtf8();
         CHECK(startup({"--menu", name.constData()}).menu == menu);

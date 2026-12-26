@@ -1,40 +1,85 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A row of a menu that shows its choices side by side, each drawn (ADR-0488):
-// where a panel goes, how high it is. Left and Right go from one to another.
+// where a panel goes, how high it is. The arrows go from one to another. In
+// the menu bar it leaves its menu open, and may show as `cells`: names in two
+// columns, any of them on (ADR-0502).
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
 
-AppMenuItem {
+MenuAct {
     id: root
 
     /// What it chooses, over the tiles.
     property string title
     /// Each one's `name` and drawing: `part` fills that part of the window
-    /// drawn, and `icon` stands instead of it.
+    /// drawn, `icon` stands instead of it, `tab` is a panel's (Icons.tabs) and
+    /// `swatches` are colours.
     property var tiles: []
+    /// The items the tiles stand for, which say what each is and run it.
+    property var rows: []
+    /// In two columns of names instead of a line of drawings.
+    property bool cells: false
+    readonly property int count: Math.max(rows.length, tiles.length)
+    readonly property int columns: cells ? 2 : Math.max(1, count)
     /// The one it is now, -1 for none of them.
-    property int current: -1
+    property int current: rows.findIndex(row => row.chosen)
     property int at: Math.max(0, current)
+    readonly property real tileHeight: cells ? Theme.control : Theme.scaled(54)
 
     signal picked(int index)
 
+    function name(index: int): string {
+        return tiles[index]?.name ?? rows[index]?.text ?? "";
+    }
+    function chosenAt(index: int): bool {
+        return rows[index]?.chosen ?? current === index;
+    }
+    function runs(index: int): bool {
+        return enabled && (rows[index]?.enabled ?? true);
+    }
     function pick(index: int) {
-        menu?.dismiss();
+        at = index;
+        if (!runs(index))
+            return;
+        if (!stays)
+            menu?.dismiss();
+        // One that does not stay closes the menu as it runs.
+        const row = rows[index];
+        if (row?.stays)
+            row.turned();
+        else
+            row?.triggered();
         picked(index);
     }
+    /// Goes `by` tiles on; false at the end, where the menu goes on.
+    function go(by: int): bool {
+        const next = at + by;
+        if (next < 0 || next >= count)
+            return false;
+        at = next;
+        return true;
+    }
 
+    draws: true
+    stays: !!menu?.pictures
     text: title
     leftPadding: 10
     rightPadding: 10
-    implicitWidth: leftPadding + rightPadding + tiles.length * Theme.scaled(72)
-    implicitHeight: shown ? Theme.scaled(82) : 0
+    implicitWidth: leftPadding + rightPadding + (cells ? Theme.scaled(290) : count * Theme.scaled(72))
+    implicitHeight: visible ? Theme.scaled(title.length > 0 ? 24 : 4) + Math.ceil(count / columns) * tileHeight + Theme.scaled(4) : 0
     // The row is one control: the arrows change what it says, and Enter chooses it.
-    Accessible.name: tiles.length > 0 ? title + ": " + tiles[at].name : title
-    onHighlightedChanged: at = Math.max(0, current)
-    onTriggered: picked(at)
-    Keys.onLeftPressed: at = Math.max(0, at - 1)
-    Keys.onRightPressed: at = Math.min(tiles.length - 1, at + 1)
+    Accessible.name: count > 0 ? title + ": " + name(at) : title
+    Accessible.checked: count > 0 && chosenAt(at)
+    onHighlightedChanged: {
+        if (!pointer.hovered)
+            at = cells ? 0 : Math.max(0, current);
+    }
+    onTurned: pick(at)
+    Keys.onLeftPressed: go(-1)
+    Keys.onRightPressed: go(1)
+    Keys.onUpPressed: event => event.accepted = cells && go(-2)
+    Keys.onDownPressed: event => event.accepted = cells && go(2)
 
     background: null
     contentItem: Item {
@@ -46,64 +91,116 @@ AppMenuItem {
             font.weight: Font.DemiBold
             color: Theme.inkSoft
         }
-        Row {
-            y: Theme.scaled(24)
+        HoverHandler { id: pointer }
+        Grid {
+            y: Theme.scaled(root.title.length > 0 ? 24 : 4)
+            columns: root.columns
 
             Repeater {
-                model: root.tiles
+                // Made as the menu opens, as its other rows are.
+                model: root.menu?.rowsReady === false ? 0 : root.count
 
                 delegate: AbstractButton {
                     id: tile
 
-                    required property var modelData
                     required property int index
+                    readonly property var modelData: root.tiles[index] ?? ({})
                     readonly property color ink: checked ? Theme.accentInk : Theme.ink
+                    readonly property var swatches: root.rows[index]?.swatches ?? modelData.swatches ?? null
+                    readonly property bool drawn: !!modelData.icon || !!modelData.part || !root.cells
 
                     objectName: modelData.objectName ?? ""
-                    width: root.availableWidth / root.tiles.length
-                    height: Theme.scaled(54)
-                    checked: root.current === index
+                    width: root.availableWidth / root.columns
+                    height: root.tileHeight
+                    checked: root.chosenAt(index)
+                    opacity: root.runs(index) ? 1.0 : 0.6
                     focusPolicy: Qt.NoFocus
                     hoverEnabled: true
                     Accessible.ignored: true
                     onClicked: root.pick(index)
+                    onHoveredChanged: {
+                        if (hovered)
+                            root.at = index;
+                    }
 
                     HoverHandler {
                         cursorShape: Qt.PointingHandCursor
                     }
                     background: Rectangle {
                         anchors.fill: parent
-                        anchors.margins: 2
+                        anchors.margins: root.cells ? 1 : 2
                         radius: Theme.radiusSmall
                         color: tile.checked ? Theme.accentWash : tile.hovered || tile.pressed ? Theme.hover : "transparent"
                         border.width: root.visualFocus && root.at === tile.index ? 2 : 0
                         border.color: Theme.accentInk
                     }
                     contentItem: Item {
-                        Icon {
+                        // Only what this one shows is made.
+                        Loader {
                             id: drawing
 
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: Theme.scaled(7)
-                            width: Theme.scaled(22)
-                            height: width
-                            lineWidth: 1.7
-                            path: tile.modelData.icon ?? Icons.window
-                            color: tile.ink
+                            x: root.cells ? Theme.scaled(8) : (parent.width - width) / 2
+                            y: root.cells ? (parent.height - height) / 2 : Theme.scaled(7)
+                            sourceComponent: tile.modelData.tab ? tabDrawing : tile.swatches?.length ? colours
+                                           : tile.drawn ? iconDrawing : null
                         }
-                        Icon {
-                            anchors.fill: drawing
-                            visible: path.length > 0
-                            solid: true
-                            path: tile.modelData.part ?? ""
-                            color: tile.ink
+                        Component {
+                            id: iconDrawing
+
+                            Icon {
+                                implicitWidth: Theme.scaled(root.cells ? 16 : 22)
+                                implicitHeight: implicitWidth
+                                lineWidth: 1.7
+                                path: tile.modelData.icon ?? Icons.window
+                                color: tile.ink
+
+                                Icon {
+                                    anchors.fill: parent
+                                    visible: path.length > 0
+                                    solid: true
+                                    path: tile.modelData.part ?? ""
+                                    color: tile.ink
+                                }
+                            }
+                        }
+                        Component {
+                            id: tabDrawing
+
+                            TabIcon {
+                                implicitWidth: Theme.scaled(16)
+                                implicitHeight: implicitWidth
+                                kind: tile.modelData.tab
+                                color: tile.checked ? Theme.accentInk : Theme.inkSoft
+                            }
+                        }
+                        Component {
+                            id: colours
+
+                            Row {
+                                Repeater {
+                                    model: tile.swatches.slice(0, 3)
+
+                                    Rectangle {
+                                        required property color modelData
+
+                                        width: Theme.scaled(8)
+                                        height: Theme.scaled(16)
+                                        color: modelData
+                                        border.color: Theme.line
+                                    }
+                                }
+                            }
                         }
                         PlainLabel {
                             tells: false
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: Theme.scaled(32)
-                            text: tile.modelData.name
-                            font.pixelSize: Theme.fontSmall
+                            x: !root.cells ? (parent.width - width) / 2
+                               : drawing.sourceComponent ? drawing.x + drawing.width + Theme.scaled(6)
+                               : Theme.scaled(10)
+                            y: root.cells ? (parent.height - height) / 2 : Theme.scaled(32)
+                            width: Math.min(implicitWidth, root.cells ? parent.width - x - 4 : parent.width)
+                            elide: Text.ElideRight
+                            text: root.name(tile.index)
+                            font.pixelSize: root.cells ? Theme.fontBody : Theme.fontSmall
                             color: tile.ink
                         }
                     }

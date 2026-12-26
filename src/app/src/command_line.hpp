@@ -37,7 +37,8 @@ struct EarlyArguments {
 [[nodiscard]] EarlyArguments readEarlyArguments(int argc, const char* const* argv);
 
 /// The menus `--menu` opens, in the menu bar's order, by the names of their
-/// objects without "Menu": file, edit, view, layout, sound and help.
+/// objects without "Menu": file, edit, view, note, measure, track, layout,
+/// sound and help.
 [[nodiscard]] const QStringList& menuNames();
 
 /// What `--smoke-test` checks when no file is named: a new song it edits, or

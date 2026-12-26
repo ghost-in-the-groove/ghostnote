@@ -442,7 +442,7 @@ Item {
         id: cardMenuLoader
 
         active: false
-        // What a card does: the same as Sound ▸ Rig for the current block.
+        // What a card does: the same as Track ▸ Rig for the current block.
         sourceComponent: AppMenu {
             id: cardMenu
 

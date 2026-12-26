@@ -433,7 +433,8 @@ TEST_CASE("Add track dialog: opens from closed panel, palette, folded list and d
         QMetaObject::invokeMethod(palette, "show", Q_ARG(QString, QStringLiteral("add track"))));
     REQUIRE(settle([&] {
         return palette->property("opened").toBool() &&
-               palette->property("chosenId").toString() == QStringLiteral("menu:Edit/addTrackItem");
+               palette->property("chosenId").toString() ==
+                   QStringLiteral("menu:Track/addTrackItem");
     }));
     REQUIRE(QMetaObject::invokeMethod(palette, "runChosen", Q_ARG(bool, false)));
     REQUIRE(waitForDialogOpen(window, dialog));

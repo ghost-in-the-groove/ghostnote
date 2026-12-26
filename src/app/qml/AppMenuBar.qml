@@ -7,6 +7,15 @@ import Ghostnote.App
 MenuBar {
     id: root
 
+    /// What its menus draw of each row (ADR-0502), made the first time one opens.
+    property Component drawings: null
+    property MenuPreviews previews: null
+
+    function draw() {
+        if (previews === null && drawings !== null)
+            previews = drawings.createObject(root) as MenuPreviews;
+    }
+
     spacing: 0
     padding: 0
 
@@ -14,14 +23,31 @@ MenuBar {
 
     delegate: MenuBarItem {
         id: barItem
-        HoverHandler { cursorShape: barItem.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
+        HoverHandler {
+            id: pointer
+
+            cursorShape: barItem.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+        }
+        // Its menu is made as the pointer rests on it: a press shows it at once
+        // (ADR-0494).
+        Timer {
+            interval: 40
+            running: pointer.hovered
+            onTriggered: {
+                const menu = barItem.menu as AppMenu;
+                root.draw();
+                if (menu)
+                    menu.rowsReady = true;
+            }
+        }
 
         implicitHeight: 24
         // Tab reaches each menu, and Space, Enter or Down opens it (ADR-0235).
         focusPolicy: Qt.TabFocus
         Keys.onDownPressed: barItem.click()
         Accessible.name: text.replace("&", "")
-        leftPadding: 8
+        readonly property bool startsGroup: (menu as AppMenu)?.startsGroup === true
+        leftPadding: startsGroup ? 17 : 8
         rightPadding: 8
         topPadding: 0
         bottomPadding: 0
@@ -36,6 +62,17 @@ MenuBar {
         }
 
         background: Rectangle {
+            Rectangle {
+                visible: barItem.startsGroup
+                x: -5
+                y: 5
+                width: 1
+                height: parent.height - 10
+                color: Theme.nightLine
+            }
+
+            anchors.fill: parent
+            anchors.leftMargin: barItem.startsGroup ? 9 : 0
             radius: Theme.radiusSmall
             color: barItem.down || barItem.highlighted ? Theme.nightPressed
                                                        : barItem.hovered ? Theme.nightHover

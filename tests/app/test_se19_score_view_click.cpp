@@ -722,6 +722,28 @@ TEST_CASE("Score pointer integration across measures and barlines", "[app][score
         QCoreApplication::processEvents();
         CHECK(sounding() > before);
     }
+    SECTION("A barline stays under the pointer, and its line keeps its measures") {
+        const auto measures = doc.page(0)->systems.front().measureCount;
+        REQUIRE(measures > 2);
+        const auto p = location(1, true);
+        const double width = p.x() - location(0, true).x();
+        send(QEvent::MouseMove, p, Qt::NoButton);
+        send(QEvent::MouseButtonPress, p, Qt::LeftButton);
+        // A little less than it holds at the width of the measure before it.
+        for (const double part : {0.15, 0.3, 0.25, 0.2}) {
+            const double away = part * width;
+            CAPTURE(away, width, location(1, true).x() - p.x());
+            send(QEvent::MouseMove, p + QPointF(away, 0), Qt::LeftButton);
+            CHECK(settle([&] {
+                return !doc.busy() && std::abs(location(1, true).x() - p.x() - away) < 7.5;
+            }));
+            CHECK(doc.page(0)->systems.front().measureCount == measures);
+        }
+        send(QEvent::MouseButtonRelease, p + QPointF(0.2 * width, 0), Qt::NoButton);
+        CHECK(settle([&] { return !doc.busy() && !doc.previewing(); }));
+        CHECK(doc.spacingAt(1) > 100);
+        CHECK(doc.undoName() != QString());
+    }
     SECTION("An edit lets go of a barline being dragged") {
         const auto p = location(1, true);
         send(QEvent::MouseMove, p, Qt::NoButton);

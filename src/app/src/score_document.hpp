@@ -187,7 +187,7 @@ class ScoreDocument : public QObject {
     /// `bandY` and `bandHeight` are its system's staves, which are lit over
     /// what a grip moves. In staff spaces from the page's top-left corner;
     /// empty while the caret is on no page shown.
-    Q_PROPERTY(QVariantList caretGrips READ caretGrips NOTIFY caretChanged)
+    Q_PROPERTY(QVariantList caretGrips READ caretGrips NOTIFY caretPlaced)
     Q_PROPERTY(int timeNumerator READ timeNumerator NOTIFY songChanged)
     Q_PROPERTY(int timeDenominator READ timeDenominator NOTIFY songChanged)
     Q_PROPERTY(int keyFifths READ keyFifths NOTIFY songChanged)
@@ -217,9 +217,9 @@ class ScoreDocument : public QObject {
     Q_PROPERTY(QString recoveryFolder READ recoveryFolder WRITE setRecoveryFolder NOTIFY
                    recoveryFolderChanged)
     // Keyboard entry (ADR-0021).
-    Q_PROPERTY(int caretPage READ caretPage NOTIFY caretChanged)
-    Q_PROPERTY(QRectF caretRect READ caretRect NOTIFY caretChanged)
-    Q_PROPERTY(QRectF caretColumn READ caretColumn NOTIFY caretChanged)
+    Q_PROPERTY(int caretPage READ caretPage NOTIFY caretPlaced)
+    Q_PROPERTY(QRectF caretRect READ caretRect NOTIFY caretPlaced)
+    Q_PROPERTY(QRectF caretColumn READ caretColumn NOTIFY caretPlaced)
     Q_PROPERTY(int inputValue READ inputValue NOTIFY inputChanged)
     Q_PROPERTY(bool inputDotted READ inputDotted NOTIFY inputChanged)
     Q_PROPERTY(int inputTuplet READ inputTuplet NOTIFY inputChanged)
@@ -686,6 +686,14 @@ public:
     /// Lays out the song as it is again after a preview. Any edit, undo or redo
     /// does so too, and another song.
     Q_INVOKABLE void cancelPreview();
+    /// While `held`, editPlaceChanged() waits and comes once at the end: a drag
+    /// that selects changes the place at every frame, and the panels that show
+    /// it follow when it is let go of (ADR-0504).
+    Q_INVOKABLE void holdEditPlace(bool held);
+    /// The width in hundredths the pages show for the measure previewed: a step
+    /// behind the one last asked for while its layout is made.
+    Q_PROPERTY(int previewShown READ previewShown NOTIFY layoutChanged)
+    [[nodiscard]] int previewShown() const { return previewShown_; }
     /// Whether a preview is shown in place of the song.
     [[nodiscard]] bool previewing() const noexcept { return preview_.has_value(); }
     /// Shows the score as `command` would leave it, what it draws that the
@@ -1506,6 +1514,9 @@ signals:
     /// historyChanged(), with the layout asked for.
     void scoreEdited();
     void caretChanged();
+    /// With every caretChanged(), and alone when a drag of the room or the width
+    /// lays the page out under a caret that stays on its beat (ADR-0504).
+    void caretPlaced();
     /// A layout an edit, an undo or a redo caused moved the caret's staff
     /// `spaces` staff spaces down the pages, and `pages` pages on, while the
     /// caret stayed in the system it was in: the view scrolls as far, so that
@@ -1656,8 +1667,9 @@ private:
     void placeCaretAt(const core::Caret& caret);
     /// The caret back on the track shown and inside the song being edited.
     void clampCaret();
-    /// Finds the caret on the pages shown.
-    void placeCaretBox();
+    /// Finds the caret on the pages shown; `trying`, on those of a step of a
+    /// drag, which only caretPlaced() tells.
+    void placeCaretBox(bool trying = false);
     void edited();
     /// After an edit, an undo or a redo: the tracks' numbers, the track shown
     /// and the one shown alone last follow the tracks `changes` moved, what
@@ -1692,6 +1704,10 @@ private:
     void requestPreview(std::shared_ptr<const core::Song> song,
                         std::shared_ptr<const notation::SharedPages> over = nullptr,
                         std::size_t first = 0, std::size_t last = 0);
+    /// The breaks that keep the line measure `measure` is on, and where the next
+    /// begins, as the pages show them; none in the continuous view.
+    [[nodiscard]] std::vector<std::pair<std::size_t, core::Break>>
+    breaksOfLine(std::size_t measure) const;
     /// Lays out the song as `command` would leave it, without executing it.
     void preview(std::unique_ptr<core::Command> command);
     /// Where column `column` of the caret's measure starts, from the pages
@@ -1713,6 +1729,8 @@ private:
     /// The selection changed, or its place on the pages; the caret may have
     /// changed too, which caretChanged() has told by then.
     void selectionMoved();
+    /// Tells editPlaceChanged(), or keeps it for the end of a hold.
+    void editPlaceMoved();
 
     QUrl source_;
     QStringList importWarnings_;
@@ -1781,12 +1799,18 @@ private:
         int value = 0;
     };
     std::optional<LayoutPreview> preview_;
+    /// The breaks that keep the lines round the measure previewed as they were
+    /// when its drag began: only its own is laid out again (ADR-0504).
+    std::vector<std::pair<std::size_t, core::Break>> previewBreaks_;
+    int previewShown_ = 100;
     /// The pages of the song as it is while tryOut() shows it otherwise.
     std::shared_ptr<const notation::SharedPages> triedOver_;
     core::Caret triedAt_; ///< the caret when tryOut() was last called
     /// A layout asked for since the last one shown was not an edit's (a track,
     /// view or page change): the next layout holds nothing still.
     bool reshaped_ = false;
+    bool editPlaceHeld_ = false;
+    bool editPlaceStale_ = false; ///< it changed while held
     int selectionRevision_ = 0;
     std::shared_ptr<const Highlights> highlights_;
     core::Duration rollLastDuration_{};

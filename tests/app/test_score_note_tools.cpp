@@ -442,3 +442,25 @@ TEST_CASE("app.score copying a range inserts all its measures in one step") {
     doc.undo();
     CHECK(doc.measureCount() == 4);
 }
+
+TEST_CASE("app.score panels hear once of a selection made in many steps") {
+    using namespace ghostnote;
+    app::ScoreDocument doc;
+    doc.newSong(QStringLiteral("electric-guitar"));
+    doc.setMeasureCount(4);
+    waitForPage(doc);
+    int told = 0;
+    QObject::connect(&doc, &app::ScoreDocument::editPlaceChanged, &doc, [&] { ++told; });
+    doc.holdEditPlace(true);
+    doc.holdEditPlace(false);
+    CHECK(told == 0); // nothing moved
+    doc.holdEditPlace(true);
+    doc.extendSelection(1);
+    doc.extendSelection(1);
+    doc.extendSelection(1);
+    CHECK(told == 0);
+    doc.holdEditPlace(false);
+    CHECK(told == 1);
+    doc.extendSelection(-1);
+    CHECK(told > 1);
+}

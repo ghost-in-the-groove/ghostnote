@@ -63,6 +63,42 @@ TEST_CASE("A burst of requests runs the first and the last, and delivers the las
     CHECK(lane.work() == LaneWork{.asked = 10, .run = 2, .skipped = 8, .stale = 1});
 }
 
+TEST_CASE("The steps of a drag show as they are done, but not past a drop or its end",
+          "[app][jobs]") {
+    QObject context;
+    QThreadPool pool;
+    JobLane<int> lane(&context, {}, &pool);
+    std::vector<int> delivered;
+    // Asks for `n` once `gate` opens.
+    const auto ask = [&](const std::shared_ptr<Gate>& gate, int n, bool interim) {
+        lane.request(
+            [gate, n] {
+                gate->wait();
+                return n;
+            },
+            [&delivered](int value) { delivered.push_back(value); }, {}, interim);
+    };
+    auto first = std::make_shared<Gate>();
+    auto rest = std::make_shared<Gate>();
+    ask(first, 1, true);
+    ask(rest, 2, true);
+    first->open();
+    CHECK(settle([&] { return !delivered.empty(); }));
+    CHECK(delivered == std::vector<int>{1}); // while the second runs
+    ask(rest, 3, false);                     // let go of: the last word
+    rest->open();
+    CHECK(settle([&] { return !lane.busy(); }));
+    CHECK(delivered == std::vector<int>{1, 3});
+
+    auto dropped = std::make_shared<Gate>();
+    ask(dropped, 4, true);
+    lane.drop();
+    ask(dropped, 5, true);
+    dropped->open();
+    CHECK(settle([&] { return !lane.busy(); }));
+    CHECK(delivered == std::vector<int>{1, 3, 5});
+}
+
 TEST_CASE("Requests apart in time are each delivered, in order", "[app][jobs]") {
     QObject context;
     JobLane<int> lane(&context);

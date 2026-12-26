@@ -613,6 +613,7 @@ ScoreDocument::ScoreDocument(QObject* parent)
     connect(this, &ScoreDocument::trackChanged, this, [this] { trackList_.setTracks(tracks()); });
     connect(this, &ScoreDocument::trackVisibilityChanged, this,
             [this] { trackList_.setTracks(tracks()); });
+    connect(this, &ScoreDocument::caretChanged, this, &ScoreDocument::caretPlaced);
     // Tried where the caret was, not where it is.
     connect(this, &ScoreDocument::caretChanged, this, [this] {
         if (tryingOut() && session_.caret() != triedAt_) {
@@ -1842,7 +1843,7 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
     if (measuresMoved) {
         emit measureIssuesChanged();
     }
-    placeCaretBox();
+    placeCaretBox(preview);
     if (status_ != Status::Ready) {
         status_ = Status::Ready;
         errorMessage_.clear();
@@ -2761,8 +2762,33 @@ void ScoreDocument::previewSpacingAt(int measure, int percent) {
         preview_->value == wanted.value) {
         return;
     }
+    if (!preview_) {
+        previewBreaks_ = breaksOfLine(wanted.measure);
+        previewShown_ = spacingAt(measure);
+    }
     preview_ = wanted;
     preview(previewCommand());
+}
+
+std::vector<std::pair<std::size_t, core::Break>>
+ScoreDocument::breaksOfLine(std::size_t measure) const {
+    if (!pages_ || continuous_ || !states_.follows(SongStates::Follower::Pages)) {
+        return {};
+    }
+    for (const auto& page : *pages_) {
+        for (const notation::SystemBox& system : page->systems) {
+            if (measure >= system.firstMeasure &&
+                measure < system.firstMeasure + system.measureCount) {
+                const core::Song& song = document_->song();
+                const core::MeasureLayouts& current = song.measureLayouts(shownScope());
+                return notation::lockedBreaks(
+                    *pages_, system.firstMeasure,
+                    std::min(system.firstMeasure + system.measureCount + 1, song.measureCount()),
+                    current ? std::span(*current) : std::span<const core::MeasureLayout>{});
+            }
+        }
+    }
+    return {};
 }
 
 void ScoreDocument::preview(std::unique_ptr<core::Command> command) {
@@ -2773,6 +2799,11 @@ void ScoreDocument::preview(std::unique_ptr<core::Command> command) {
     // A copy shares every measure (ADR-0051): the command replaces one.
     auto copy = std::make_shared<core::Song>(*states_.song());
     command->apply(*copy);
+    if (preview_ && preview_->spacing) {
+        if (const auto held = core::changeBreaks(*copy, shownScope(), previewBreaks_)) {
+            held->apply(*copy);
+        }
+    }
     requestPreview(std::move(copy));
 }
 
@@ -2821,14 +2852,16 @@ void ScoreDocument::requestPreview(std::shared_ptr<const core::Song> song,
             }
             return result;
         },
-        [this](const ScoreLayout& result) {
+        [this, spacing = preview_ && preview_->spacing ? preview_->value
+                                                       : previewShown_](const ScoreLayout& result) {
             if (!result.error.isEmpty()) {
                 fail(result.error);
                 return;
             }
+            previewShown_ = spacing;
             apply(result, true, true);
         },
-        [this](std::exception_ptr error) { fail(workerError(error)); });
+        [this](std::exception_ptr error) { fail(workerError(error)); }, preview_.has_value());
 }
 
 void ScoreDocument::commitPreview() {
@@ -5890,7 +5923,7 @@ void ScoreDocument::clampCaret() {
     }
 }
 
-void ScoreDocument::placeCaretBox() {
+void ScoreDocument::placeCaretBox(bool trying) {
     int page = -1;
     QRectF rect;
     QRectF column;
@@ -5947,6 +5980,12 @@ void ScoreDocument::placeCaretBox() {
                                page - anchor.page);
             }
         }
+    }
+    if (trying && preview_) {
+        emit caretPlaced();
+        ++selectionRevision_;
+        emit selectionChanged();
+        return;
     }
     emit caretChanged();
     selectionMoved();
@@ -6064,6 +6103,13 @@ QVariantList ScoreDocument::layoutMarks(int index) const {
         *pagesSong(), tracks, viewsOf(tracks, trackViews_), tabRhythmsOf(tracks, trackTabRhythms_));
     for (const notation::LayoutMark& mark :
          notation::layoutMarks(*(*pages_)[static_cast<std::size_t>(index)], *pagesSong(), staves)) {
+        // The breaks that hold the lines while a width is tried are no one's.
+        if (preview_ && preview_->spacing && mark.kind != notation::LayoutMarkKind::Room &&
+            mark.kind != notation::LayoutMarkKind::Spacing &&
+            states_.song()->measureLayout(shownScope(), mark.measure).breakBefore ==
+                core::Break::Auto) {
+            continue;
+        }
         const std::string_view kind = notation::markKindName(mark.kind);
         marks.append(
             QVariantMap{{QStringLiteral("kind"),
@@ -6126,13 +6172,27 @@ QVariantList ScoreDocument::gapMarks(int index) const {
 
 void ScoreDocument::caretMoved() {
     emit caretChanged();
-    emit editPlaceChanged();
+    editPlaceMoved();
 }
 
 void ScoreDocument::selectionMoved() {
     ++selectionRevision_;
     emit selectionChanged();
-    emit editPlaceChanged();
+    editPlaceMoved();
+}
+
+void ScoreDocument::editPlaceMoved() {
+    editPlaceStale_ = editPlaceHeld_;
+    if (!editPlaceHeld_) {
+        emit editPlaceChanged();
+    }
+}
+
+void ScoreDocument::holdEditPlace(bool held) {
+    editPlaceHeld_ = held;
+    if (!held && editPlaceStale_) {
+        editPlaceMoved();
+    }
 }
 
 void ScoreDocument::extendSelection(int measures) {

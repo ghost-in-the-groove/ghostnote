@@ -35,6 +35,9 @@ writes songs.
   whole chord, a drag down takes some strings, and small chords open a list.
 - Settings ▸ Editor ▸ Help while writing: Guided, Discreet or Free, with every part
   adjustable below.
+- Dragging a barline or a selection is smooth: the barline stays under the pointer, holds
+  a little at 100 % and at the width of the measure before it, and only its line moves
+  until you let go. Near an edge the score scrolls faster the closer you are.
 - A measure with one voice that is short of beats shows only its shade, and says what is
   missing when you point at it.
 - New icons for the Song, Track, tuner and chat panels, and those at the edge of the window

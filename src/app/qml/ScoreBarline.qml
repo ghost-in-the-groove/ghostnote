@@ -16,9 +16,89 @@ MouseArea {
     property int measure: -1
     property rect box
     property point start
-    property int initialSpacing
-    property real initialWidth
     property int amount: 100
+    property int initialAmount: 100
+    property real initialWidth
+    /// The last barline of a line, which the margin holds: its measure takes
+    /// room from the others, as much as the pointer goes.
+    property bool held: false
+    /// Where the pointer puts the barline, in pixels of the page. A line is
+    /// justified, so how far a width takes it is only known once laid out: each
+    /// layout that comes says, and the next width asked for is nearer (ADR-0504).
+    property real goal: 0
+    /// Pixels the barline goes for each hundredth, from the last two layouts,
+    /// which put it at `seenX` with `seenAmount`.
+    property real perCent: 1
+    property int seenAmount: 100
+    property real seenX: 0
+    /// Since the pointer last moved: the widths found too narrow and too wide,
+    /// and whether one moved the barline no more.
+    property int narrow: 49
+    property int wide: 201
+    property bool stuck: false
+    /// A width was asked for since the last frame, and the pointer moved or a
+    /// layout came after it.
+    property bool asked: false
+    property bool stale: false
+    /// The measure before it when it is as wide, on the same line.
+    readonly property rect mate: dragging && measure > 0 && box.width > 0
+                                 ? view.document.measureBox(pageIndex, measure - 1) : Qt.rect(0, 0, 0, 0)
+    readonly property bool even: mate.width > 0 && Math.abs(mate.y - box.y) < 0.01
+                                 && Math.abs(mate.width - box.width) * unitSize < perCent
+    /// Pixels it holds round its own width and its neighbour's.
+    readonly property real magnet: 7
+
+    function goTo(x: real) {
+        goal = x;
+        narrow = 49;
+        wide = 201;
+        stuck = false;
+        follow();
+    }
+    /// Once a frame, since no more than one width of each shows.
+    function follow() {
+        if (asked)
+            stale = true;
+        else
+            aim();
+    }
+    function ask(wanted: int) {
+        amount = Math.max(50, Math.min(200, wanted));
+        view.document.previewSpacingAt(measure, amount);
+    }
+    /// Asks for the width that puts the barline under the pointer, unless it is.
+    function aim() {
+        asked = true;
+        stale = false;
+        if (held) {
+            const wanted = initialAmount * (1 + (goal - startX * unitSize) / (initialWidth * unitSize));
+            ask(Math.abs(wanted - 100) * initialWidth * unitSize / initialAmount < magnet ? 100 : Math.round(wanted));
+            return;
+        }
+        const x = (drawn.x ?? box.x + box.width) * unitSize;
+        const shown = view.document.previewShown;
+        if (shown !== seenAmount) {
+            const slope = (x - seenX) / (shown - seenAmount);
+            stuck = slope < 0.05;
+            if (!stuck)
+                perCent = slope;
+            seenAmount = shown;
+        }
+        seenX = x;
+        const off = goal - x;
+        if (stuck || Math.abs(off) < (shown === 100 || even ? magnet : perCent / 2 + 0.5))
+            return;
+        if (off > 0)
+            narrow = Math.max(narrow, shown);
+        else
+            wide = Math.min(wide, shown);
+        let next = Math.round(shown + off / perCent);
+        if (Math.abs(next - 100) * perCent < magnet)
+            next = 100;
+        // Between the two there is none: it is as near as it goes.
+        if (wide - narrow > 1)
+            ask(Math.max(narrow + 1, Math.min(wide - 1, next)));
+    }
     /// How it is drawn (ScoreGestures::barlineAt()), and where it stood when
     /// the drag began.
     readonly property var drawn: measure >= 0 && box.width > 0 ? gestures.barlineAt(pageIndex, measure) : ({})
@@ -46,15 +126,25 @@ MouseArea {
             measure = -1;
     }
 
+    FrameAnimation {
+        running: bar.dragging
+        onTriggered: {
+            bar.asked = false;
+            if (bar.stale)
+                bar.aim();
+        }
+    }
     // The barline goes where each step of the drag lays it out.
     Connections {
         target: bar.view.document
         enabled: bar.measure >= 0
         function onLayoutChanged() {
             const area = bar.view.document.measureBox(bar.pageIndex, bar.measure);
-            if (area.width > 0)
+            if (area.width > 0) {
                 bar.box = area;
-            else
+                if (bar.dragging)
+                    bar.follow();
+            } else
                 bar.hideTarget();
         }
     }
@@ -103,19 +193,27 @@ MouseArea {
             if (Math.abs(dx) < Qt.styleHints.startDragDistance)
                 return;
             moving = true;
+            asked = stale = false;
             view.beginDrag(bar);
-            initialSpacing = view.document.spacingAt(measure);
+            initialAmount = view.document.spacingAt(measure);
             initialWidth = box.width;
+            const next = view.document.measureBox(pageIndex, measure + 1);
+            held = !view.document.continuous && !(next.width > 0 && Math.abs(next.y - box.y) < 0.01);
+            amount = initialAmount;
+            seenAmount = initialAmount;
+            perCent = box.width * unitSize / initialAmount;
             startX = drawn.x ?? box.x + box.width;
+            seenX = startX * unitSize;
             startY = box.y;
         }
         if (!dragging)
             return;
-        amount = Math.max(50, Math.min(200, Math.round(initialSpacing * (1 + dx / (initialWidth * unitSize)))));
-        view.document.previewSpacingAt(measure, amount);
+        goTo(startX * unitSize + dx);
     }
     onReleased: {
         if (dragging) {
+            if (stale)
+                aim();
             view.document.commitPreview();
             view.endDrag(bar);
         }
@@ -209,7 +307,7 @@ MouseArea {
             id: amountText
 
             anchors.centerIn: parent
-            text: bar.amount + " %"
+            text: bar.even ? qsTr("%1 % · as measure %2").arg(bar.amount).arg(bar.measure) : bar.amount + " %"
             color: Theme.pageAccentText
             font.pixelSize: Math.max(Theme.fontCaption, 1.35 * bar.unitSize)
         }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // End-to-end SE-19 tests for ScoreView symbol clicks -> MeasurePopup,
 // right-click context menu, chord/text popups, scope clarity, and playback.
+#include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/notation/display_list.hpp>
 #include <ghostnote/notation/score_notes.hpp>
@@ -695,8 +696,11 @@ TEST_CASE("Score pointer integration across measures and barlines", "[app][score
         const auto notes = ghostnote::notation::scoreNotes(*doc.page(0), *doc.editedSong());
         REQUIRE_FALSE(notes.empty());
         const QPointF centre(notes[0].centre.x, notes[0].centre.y);
-        auto* fill = fx.scoreView->findChild<QQuickItem*>(QStringLiteral("fillVoiceGap"));
-        REQUIRE(fill != nullptr);
+        QQuickItem* fill = nullptr;
+        REQUIRE(settle([&] {
+            fill = findItem(fx.scoreView, QStringLiteral("fillVoiceGap"));
+            return fill != nullptr;
+        }));
         CHECK_FALSE(fill->contains(QPointF(fill->width() / 2, fill->height() / 2)));
 
         const QPointF from = paper->mapToScene(centre * scale);
@@ -705,14 +709,10 @@ TEST_CASE("Score pointer integration across measures and barlines", "[app][score
         send(QEvent::MouseButtonPress, from, Qt::LeftButton);
         send(QEvent::MouseButtonRelease, from, Qt::NoButton);
         REQUIRE(doc.rollSelectionCount() == 1);
-        const int before = doc.editedSong()
-                               ->track(0)
-                               .staff(0)
-                               .measure(0)
-                               .voices[0]
-                               .beats[0]
-                               .notes[0]
-                               .pitch.midiNumber();
+        const auto sounding = [&] {
+            return ghostnote::core::noteAt(*doc.editedSong(), notes[0].ref)->pitch.midiNumber();
+        };
+        const int before = sounding();
         stamp += 1000; // no double click
         send(QEvent::MouseButtonPress, from, Qt::LeftButton);
         send(QEvent::MouseMove, (from + to) / 2, Qt::LeftButton);
@@ -720,14 +720,7 @@ TEST_CASE("Score pointer integration across measures and barlines", "[app][score
         send(QEvent::MouseMove, to, Qt::LeftButton);
         send(QEvent::MouseButtonRelease, to, Qt::NoButton);
         QCoreApplication::processEvents();
-        CHECK(doc.editedSong()
-                  ->track(0)
-                  .staff(0)
-                  .measure(0)
-                  .voices[0]
-                  .beats[0]
-                  .notes[0]
-                  .pitch.midiNumber() > before);
+        CHECK(sounding() > before);
     }
     SECTION("An edit lets go of a barline being dragged") {
         const auto p = location(1, true);

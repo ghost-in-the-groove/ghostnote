@@ -62,6 +62,8 @@ Rectangle {
     signal heightChosen(int height)
     signal revealPartRequested()
     signal masterPositionChosen(string position)
+    /// The settings are asked for, open at option `option`.
+    signal settingsRequested(string option)
     signal tracksRowHeightChosen(int height)
     signal tabRequested(string tab)
     /// The tracks list asks for a track's lane of `parameter` under the piano roll.
@@ -92,7 +94,7 @@ Rectangle {
     signal loopRequested(real from, real to)
 
     /// How the open tab is marked: "folder", "pill" or "line" (ADR-0488).
-    property string tabLook: "folder"
+    property string tabLook: "line"
     /// What folds the panel: "panel", "grip", "round" or "none" for no button.
     property string foldLook: "panel"
     /// Folded, under the score: only its tabs show.
@@ -1068,7 +1070,7 @@ Rectangle {
                         id: tracksView
 
                         objectName: "tracksView"
-                        path: Icons.more
+                        path: Icons.layers
                         text: qsTr("View")
                         tip: qsTr("What the tracks show")
                         opens: true
@@ -1145,7 +1147,7 @@ Rectangle {
                         id: rollShowButton
 
                         objectName: "rollShowButton"
-                        path: Icons.eye
+                        path: Icons.layers
                         text: qsTr("View")
                         tip: marked ? qsTr("Lanes (folded lanes contain automation points)")
                                     : qsTr("What the piano roll shows, and the height of its rows")
@@ -1176,7 +1178,7 @@ Rectangle {
                         id: instrumentShowButton
 
                         objectName: "lowerInstrumentShowButton"
-                        path: Icons.eye
+                        path: Icons.layers
                         text: qsTr("View")
                         tip: qsTr("What the instrument looks like and what it shows")
                         opens: true
@@ -1266,18 +1268,6 @@ Rectangle {
                 onClicked: root.toggleFold()
             }
             IconButton {
-                objectName: "lowerFullHeight"
-                visible: root.folds && root.foldLook !== "none"
-                implicitWidth: Theme.toolSmall
-                implicitHeight: Theme.toolSmall
-                padding: Theme.scaled(5)
-                iconPath: root.scoreFolded ? Icons.restoreHeight : Icons.expandHeight
-                tip: root.scoreFolded ? qsTr("Back to the height it had")
-                                      : qsTr("Full height: the score stays in one line")
-                keys: KeyMap.labels["view.lowerPanelFullHeight"] ?? ""
-                onClicked: root.scoreFoldRequested(!root.scoreFolded)
-            }
-            IconButton {
                 id: menuButton
 
                 readonly property bool menuOpen: root.menuShown
@@ -1288,7 +1278,7 @@ Rectangle {
                 implicitHeight: Theme.toolSmall
                 padding: Theme.scaled(5)
                 iconPath: Icons.more
-                tip: root.folds ? qsTr("Height, place, width and close") : qsTr("Move the panel")
+                tip: qsTr("The panel: its window, its size and its settings")
                 onClicked: root.tabMenuRequested(root.activeTab, menuButton)
             }
             IconButton {
@@ -1419,19 +1409,6 @@ Rectangle {
         }
     }
 
-    component MasterPlace: AppMenuItem {
-        required property string place
-
-        chosen: root.masterPosition === place
-        onTriggered: root.masterPositionChosen(place)
-    }
-    component RowsHeight: AppMenuItem {
-        required property int tall
-
-        chosen: trackSettings.rowHeight === tall
-        onTriggered: trackSettings.rowHeight = tall
-    }
-
     LaterMenu {
         id: tracksMenu
 
@@ -1439,31 +1416,36 @@ Rectangle {
             objectName: "tracksViewMenu"
             title: qsTr("Tracks")
 
-            AppMenuHeading {
-                title: qsTr("Height of the rows")
+            MenuTiles {
+                readonly property var heights: [0, 30, 44, 72]
+
+                objectName: "tracksRowHeights"
                 shown: trackSettings.timeline
+                title: qsTr("Height of the rows")
+                tiles: [qsTr("Auto"), qsTr("Low"), qsTr("Medium"), qsTr("Tall")].map(
+                           (name, at) => ({ name: name, icon: Icons.rowHeights[at] }))
+                current: heights.indexOf(trackSettings.rowHeight)
+                onPicked: index => trackSettings.rowHeight = heights[index]
             }
-            RowsHeight { text: qsTr("Shared out by the tracks"); tall: 0; shown: trackSettings.timeline }
-            RowsHeight { text: qsTr("Low"); tall: 30; shown: trackSettings.timeline }
-            RowsHeight { text: qsTr("Medium"); tall: 44; shown: trackSettings.timeline }
-            RowsHeight { text: qsTr("Tall"); tall: 72; shown: trackSettings.timeline }
+            AppMenuItem {
+                objectName: "tracksVolumes"
+                text: qsTr("Volume changes over the notes")
+                iconPath: Icons.changes
+                shown: trackSettings.timeline
+                turns: true
+                chosen: trackSettings.volumes
+                onTriggered: trackSettings.volumes = !trackSettings.volumes
+            }
             AppMenuSeparator {
                 visible: trackSettings.timeline
                 height: visible ? implicitHeight : 0
             }
             AppMenuItem {
-                objectName: "tracksVolumes"
-                text: qsTr("Volume changes over the notes")
-                shown: trackSettings.timeline
-                chosen: trackSettings.volumes
-                onTriggered: trackSettings.volumes = !trackSettings.volumes
+                objectName: "tracksSettings"
+                text: qsTr("Tracks settings…")
+                iconPath: Icons.gear
+                onTriggered: root.settingsRequested("masterPosition")
             }
-            AppMenuHeading { title: qsTr("Master") }
-            MasterPlace { text: qsTr("In the corner"); place: "corner" }
-            MasterPlace { text: qsTr("Below the tracks"); place: "bottom" }
-            MasterPlace { text: qsTr("Above the tracks"); place: "top" }
-            MasterPlace { text: qsTr("In the header"); place: "header" }
-            MasterPlace { text: qsTr("A button only"); place: "button" }
         }
     }
 
@@ -1642,6 +1624,13 @@ Rectangle {
                 visible: masterSheet.visible
             }
         }
+    }
+
+    component MasterPlace: AppMenuItem {
+        required property string place
+
+        chosen: root.masterPosition === place
+        onTriggered: root.masterPositionChosen(place)
     }
 
     LaterMenu {

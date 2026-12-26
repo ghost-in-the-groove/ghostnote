@@ -265,7 +265,7 @@ Item {
                 x: root.columns[3].x + root.pad
                 anchors.verticalCenter: parent.verticalCenter
                 width: root.panSide
-                height: Theme.scaled(24)
+                height: Theme.scaled(MixerStyle.dial === 3 ? 24 : 28)
                 hand: touch
                 info: row.modelData
                 tint: row.hue

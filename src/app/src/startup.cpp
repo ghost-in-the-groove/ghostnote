@@ -2778,16 +2778,16 @@ void Startup::queueLowerPanelEdges() {
     steps_.emplace_back([this, check] {
         const auto* state = window_->findChild<QObject*>(QStringLiteral("lowerPanelState"));
         check(state != nullptr && !state->property("open").toBool(), "it was open before");
-        check(state != nullptr && !state->property("fullWidth").toBool(),
-              "clean profile did not default to score width");
+        check(state != nullptr && state->property("fullWidth").toBool(),
+              "clean profile did not default to the whole window's width");
         const auto* scoreWidthItem =
             window_->findChild<QObject*>(QStringLiteral("lowerPanelScoreWidthMenuItem"));
         const auto* fullWidthItem =
             window_->findChild<QObject*>(QStringLiteral("lowerPanelFullWidthMenuItem"));
-        check(scoreWidthItem != nullptr && scoreWidthItem->property("chosen").toBool(),
-              "Score width is not explicitly selected on a clean profile");
-        check(fullWidthItem != nullptr && !fullWidthItem->property("chosen").toBool(),
-              "Full window width is selected on a clean profile");
+        check(scoreWidthItem != nullptr && !scoreWidthItem->property("chosen").toBool(),
+              "Score width is selected on a clean profile");
+        check(fullWidthItem != nullptr && fullWidthItem->property("chosen").toBool(),
+              "Full window width is not explicitly selected on a clean profile");
         setLowerPanel("open", true);
         return true;
     });
@@ -2797,9 +2797,8 @@ void Startup::queueLowerPanelEdges() {
             again_ = true;
             return false;
         }
-        // Score width leaves the side panels beside it.
-        check(shown->width() < window_->contentItem()->width() - 1.0,
-              "default score width spanned the whole window");
+        check(shown->width() > window_->contentItem()->width() - 1.0,
+              "the default width did not span the whole window");
         *openHeight = shown->height();
         check(click("lowerFold"), "the panel has no button that folds it");
         return true;
@@ -3024,7 +3023,7 @@ void Startup::queuePanelPlaces() {
         if (button != nullptr) {
             QMetaObject::invokeMethod(window_, "openPanelMenu",
                                       Q_ARG(QString, QStringLiteral("tuner")),
-                                      Q_ARG(QQuickItem*, button), Q_ARG(QString, QString()));
+                                      Q_ARG(QQuickItem*, button));
         }
         return true;
     });
@@ -4226,7 +4225,9 @@ void Startup::queueLowerPanel() {
         score_->undo();
         check(chain != nullptr && chain->count() == 0 && chain->open() == -1,
               "the multiband added was not undone, or its view stayed open");
-        setLowerPanel("fullWidth", before->fullWidth);
+        // Beside the other panels from here on: it shows one track, not the
+        // console, and the rig's board is low enough to drag a card down it.
+        setLowerPanel("fullWidth", false);
         setLowerPanel("tab", QStringLiteral("piano-roll"));
         setLowerPanel("open", false);
         // The track's card in the song panel (ADR-0413, PR 11) next: an
@@ -4834,6 +4835,7 @@ void Startup::queueLowerPanel() {
               "closed, it did not give the score its room back");
         const auto* hub = window_->findChild<ghostnote::app::MeterHub*>(QStringLiteral("meterHub"));
         check(hub != nullptr && hub->asked() == 0, "closed, its meters still ask for their points");
+        setLowerPanel("fullWidth", before->fullWidth);
         return false;
     });
 }

@@ -1698,13 +1698,70 @@ TEST_CASE("Lower panel: a narrow one keeps its tabs, its tools and its own butto
         return head != nullptr && app.window->width() == 760 && head->width() > 0;
     }));
     for (const char* name : {"lowerTabTracks", "lowerTabEffects", "rollShowButton", "lowerFold",
-                             "lowerFullHeight", "lowerPanelMenuButton"}) {
+                             "lowerPanelMenuButton"}) {
         INFO(name);
         const QQuickItem* button = shownIn(content, QString::fromLatin1(name));
         REQUIRE(button != nullptr);
         CHECK(button->mapToItem(content, QPointF()).x() >= 0.0);
         CHECK(button->mapToItem(content, QPointF(button->width(), 0)).x() <= 760.0);
     }
+}
+
+TEST_CASE("Panel menu: asked for on a panel, it has only what no drag does", "[app][panels]") {
+    const App app;
+    type(app.window, Qt::Key_F3);
+    const QQuickItem* content = app.window->contentItem();
+    QQuickItem* button = nullptr;
+    REQUIRE(settle([&] {
+        button = shownIn(content, QStringLiteral("lowerPanelMenuButton"));
+        return button != nullptr;
+    }));
+    QObject* menu = app.named(QStringLiteral("panelMenu"));
+    const QObject* state = app.named(QStringLiteral("lowerPanelState"));
+    REQUIRE((menu != nullptr && state != nullptr));
+    // Its rows that show, by name.
+    const auto rows = [menu] {
+        QList<QQuickItem*> found;
+        for (int at = 0; at < menu->property("count").toInt(); ++at) {
+            QQuickItem* row = nullptr;
+            QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem*, row),
+                                      Q_ARG(int, at));
+            if (row != nullptr && row->isVisible() && !row->objectName().isEmpty()) {
+                found << row;
+            }
+        }
+        return found;
+    };
+    const auto names = [&rows] {
+        QStringList found;
+        for (const QQuickItem* row : rows()) {
+            found << row->objectName();
+        }
+        return found;
+    };
+    REQUIRE(QMetaObject::invokeMethod(button, "clicked"));
+    REQUIRE(settle([&] { return shown(menu); }));
+    REQUIRE(names() == QStringList{QStringLiteral("panelMenuWindow"),
+                                   QStringLiteral("panelMenuWide"), QStringLiteral("panelMenuTall"),
+                                   QStringLiteral("panelMenuSettings")});
+    // The lower panel spans the window until told otherwise.
+    CHECK(rows()[1]->property("chosen").toBool());
+    QQuickItem* tall = rows()[2];
+    REQUIRE(QMetaObject::invokeMethod(tall, "triggered"));
+    CHECK(state->property("overScore").toBool());
+    CHECK(tall->property("chosen").toBool());
+    REQUIRE(QMetaObject::invokeMethod(tall, "triggered"));
+    CHECK_FALSE(state->property("overScore").toBool());
+    REQUIRE(QMetaObject::invokeMethod(menu, "close"));
+    REQUIRE(settle([&] { return !shown(menu); }));
+
+    // A side panel's, from its button on the rail.
+    REQUIRE(QMetaObject::invokeMethod(app.window, "openPanelMenu",
+                                      Q_ARG(QString, QStringLiteral("song")),
+                                      Q_ARG(QQuickItem*, button)));
+    REQUIRE(settle([&] { return shown(menu); }));
+    CHECK(names() ==
+          QStringList{QStringLiteral("panelMenuWindow"), QStringLiteral("panelMenuReset")});
 }
 
 TEST_CASE("Keyboard: what is hidden or cannot be used loses it to the window's home",

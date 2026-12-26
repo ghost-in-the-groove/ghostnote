@@ -121,6 +121,55 @@ TEST_CASE("tuner note edits stay local and preserve reentrant string order", "[a
     CHECK(tuner.stringNames() == original);
 }
 
+TEST_CASE("tuner dial made out of sight draws its scale as it shows", "[app][tuner]") {
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.resize(400, 220);
+    window.setColor(Qt::black);
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "TunerDial");
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    // Nothing but the scale: no numbers, needle nor note.
+    std::unique_ptr<QObject> object(
+        component.createWithInitialProperties({{QStringLiteral("visible"), false},
+                                               {QStringLiteral("marks"), false},
+                                               {QStringLiteral("reading"), false},
+                                               {QStringLiteral("name"), QString()},
+                                               {QStringLiteral("octave"), QString()}}));
+    auto* dial = qobject_cast<QQuickItem*>(object.get());
+    REQUIRE(dial);
+    dial->setParentItem(window.contentItem());
+    dial->setSize(QSizeF(400, 180));
+    window.show();
+    const auto drawn = [&window] {
+        const QImage image = window.grabWindow().convertToFormat(QImage::Format_RGB32);
+        int lit = 0;
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                lit += qGray(image.pixel(x, y)) > 24 ? 1 : 0;
+            }
+        }
+        return lit;
+    };
+    QCoreApplication::processEvents();
+    CHECK(drawn() == 0);
+    dial->setVisible(true);
+    QElapsedTimer clock;
+    clock.start();
+    while (drawn() < 500 && clock.elapsed() < 3000) {
+        QCoreApplication::processEvents();
+    }
+    CHECK(drawn() >= 500);
+    auto* waiting = dial->findChild<QQuickItem*>(QStringLiteral("tunerWaiting"));
+    REQUIRE(waiting);
+    CHECK_FALSE(waiting->isVisible());
+    dial->setProperty("waiting", QStringLiteral("Play a note"));
+    CHECK(waiting->isVisible());
+    dial->setProperty("name", QStringLiteral("A"));
+    CHECK_FALSE(waiting->isVisible());
+}
+
 TEST_CASE("tuner panel tracks input harmonics and applies visual preferences", "[app][tuner]") {
     QStringList warnings;
     QQmlEngine engine;

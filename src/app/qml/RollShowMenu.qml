@@ -15,7 +15,7 @@ AppMenu {
 
     signal tourToggled
 
-    previewIcon: Icons.eye
+    previewIcon: Icons.layers
     previewTitle: qsTr("Piano roll")
 
     component Shown: AppMenuItem {

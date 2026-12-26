@@ -12,7 +12,8 @@ Popup {
     required property RigEditor editor
     property int page: 0
     readonly property var labels: ["Ghostnote Circuits", "Ghostnote Captures", qsTr("Pedals"), qsTr("Cabinets")]
-    readonly property var entries: {
+    /// What the page has, apart from what is typed: reading the editor's lists costs.
+    readonly property var models: {
         const list = [];
         if (page === 0) {
             for (const [i, name] of ["Chime", "Edge", "Roar", "Bloom", "Forge"].entries())
@@ -64,8 +65,11 @@ Popup {
                     hint: boxes[i].description
                 });
         }
+        return list;
+    }
+    readonly property var entries: {
         const term = search.text.trim().toLowerCase();
-        return list.filter(item => (item.name + " " + item.hint).toLowerCase().includes(term));
+        return models.filter(item => (item.name + " " + item.hint).toLowerCase().includes(term));
     }
     signal portrait(int block, int skin)
     property int pendingSkin: -1
@@ -189,7 +193,12 @@ Popup {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: Scroll {}
-            model: root.visible ? root.entries : []
+            model: FoundRows {
+                key: "name"
+                rows: root.visible ? root.entries : []
+                onPlacesChanged: gallery.positionViewAtBeginning()
+            }
+            reuseItems: true
             delegate: AbstractButton {
                 id: tile
                 required property var modelData

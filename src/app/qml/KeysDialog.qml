@@ -188,7 +188,12 @@ AppDialog {
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(400, (root.parent ? root.parent.height : 600) - 290)
             clip: true
-            model: root.rows
+            model: FoundRows {
+                key: "command"
+                rows: root.rows
+                onPlacesChanged: list.positionViewAtBeginning()
+            }
+            reuseItems: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: Scroll {}
             section.property: "group"

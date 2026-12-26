@@ -13,11 +13,19 @@ Popup {
     /// The place of the chain it goes to, -1 for its end.
     property int slot: -1
     readonly property int columns: width >= Theme.scaled(440) ? 2 : 1
-    readonly property var groups: {
-        const term = plain(search.text.trim());
+    /// The effects found, in groups. Each effect there is has a row, made once:
+    /// what is typed shows and hides them.
+    readonly property var groups: grouped(plain(search.text.trim()))
+    readonly property var kinds: editor.kinds.map(kind => Object.assign({
+            folded: plain([kind.name, kind.about, kind.group, kind.words].join(" "))
+        }, kind))
+    readonly property var every: grouped("")
+    readonly property var kindsFound: [].concat(...groups.map(group => group.kinds.map(kind => kind.kind)))
+
+    function grouped(term: string): var {
         const found = [];
-        for (const kind of editor.kinds) {
-            if (term.length > 0 && !plain([kind.name, kind.about, kind.group, kind.words].join(" ")).includes(term))
+        for (const kind of kinds) {
+            if (!kind.folded.includes(term))
                 continue;
             const last = found[found.length - 1];
             if (last?.name === kind.group)
@@ -53,8 +61,10 @@ Popup {
         const all = [];
         for (let i = 0; i < sections.count; ++i) {
             const rows = sections.itemAt(i).rows;
-            for (let j = 0; j < rows.count; ++j)
-                all.push(rows.itemAt(j));
+            for (let j = 0; j < rows.count; ++j) {
+                if (kindsFound.includes(rows.itemAt(j).modelData.kind))
+                    all.push(rows.itemAt(j));
+            }
         }
         const next = all[all.indexOf(from) + by];
         if (next)
@@ -138,11 +148,12 @@ Popup {
                 flow: Flow.TopToBottom
                 Repeater {
                     id: sections
-                    model: root.groups
+                    model: root.every
                     Column {
                         id: section
                         required property var modelData
                         readonly property alias rows: kinds
+                        visible: root.groups.some(group => group.name === modelData.name)
                         width: Math.floor((list.width - 8) / root.columns)
                         bottomPadding: 6
                         PlainLabel {
@@ -162,6 +173,7 @@ Popup {
                                 id: one
                                 required property var modelData
                                 objectName: "effectAdd_" + modelData.kind
+                                visible: root.kindsFound.includes(modelData.kind)
                                 width: section.width
                                 height: Theme.scaled(42)
                                 hoverEnabled: true

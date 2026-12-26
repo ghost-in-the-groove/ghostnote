@@ -1079,11 +1079,14 @@ QVariantList SymbolPanel::find(const QString& text) const {
                 where = symbolText(group.shortName);
             }
         }
-        found.append(QVariantMap{{QStringLiteral("symbol"), QVariant::fromValue(&symbol)},
-                                 {QStringLiteral("form"), latin(symbol.entry().forms[hit.form].id)},
-                                 {QStringLiteral("amount"), hit.amount},
-                                 {QStringLiteral("where"), where},
-                                 {QStringLiteral("by"), hit.by}});
+        const QString form = latin(symbol.entry().forms[hit.form].id);
+        found.append(QVariantMap{
+            {QStringLiteral("key"), symbol.id() + u'.' + form + u'.' + QString::number(hit.amount)},
+            {QStringLiteral("symbol"), QVariant::fromValue(&symbol)},
+            {QStringLiteral("form"), form},
+            {QStringLiteral("amount"), hit.amount},
+            {QStringLiteral("where"), where},
+            {QStringLiteral("by"), hit.by}});
     }
     return found;
 }

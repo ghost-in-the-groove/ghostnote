@@ -777,6 +777,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/chord_positions_model.cpp
     src/song_profile.hpp
     src/song_profile.cpp
+    src/found_rows.hpp
+    src/found_rows.cpp
     src/song_outline.hpp
     src/song_outline.cpp
     src/tempo_map_view.hpp

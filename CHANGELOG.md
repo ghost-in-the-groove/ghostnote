@@ -13,6 +13,11 @@ writes songs.
 
 ### Interface
 
+- The Song panel, made again. The title and artist on a card; the initial tempo, time
+  signature and key as music writes them, each a click from its card; and the structure of
+  the song, a row for each section with its measures and what changes there. Click a
+  section to go to it, double click or press F2 to rename it, or repeat it as a loop from
+  its menu. Folded, each part says in a line what is in it.
 - Writing on the staff shows the string and the fret before the note is written, on the
   string nearest your hand. Pick another with its number, a click on the tablature or
   Ctrl and Up or Down. What cannot be played is not written and says why in a few words.
@@ -27,11 +32,6 @@ writes songs.
   adjustable below.
 - A measure with one voice that is short of beats shows only its shade, and says what is
   missing when you point at it.
-- The Song panel, made again. The title and artist on a card; the initial tempo, time
-  signature and key as music writes them, each a click from its card; and the structure of
-  the song, a row for each section with its measures and what changes there. Click a
-  section to go to it, double click or press F2 to rename it, or repeat it as a loop from
-  its menu. Folded, each part says in a line what is in it.
 - New icons for the Song, Track, tuner and chat panels, and those at the edge of the window
   light a piece while their panel is open, as the lower panel's do.
 - Closed, the lower panel leaves its tabs under the score, and the rail at the right no

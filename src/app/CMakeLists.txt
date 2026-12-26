@@ -372,6 +372,8 @@ qt_add_qml_module(ghostnote_app_qml
     qml/EffectTile.qml
     qml/TrackJoint.qml
     qml/TrackLine.qml
+    qml/TrackMenu.qml
+    qml/TrackMenuItem.qml
     qml/TrackMixer.qml
     qml/TrackMixerRow.qml
     qml/TrackOutput.qml

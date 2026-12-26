@@ -262,11 +262,21 @@ TEST_CASE("Keyboard: the commands' keys run from the main window and from a pane
 TEST_CASE("Keyboard: the list of a picker that leaves it to the score has it while open",
           "[app][keyboard]") {
     App app;
-    app.addTrack();
-    app.view->forceActiveFocus();
-    auto* picker = app.window->findChild<QQuickItem*>(QStringLiteral("trackPicker"));
+    QQmlComponent component(&app.engine);
+    component.setData(R"(
+        import Ghostnote.App
+        Picker {
+            takesFocus: false
+            model: ["One", "Two"]
+        }
+    )",
+                      QUrl());
+    INFO(component.errorString().toStdString());
+    const std::unique_ptr<QObject> created(component.create());
+    auto* picker = qobject_cast<QQuickItem*>(created.get());
     REQUIRE(picker != nullptr);
-    REQUIRE(settle([&] { return picker->isVisible(); }));
+    picker->setParentItem(app.window->contentItem());
+    app.view->forceActiveFocus();
     letPopupsFinish();
     const int first = picker->property("currentIndex").toInt();
     auto* list = picker->property("popup").value<QObject*>();
@@ -286,7 +296,7 @@ TEST_CASE("Keyboard: the list of a picker that leaves it to the score has it whi
     CHECK(app.view->hasActiveFocus());
     CHECK(picker->property("currentIndex").toInt() == first);
 
-    // Chosen with the keyboard, the track is the picker's and the keys the score's.
+    // Chosen with the keyboard, the choice is the picker's and the keys the score's.
     REQUIRE(QMetaObject::invokeMethod(list, "open"));
     REQUIRE(settle([&] { return list->property("opened").toBool(); }));
     type(app.window, first == 0 ? Qt::Key_Down : Qt::Key_Up);
@@ -294,6 +304,86 @@ TEST_CASE("Keyboard: the list of a picker that leaves it to the score has it whi
     CHECK(settle([&] { return !shown(list); }));
     CHECK(picker->property("currentIndex").toInt() == 1 - first);
     CHECK(app.view->hasActiveFocus());
+}
+
+TEST_CASE(
+    "Track chip: its arrows stay where they are, and its list leaves the keyboard to the score",
+    "[app][keyboard][tracks]") {
+    App app;
+    app.addTrack();
+    app.score->setTrackName(1, QStringLiteral("A bass with a longer name"));
+    app.addTrack();
+    app.score->setTrackMix(1, 0.8, 0.0, true, false);
+    app.view->forceActiveFocus();
+    auto* chip = app.window->findChild<QQuickItem*>(QStringLiteral("trackPicker"));
+    REQUIRE(chip != nullptr);
+    REQUIRE(settle([&] { return chip->isVisible() && !app.score->busy(); }));
+    letPopupsFinish();
+    const auto part = [&](const char* name) {
+        auto* item = chip->findChild<QQuickItem*>(QString::fromLatin1(name));
+        REQUIRE(item != nullptr);
+        return item;
+    };
+    auto* previous = part("pickerPreviousTrack");
+    auto* next = part("pickerNextTrack");
+    const auto channel = [&] {
+        return chip->property("channel").toInt();
+    };
+    const auto places = [&] {
+        return std::pair{previous->mapToScene(QPointF()), next->mapToScene(QPointF())};
+    };
+
+    // Back through every track and round to the first one again.
+    const int first = channel();
+    const auto stood = places();
+    for (int step = 1; step <= 3; ++step) {
+        REQUIRE(QMetaObject::invokeMethod(previous, "clicked"));
+        CHECK(settle([&] { return channel() == (first + 3 - step) % 3; }));
+        CHECK(places() == stood);
+    }
+    REQUIRE(QMetaObject::invokeMethod(next, "clicked"));
+    CHECK(settle([&] { return channel() == (first + 1) % 3; }));
+
+    // The list opens on the track shown, and no key of it reaches the score.
+    const int before = channel();
+    const QString undo = app.score->undoName();
+    app.view->forceActiveFocus();
+    REQUIRE(QMetaObject::invokeMethod(part("pickerTrack"), "clicked"));
+    QObject* list = nullptr;
+    REQUIRE(settle([&] {
+        list = app.named(QStringLiteral("trackPickerMenu"));
+        return list != nullptr && list->property("opened").toBool();
+    }));
+    CHECK(list->property("currentIndex").toInt() == before);
+    // It tells the tracks that are not heard.
+    for (int track = 0; track < 3; ++track) {
+        QQuickItem* row = nullptr;
+        REQUIRE(QMetaObject::invokeMethod(list, "itemAt", Q_RETURN_ARG(QQuickItem*, row),
+                                          Q_ARG(int, track)));
+        REQUIRE(row != nullptr);
+        CHECK(row->property("heard").toBool() == (track != 1));
+    }
+    type(app.window, Qt::Key_3, Qt::NoModifier, QStringLiteral("3"));
+    type(app.window, Qt::Key_Delete);
+    CHECK(app.score->undoName() == undo);
+    type(app.window, before == 0 ? Qt::Key_Down : Qt::Key_Up);
+    type(app.window, Qt::Key_Return);
+    CHECK(settle([&] { return !shown(list); }));
+    CHECK(settle([&] { return channel() == (before == 0 ? 1 : before - 1); }));
+    CHECK(settle([&] { return app.view->hasActiveFocus(); }));
+
+    // The menu key on a row changes that track's icon.
+    REQUIRE(QMetaObject::invokeMethod(part("pickerTrack"), "clicked"));
+    REQUIRE(settle([&] { return list->property("opened").toBool(); }));
+    const int row = list->property("currentIndex").toInt();
+    type(app.window, Qt::Key_Menu);
+    const QObject* icons = nullptr;
+    REQUIRE(settle([&] {
+        icons = chip->findChild<QObject*>(QStringLiteral("trackIconPicker"));
+        return shown(icons);
+    }));
+    CHECK(icons->property("track").toInt() == row);
+    CHECK_FALSE(shown(list));
 }
 
 TEST_CASE("Keyboard: Tab, Shift+Tab and Escape take it out of the chat's message",

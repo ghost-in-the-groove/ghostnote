@@ -48,29 +48,11 @@ ComboBox {
     Keys.onShortcutOverride: event => event.accepted = popup.visible
     /// Paint a surface fill at rest so toolbar pickers read clearly as inputs.
     property bool filled: false
-    /// A colour for each choice, drawn as a dot before it; none by default,
-    /// and none for a choice whose colour is transparent.
-    property var swatches: []
-    /// Optional icon path for each choice, replacing the dot when non-empty.
+    /// An icon for each choice, before its name; none by default.
     property var icons: []
     /// Render icons as solid filled paths with no stroke.
     property bool iconSolid: false
-    property bool editableIcons: false
-    signal editIcon(int index)
-    Keys.onMenuPressed: event => {
-        event.accepted = editableIcons;
-        if (editableIcons)
-            editIcon(popup.visible ? highlightedIndex : currentIndex);
-    }
-    TapHandler {
-        enabled: root.editableIcons
-        acceptedButtons: Qt.RightButton
-        onTapped: root.editIcon(root.currentIndex)
-    }
 
-    function swatch(index: int): color {
-        return index >= 0 && index < swatches.length ? swatches[index] : "transparent";
-    }
     function iconPath(index: int): string {
         return index >= 0 && index < icons.length ? icons[index] : "";
     }
@@ -112,10 +94,8 @@ ComboBox {
 
     contentItem: Item {
         readonly property string shownIcon: root.iconPath(root.currentIndex)
-        readonly property bool shownDot: shownIcon.length === 0
-                                         && root.swatch(root.currentIndex).a > 0
 
-        implicitWidth: (shownIcon.length > 0 ? 22 : shownDot ? 14 : 0) + chosenText.implicitWidth
+        implicitWidth: (shownIcon.length > 0 ? 22 : 0) + chosenText.implicitWidth
         opacity: root.enabled ? 1.0 : 0.38
 
         Loader {
@@ -130,25 +110,14 @@ ComboBox {
                 lineWidth: 1.7
                 solid: root.iconSolid
                 path: root.iconPath(root.currentIndex)
-                color: root.swatch(root.currentIndex).a > 0 ? root.swatch(root.currentIndex)
-                                                            : Theme.inkSoft
+                color: Theme.inkSoft
             }
-        }
-        Rectangle {
-            id: chosenDot
-
-            anchors.verticalCenter: parent.verticalCenter
-            visible: parent.shownDot
-            width: parent.shownDot ? 8 : 0
-            height: 8
-            radius: 4
-            color: root.swatch(root.currentIndex)
         }
         PlainLabel {
             id: chosenText
 
             objectName: "pickerChosen"
-            x: parent.shownIcon.length > 0 ? 22 : parent.shownDot ? 14 : 0
+            x: parent.shownIcon.length > 0 ? 22 : 0
             // A width under none would leave the name whole, over its neighbours.
             width: Math.max(0, parent.width - x)
             visible: width > 0
@@ -176,11 +145,6 @@ ComboBox {
 
     delegate: ItemDelegate {
         id: option
-        TapHandler {
-            enabled: root.editableIcons
-            acceptedButtons: Qt.RightButton
-            onTapped: root.editIcon(option.index)
-        }
         HoverHandler {
             cursorShape: parent.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
             onPointChanged: {
@@ -202,10 +166,8 @@ ComboBox {
 
         contentItem: Item {
             readonly property string itemIcon: root.iconPath(option.index)
-            readonly property bool hasDot: itemIcon.length === 0 && root.swatch(option.index).a > 0
 
-            implicitWidth: optionText.implicitWidth
-                           + (itemIcon.length > 0 ? 22 : root.swatches.length > 0 ? 14 : 0)
+            implicitWidth: optionText.implicitWidth + (itemIcon.length > 0 ? 22 : 0)
 
             Loader {
                 anchors.verticalCenter: parent.verticalCenter
@@ -219,22 +181,13 @@ ComboBox {
                     lineWidth: 1.7
                     solid: root.iconSolid
                     path: root.iconPath(option.index)
-                    color: root.swatch(option.index).a > 0 ? root.swatch(option.index)
-                                                           : Theme.inkSoft
+                    color: Theme.inkSoft
                 }
-            }
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: parent.hasDot
-                width: 8
-                height: 8
-                radius: 4
-                color: root.swatch(option.index)
             }
             PlainLabel {
                 id: optionText
 
-                x: parent.itemIcon.length > 0 ? 22 : root.swatches.length > 0 ? 14 : 0
+                x: parent.itemIcon.length > 0 ? 22 : 0
                 width: parent.width - x
                 height: parent.height
                 text: root.textAt(option.index)
@@ -289,7 +242,7 @@ ComboBox {
             let longest = 0;
             for (let i = 0; i < root.count; ++i)
                 longest = Math.max(longest, metrics.advanceWidth(root.textAt(i)));
-            const gutter = root.icons.length > 0 ? 22 : root.swatches.length > 0 ? 14 : 0;
+            const gutter = root.icons.length > 0 ? 22 : 0;
             menuWidth = Math.min(root.Window.width - 16, Math.ceil(longest) + gutter + Theme.scaled(64));
         }
         onAboutToHide: root.returnKeyboard()

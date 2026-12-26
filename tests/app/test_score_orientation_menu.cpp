@@ -109,8 +109,7 @@ public slots:
 
 } // namespace
 
-TEST_CASE("ScoreOrientationMenu: opens by click and keyboard, updates direction, view mode, and "
-          "paper settings",
+TEST_CASE("ScoreOrientationMenu: four views, a click or a key each, and the paper's settings",
           "[app][orientation][status]") {
     QQmlEngine engine;
     QStringList warnings;
@@ -141,14 +140,10 @@ TEST_CASE("ScoreOrientationMenu: opens by click and keyboard, updates direction,
     OrientationSpy spy;
     spy.connectOrientationMenu(button);
 
-    CHECK(button->property("readingDirection").toString() == QStringLiteral("vertical"));
-    CHECK_FALSE(button->property("continuous").toBool());
-    CHECK_FALSE(button->property("paperLandscape").toBool());
-    CHECK_FALSE(button->property("menuOpen").toBool());
-
     auto* buttonLabel = findItem(button, QStringLiteral("scoreOrientationButtonLabel"));
     REQUIRE(buttonLabel != nullptr);
-    CHECK(buttonLabel->property("text").toString() == QStringLiteral("Vertical"));
+    CHECK(buttonLabel->property("text").toString() == QStringLiteral("Pages"));
+    CHECK_FALSE(button->property("menuOpen").toBool());
 
     // Closed control passes AccessibleControls walk and is a Tab stop.
     {
@@ -165,12 +160,11 @@ TEST_CASE("ScoreOrientationMenu: opens by click and keyboard, updates direction,
     REQUIRE(popup != nullptr);
     waitUntil([&] { return popup->property("opened").toBool(); });
     CHECK(button->property("menuOpen").toBool());
-    CHECK(popup->property("visible").toBool());
 
     auto* popupContent = popup->property("contentItem").value<QQuickItem*>();
     REQUIRE(popupContent != nullptr);
 
-    // Open menu passes AccessibleControls walk with all 5 choices reachable by Tab.
+    // The four views and the paper's settings are reachable by Tab.
     {
         AccessibleControls controls;
         controls.walk(popupContent);
@@ -179,88 +173,72 @@ TEST_CASE("ScoreOrientationMenu: opens by click and keyboard, updates direction,
         CHECK(tabStops(popupContent).size() == 5);
     }
 
-    auto* verticalOption = findItem(popupContent, QStringLiteral("verticalDirectionOption"));
-    auto* horizontalOption = findItem(popupContent, QStringLiteral("horizontalDirectionOption"));
-    auto* verticalCheck = findItem(popupContent, QStringLiteral("verticalDirectionCheck"));
-    auto* horizontalCheck = findItem(popupContent, QStringLiteral("horizontalDirectionCheck"));
-    auto* pageOption = findItem(popupContent, QStringLiteral("pageViewOption"));
-    auto* continuousOption = findItem(popupContent, QStringLiteral("continuousViewOption"));
-    auto* paperLabel = findItem(popupContent, QStringLiteral("paperOrientationLabel"));
-    auto* settingsButton = findItem(popupContent, QStringLiteral("paperLayoutSettingsButton"));
-    REQUIRE(verticalOption != nullptr);
-    REQUIRE(horizontalOption != nullptr);
-    REQUIRE(verticalCheck != nullptr);
-    REQUIRE(horizontalCheck != nullptr);
-    REQUIRE(pageOption != nullptr);
-    REQUIRE(continuousOption != nullptr);
-    REQUIRE(paperLabel != nullptr);
-    REQUIRE(settingsButton != nullptr);
-
-    CHECK(verticalOption->property("checked").toBool());
-    CHECK(verticalCheck->isVisible());
-    CHECK_FALSE(horizontalOption->property("checked").toBool());
-    CHECK_FALSE(horizontalCheck->isVisible());
-    CHECK(pageOption->property("checked").toBool());
-    CHECK_FALSE(continuousOption->property("checked").toBool());
+    const auto view = [&](const char* name) {
+        auto* tile = findItem(popupContent, QString::fromLatin1(name));
+        REQUIRE(tile != nullptr);
+        return tile;
+    };
+    auto* pagesDown = view("pagesDownOption");
+    auto* pagesAcross = view("pagesAcrossOption");
+    auto* stripDown = view("continuousDownOption");
+    auto* stripAcross = view("continuousAcrossOption");
+    auto* paperLabel = view("paperOrientationLabel");
+    auto* settingsButton = view("paperLayoutSettingsButton");
+    const auto onlyChosen = [&](const QQuickItem* chosen) {
+        return std::ranges::all_of(std::array{pagesDown, pagesAcross, stripDown, stripAcross},
+                                   [&](const QQuickItem* tile) {
+                                       return tile->property("chosen").toBool() == (tile == chosen);
+                                   });
+    };
+    CHECK(onlyChosen(pagesDown));
     CHECK(paperLabel->property("text").toString() == QStringLiteral("Paper: Portrait"));
 
-    // Select Horizontal reading direction -> mark moves and signal emits.
-    clickButton(horizontalOption);
+    // One click changes both what is shown and the way it goes, and each only
+    // once; the one chosen changes nothing.
+    clickButton(stripAcross);
+    CHECK(onlyChosen(stripAcross));
     CHECK(button->property("readingDirection").toString() == QStringLiteral("horizontal"));
-    CHECK(buttonLabel->property("text").toString() == QStringLiteral("Horizontal"));
-    CHECK(horizontalOption->property("checked").toBool());
-    CHECK(horizontalCheck->isVisible());
-    CHECK_FALSE(verticalOption->property("checked").toBool());
-    CHECK_FALSE(verticalCheck->isVisible());
-    REQUIRE(spy.directions == QStringList{QStringLiteral("horizontal")});
-
-    // Toggle Page vs Continuous view independently of reading direction.
-    clickButton(continuousOption);
     CHECK(button->property("continuous").toBool());
-    CHECK(continuousOption->property("checked").toBool());
-    CHECK_FALSE(pageOption->property("checked").toBool());
-    CHECK(button->property("readingDirection").toString() == QStringLiteral("horizontal"));
+    CHECK(buttonLabel->property("text").toString() == QStringLiteral("Continuous"));
+    clickButton(stripAcross);
+    REQUIRE(spy.directions == QStringList{QStringLiteral("horizontal")});
     REQUIRE(spy.continuousValues == QList<bool>{true});
 
-    clickButton(pageOption);
-    CHECK_FALSE(button->property("continuous").toBool());
-    CHECK(pageOption->property("checked").toBool());
-    CHECK_FALSE(continuousOption->property("checked").toBool());
+    clickButton(pagesAcross);
+    CHECK(onlyChosen(pagesAcross));
+    REQUIRE(spy.directions == QStringList{QStringLiteral("horizontal")});
     REQUIRE(spy.continuousValues == QList<bool>{true, false});
 
-    // Paper orientation label distinguishes paper shape from reading direction.
+    // The paper's shape is not the way the score is read.
     button->setProperty("paperLandscape", true);
     QCoreApplication::processEvents();
     CHECK(paperLabel->property("text").toString() == QStringLiteral("Paper: Landscape"));
-    CHECK(button->property("readingDirection").toString() == QStringLiteral("horizontal"));
+    CHECK(onlyChosen(pagesAcross));
+    clickButton(pagesDown);
+    CHECK(onlyChosen(pagesDown));
 
-    // Switch back to Vertical.
-    clickButton(verticalOption);
-    CHECK(button->property("readingDirection").toString() == QStringLiteral("vertical"));
-    CHECK(verticalOption->property("checked").toBool());
-    CHECK_FALSE(horizontalOption->property("checked").toBool());
-    REQUIRE(spy.directions ==
-            QStringList{QStringLiteral("horizontal"), QStringLiteral("vertical")});
-
-    // Paper & layout settings button closes menu and emits layoutSettingsRequested.
+    // The paper's button closes the menu and asks for its settings.
     clickButton(settingsButton);
     waitUntil([&] { return !popup->property("visible").toBool(); });
     CHECK(spy.layoutSettingsCount == 1);
     CHECK_FALSE(button->property("menuOpen").toBool());
 
-    // Keyboard open (Return), navigate (Down + Return), and Escape close.
+    // With the keyboard it opens on the view chosen, the arrows go round the
+    // drawings, and Escape comes back to the button.
     button->forceActiveFocus(Qt::TabFocusReason);
     QCoreApplication::processEvents();
     REQUIRE(button->hasActiveFocus());
     sendKey(window, Qt::Key_Return);
     waitUntil([&] { return popup->property("opened").toBool(); });
-    CHECK(popup->property("visible").toBool());
-    CHECK(verticalOption->hasActiveFocus());
-
+    CHECK(pagesDown->hasActiveFocus());
     sendKey(window, Qt::Key_Down);
-    CHECK(horizontalOption->hasActiveFocus());
+    CHECK(stripDown->hasActiveFocus());
+    sendKey(window, Qt::Key_Right);
+    CHECK(stripAcross->hasActiveFocus());
+    sendKey(window, Qt::Key_Up);
+    CHECK(pagesAcross->hasActiveFocus());
     sendKey(window, Qt::Key_Return);
-    CHECK(button->property("readingDirection").toString() == QStringLiteral("horizontal"));
+    CHECK(onlyChosen(pagesAcross));
 
     sendKey(window, Qt::Key_Escape);
     waitUntil([&] { return !popup->property("visible").toBool(); });
@@ -394,18 +372,16 @@ TEST_CASE("StatusBar: integrates ScoreOrientationMenu beside view and zoom with 
         CHECK(controls.problems().isEmpty());
     }
 
-    auto* horizontalOption = findItem(popupContent, QStringLiteral("horizontalDirectionOption"));
-    auto* pageOption = findItem(popupContent, QStringLiteral("pageViewOption"));
-    auto* continuousOption = findItem(popupContent, QStringLiteral("continuousViewOption"));
+    auto* pageOption = findItem(popupContent, QStringLiteral("pagesAcrossOption"));
+    auto* continuousOption = findItem(popupContent, QStringLiteral("continuousAcrossOption"));
     auto* paperLabel = findItem(popupContent, QStringLiteral("paperOrientationLabel"));
     auto* settingsButton = findItem(popupContent, QStringLiteral("paperLayoutSettingsButton"));
-    REQUIRE(horizontalOption != nullptr);
     REQUIRE(pageOption != nullptr);
     REQUIRE(continuousOption != nullptr);
     REQUIRE(paperLabel != nullptr);
     REQUIRE(settingsButton != nullptr);
 
-    clickButton(horizontalOption);
+    clickButton(pageOption);
     CHECK(statusBar->property("readingDirection").toString() == QStringLiteral("horizontal"));
     auto* view = qvariant_cast<QObject*>(statusBar->property("view"));
     REQUIRE(view);
@@ -421,13 +397,13 @@ TEST_CASE("StatusBar: integrates ScoreOrientationMenu beside view and zoom with 
     clickButton(continuousOption);
     CHECK(song.score.continuous());
     CHECK(modeGlyph->property("path").toString() != pagePath);
-    CHECK(continuousOption->property("checked").toBool());
-    CHECK_FALSE(pageOption->property("checked").toBool());
+    CHECK(continuousOption->property("chosen").toBool());
+    CHECK_FALSE(pageOption->property("chosen").toBool());
     song.score.setContinuous(false);
     CHECK(modeGlyph->property("path").toString() == pagePath);
     CHECK_FALSE(song.score.continuous());
-    CHECK(pageOption->property("checked").toBool());
-    CHECK_FALSE(continuousOption->property("checked").toBool());
+    CHECK(pageOption->property("chosen").toBool());
+    CHECK_FALSE(continuousOption->property("chosen").toBool());
 
     // Updating document paper dimensions updates paperLandscape and the summary label.
     CHECK_FALSE(statusBar->property("paperLandscape").toBool());

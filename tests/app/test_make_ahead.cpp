@@ -187,15 +187,65 @@ TEST_CASE("Lower panel: closing it and opening it again makes nothing again",
     const double height = panel->height();
 
     app.panels->hide(QStringLiteral("effects"));
-    REQUIRE(settle([&] { return !panel->isVisible(); }));
-    CHECK(panel->height() == height);
+    REQUIRE(settle([&] { return panel->property("folded").toBool(); }));
     CHECK(itemsIn(app, "tracksPaneLoader", "lowerTrackRow") == rows);
     CHECK(itemsIn(app, "effectsPaneLoader", "consoleSend") == sends);
 
     app.panels->show(QStringLiteral("effects"));
-    REQUIRE(settle([&] { return panel->isVisible(); }));
+    REQUIRE(settle([&] { return panel->height() == height; }));
     CHECK(itemsIn(app, "tracksPaneLoader", "lowerTrackRow") == rows);
     CHECK(itemsIn(app, "effectsPaneLoader", "consoleSend") == sends);
+}
+
+TEST_CASE("Lower panel: closed, its tabs stay and no rail repeats them", "[app][lower-panel]") {
+    const App app;
+    const auto shown = [&app](const char* name) {
+        std::vector<QQuickItem*> found;
+        collect(app.window->contentItem(), QString::fromLatin1(name), found);
+        return std::ranges::any_of(found, [](const QQuickItem* item) { return item->isVisible(); });
+    };
+    const auto* state = app.named("lowerPanelState");
+    // Never opened: only its tabs, with nothing made of what they show.
+    CHECK_FALSE(state->property("open").toBool());
+    REQUIRE(settle([&] { return app.heldBy("lowerPanelLoader") != nullptr; }));
+    CHECK(shown("lowerTabTracks"));
+    CHECK(shown("lowerTabEffects"));
+    CHECK(app.heldBy("tracksPaneLoader") == nullptr);
+    CHECK_FALSE(shown("tracksRailButton"));
+    CHECK_FALSE(shown("effectChainRailButton"));
+
+    // Unfolded by its button it opens, and closed by its command it folds.
+    REQUIRE(QMetaObject::invokeMethod(app.heldBy("lowerPanelLoader"), "toggleFold"));
+    CHECK(app.panels->bottom()->open());
+    CHECK_FALSE(state->property("tucked").toBool());
+    app.panels->toggle(app.panels->bottom()->chosen());
+    CHECK_FALSE(app.panels->bottom()->open());
+    CHECK(state->property("tucked").toBool());
+    CHECK(shown("lowerTabTracks"));
+
+    // With the tuner under the score the tabs are gone: the rail has them.
+    app.panels->moveTo(QStringLiteral("tuner"), QStringLiteral("bottom"));
+    app.panels->show(QStringLiteral("tuner"));
+    CHECK(settle([&] { return shown("tracksRailButton"); }));
+    CHECK_FALSE(shown("lowerTabTracks"));
+}
+
+TEST_CASE("Count-in: its button says the clicks of the measure playback starts in",
+          "[app][practice]") {
+    const App app;
+    const auto* clicks = app.named("countInClicks");
+    REQUIRE(clicks != nullptr);
+    const auto says = [&](const char* number) {
+        return settle([&] {
+            return clicks->property("visible").toBool() &&
+                   clicks->property("text").toString() == QLatin1String(number);
+        });
+    };
+    CHECK(says("4"));
+    app.documents->current()->setTimeSignature(6, 8);
+    CHECK(says("2"));
+    app.documents->current()->setTimeSignature(3, 4);
+    CHECK(says("3"));
 }
 
 TEST_CASE("Lower panel: the list of tracks stays where it was left", "[app][lower-panel]") {
@@ -237,7 +287,7 @@ TEST_CASE("Lower panel: the list of tracks stays where it was left", "[app][lowe
 TEST_CASE("Make ahead: nothing is made ahead unless it is asked for", "[app][make-ahead]") {
     const App app;
     settle([] { return false; }, 1200);
-    CHECK(app.heldBy("lowerPanelLoader") == nullptr);
+    CHECK(app.heldBy("tracksPaneLoader") == nullptr);
     CHECK(app.heldBy("songPaneLoader") == nullptr);
     CHECK(app.heldBy("preferencesDialogLoader") == nullptr);
 }
@@ -253,7 +303,7 @@ TEST_CASE("Make ahead: what was not opened is made while the person is still, an
         INFO(loader);
         CHECK(app.heldBy(loader) != nullptr);
     }
-    CHECK_FALSE(qobject_cast<QQuickItem*>(app.heldBy("lowerPanelLoader"))->isVisible());
+    CHECK(app.heldBy("lowerPanelLoader")->property("folded").toBool());
     CHECK_FALSE(app.heldBy("preferencesDialogLoader")->property("visible").toBool());
 
     // Another song lets go of the tracks out of sight before they read it, and
@@ -282,6 +332,8 @@ TEST_CASE("Make ahead: what was not opened is made while the person is still, an
 TEST_CASE("Make ahead: nothing closed is begun while the open symbols panel is being made",
           "[app][make-ahead]") {
     const App app;
+    const QObject* closed = nullptr;
+    REQUIRE(settle([&] { return (closed = app.named("tracksPaneLoader")) != nullptr; }));
     QObject* symbols = app.named("symbolsLoader");
     REQUIRE(symbols != nullptr);
     REQUIRE(settle([&] { return app.heldBy("symbolsLoader") != nullptr; }, 60000));
@@ -292,8 +344,6 @@ TEST_CASE("Make ahead: nothing closed is begun while the open symbols panel is b
     REQUIRE(app.heldBy("symbolsLoader") == nullptr);
     app.named("makeAhead")->setProperty("wait", 1);
     app.makeAhead();
-    const QObject* closed = app.named("lowerPanelLoader");
-    REQUIRE(closed != nullptr);
     bool begun = false;
     REQUIRE(settle(
         [&] {
@@ -346,6 +396,8 @@ TEST_CASE("Make ahead: a menu is made as it opens, with its rows in the same ord
 TEST_CASE("Make ahead: nothing closed is begun while the pictures of Settings are being made",
           "[app][make-ahead]") {
     const App app;
+    const QObject* closed = nullptr;
+    REQUIRE(settle([&] { return (closed = app.named("tracksPaneLoader")) != nullptr; }));
     app.named("preferencesDialogLoader")->setProperty("active", true);
     QObject* dialog = app.heldBy("preferencesDialogLoader");
     REQUIRE(dialog != nullptr);
@@ -365,7 +417,6 @@ TEST_CASE("Make ahead: nothing closed is begun while the pictures of Settings ar
     REQUIRE(settle([&] { return left() > 0; }));
     app.named("makeAhead")->setProperty("wait", 1);
     app.makeAhead();
-    const QObject* closed = app.named("lowerPanelLoader");
     bool begun = false;
     REQUIRE(settle(
         [&] {
@@ -428,9 +479,9 @@ TEST_CASE("Make ahead: it waits for a key and goes on after it", "[app][make-ahe
         QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
     }
     CHECK(app.pending());
-    CHECK(app.heldBy("lowerPanelLoader") == nullptr);
+    CHECK(app.heldBy("tracksPaneLoader") == nullptr);
     REQUIRE(settle([&] { return !app.pending(); }, 60000));
-    CHECK(app.heldBy("lowerPanelLoader") != nullptr);
+    CHECK(app.heldBy("tracksPaneLoader") != nullptr);
 }
 
 TEST_CASE("Make ahead: what is asked for while it is half made is finished at once",

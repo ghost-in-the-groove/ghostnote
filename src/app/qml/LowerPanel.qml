@@ -51,7 +51,7 @@ Rectangle {
     property int tracksRowHeight: 0
     /// Keeps the keyboard in the panel when what had it goes (ADR-0482): a
     /// lane that is hidden, a folded one that opens.
-    readonly property Item keyboardRest: tabRepeater.count > 0 ? tabRepeater.itemAt(tabs.indexOf(activeTab)) : null
+    readonly property Item keyboardRest: tabRepeater.made > 0 ? tabRepeater.itemAt(tabs.indexOf(activeTab)) : null
     /// The time the panel shows (ADR-0265): its view, its marks, its cursor
     /// and every move of them.
     readonly property TimeAxis axis: timeAxis
@@ -868,6 +868,11 @@ Rectangle {
             Repeater {
                 id: tabRepeater
 
+                // One by one in a panel made in slices (ADR-0494).
+                property int made: 0
+
+                onItemAdded: ++made
+                onItemRemoved: --made
                 model: root.tabs
 
                 delegate: PanelTab {
@@ -955,13 +960,14 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 squeezed: head.squeezed
                 name: channel >= 0 ? root.document?.trackNames[channel] ?? "" : desk ? desk.nameOf(channel) : ""
+                names: (root.document?.trackNames ?? []).concat(desk ? desk.buses.map(bus => desk.nameOf(bus)) : [])
                 path: channel >= 0 ? Icons.instrument(root.document?.tracks[channel]?.icon ?? "")
                                    : desk ? desk.channelIcon(channel) : ""
                 solid: channel >= 0
                 hue: channel >= 0 ? Theme.trackHue(channel) : Theme.accentInk
                 opened: trackMenu.opened
                 onStepped: delta => root.stepTrack(delta)
-                onListRequested: trackMenu.opened ? trackMenu.close() : trackMenu.popup(trackChip, 0, height + 4)
+                onListRequested: trackMenu.opened ? trackMenu.close() : trackMenu.openBy(trackChip)
                 onIconRequested: {
                     if (channel >= 0)
                         caretIcons.made().openFor(channel, trackChip);
@@ -1403,36 +1409,13 @@ Rectangle {
     LaterMenu {
         id: trackMenu
 
-        sourceComponent: AppMenu {
-            id: trackList
-
+        sourceComponent: TrackMenu {
             objectName: "lowerTrackMenu"
-            title: qsTr("Track")
-
-            MenuRows {
-                menu: trackList
-                model: !trackList.visible ? 0 : (root.document?.trackNames.length ?? 0) + (trackChip.desk ? 3 : 0)
-
-                delegate: AppMenuItem {
-                    required property int index
-                    readonly property int tracks: root.document?.trackNames.length ?? 0
-                    readonly property int channel: index < tracks ? index : tracks - 1 - index
-
-                    text: channel >= 0 ? root.document?.trackNames[channel] ?? "" : trackChip.desk?.nameOf(channel) ?? ""
-                    iconPath: channel >= 0 ? Icons.instrument(root.document?.tracks[channel]?.icon ?? "")
-                                           : trackChip.desk?.channelIcon(channel) ?? ""
-                    iconSolid: channel >= 0
-                    chosen: trackChip.channel === channel
-                    onTriggered: root.showTrack(channel)
-                }
-            }
-            AppMenuSeparator {}
-            AppMenuItem {
-                text: qsTr("Change icon…")
-                iconPath: Icons.notesByClick
-                enabled: trackChip.channel >= 0
-                onTriggered: caretIcons.made().openFor(trackChip.channel, trackChip)
-            }
+            document: root.document
+            channel: trackChip.channel
+            desk: trackChip.desk
+            onTrackRequested: channel => root.showTrack(channel)
+            onIconRequested: track => caretIcons.made().openFor(track, trackChip)
         }
     }
 

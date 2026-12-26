@@ -123,17 +123,40 @@ RowLayout {
     }
 
     IconButton {
+        id: countInButton
+
+        // The beats of the measure playback starts in: a click for each.
+        readonly property int clicks: sequenceRevision >= 0 ? root.playback.countInClicksAt(root.playback.position) : 0
+        property int sequenceRevision: 0
+
         objectName: "countInButton"
         visible: !root.compact
         implicitWidth: 30
         implicitHeight: Theme.toolSmall
         padding: 4
         nightBar: true
-        iconPath: Icons.countIn
+        iconPath: Icons.countInRing
         keys: KeyMap.labels["sound.countIn"] ?? ""
         tip: qsTr("Count-in: a measure of clicks before playing")
         checked: root.playback.countIn
+        Accessible.description: clicks > 0 ? qsTr("Clicks: %1").arg(clicks) : ""
         onClicked: root.playback.countIn = !root.playback.countIn
+
+        Connections {
+            target: root.document
+            function onSequenceChanged() { ++countInButton.sequenceRevision; }
+        }
+        Label {
+            objectName: "countInClicks"
+            anchors.centerIn: parent
+            Accessible.ignored: true
+            visible: countInButton.clicks > 0
+            text: countInButton.clicks
+            font.pixelSize: Theme.scaled(countInButton.clicks > 9 ? 9 : 11)
+            font.weight: Font.Bold
+            font.letterSpacing: countInButton.clicks > 9 ? -0.5 : 0
+            color: countInButton.checked ? Theme.lilac : Theme.pearl
+        }
     }
 
     IconButton {

@@ -9,6 +9,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -351,6 +352,15 @@ class ChangedTests(unittest.TestCase):
                 '# "${PROJECT_SOURCE_DIR}/scripts/commented.py"\n', encoding="utf-8")
             (tests / "CMakeLists.txt").write_text('COMMAND "${PROJECT_SOURCE_DIR}/scripts/top.py"\n', encoding="utf-8")
             self.assertEqual(ghostnote.scripts_tests_run(tests), {"usage.py": {"cli"}, "top.py": None})
+
+    def test_the_window_reaches_the_test_that_reads_its_commands(self) -> None:
+        name = "cli.app_commands_match_the_window"
+        self.assertIn(f"name = '{name.removeprefix('cli.')}'",
+                      (ghostnote.ROOT / "tests/cli/cases/app_commands.toml").read_text(encoding="utf-8"))
+        for path, runs in (("src/app/qml/Main.qml", True), ("tests/core/test_song.cpp", False)):
+            with mock.patch("ghostnote.changed_paths", return_value=[path]), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(bool(re.search(ghostnote.changed_tests_regex(), name)), runs, path)
 
     def check(self, regex: str | None) -> mock.MagicMock:
         steps = ("cmd_format", "cmd_guard", "cmd_overlays", "cmd_scripts", "cmd_build", "cmd_clang",

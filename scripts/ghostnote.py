@@ -1687,7 +1687,9 @@ def changed_tests_regex() -> str | None:
         log("tests: none (no test reads what changed)")
         return ""
     log(f"tests: {', '.join(sorted(reached))} (CI runs them all)")
-    return r"^(" + "|".join(sorted(reached)) + r")\."
+    regex = r"^(" + "|".join(sorted(reached)) + r")\."
+    # The one test outside app. that reads the window's QML.
+    return regex + r"|^cli\.app_commands_match_the_window$" if "app" in reached else regex
 
 
 def cmd_check(args: argparse.Namespace) -> int:

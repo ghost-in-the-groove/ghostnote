@@ -72,7 +72,7 @@ exit = 1
 stderr = "saturation's drive must be from 0 to 48"
 
 # render-audio hears it. The guitar note as it sounds dry (tests/cli/cases/
-# effects.toml: peak 0.2, RMS 0.0118). With no mix it is that note to the bit;
+# effects.toml: peak 0.228, RMS 0.0134). With no mix it is that note to the bit;
 # clipped 48 dB hot with the level left alone it is many times louder.
 [[case]]
 name = 'saturation_render_unmixed'
@@ -82,7 +82,7 @@ makes = 'cli-saturation-unmixed.ghost'
 [[case]]
 name = 'saturation_render_unmixed_heard'
 run = '--json render-audio {out}/cli-saturation-unmixed.ghost --tail 0 --no-master'
-stdout = '"peak":0\.2,"rms":0\.0118,'
+stdout = '"peak":0\.2279,"rms":0\.0134,'
 
 [[case]]
 name = 'saturation_render_clipped'

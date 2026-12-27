@@ -138,7 +138,7 @@ makes = 'cli-eq-boost.ghost'
 [[case]]
 name = 'eq_render_boost_heard'
 run = '--json render-audio {out}/cli-eq-boost.ghost --tail 0 --no-master'
-stdout = '"rms":0\.01[5-9][0-9]*,'
+stdout = '"rms":0\.02[0-9]*,'
 
 [[case]]
 name = 'eq_render_flat'
@@ -148,7 +148,7 @@ makes = 'cli-eq-flat.ghost'
 [[case]]
 name = 'eq_render_flat_heard'
 run = '--json render-audio {out}/cli-eq-flat.ghost --tail 0 --no-master'
-stdout = '"peak":0\.[1-9][0-9]*,"rms":0\.011[0-9]*,'
+stdout = '"peak":0\.[1-9][0-9]*,"rms":0\.013[0-9]*,'
 
 # Its warmth: the saturation's warm style after the bands, the amount both its
 # share and its drive (ADR-0412): set, listed, heard, and changed during the
@@ -170,7 +170,7 @@ stdout = '^track 0 [^\n]*\n  0 eq warmth 100 %; band4 shape bell, frequency 200 
 [[case]]
 name = 'eq_warmth_render'
 run = '--json render-audio {out}/cli-eq-warm.ghost --tail 0 --no-master'
-stdout = '"peak":0\.26[0-9]*,"rms":0\.014[0-9]*,'
+stdout = '"peak":0\.28[0-9]*,"rms":0\.016[0-9]*,'
 
 [[case]]
 name = 'eq_warmth_out_of_range'

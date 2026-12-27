@@ -36,7 +36,7 @@ TEST_CASE("layout settings: the document reads the song's, A4 unless set") {
     CHECK(settings.value(QStringLiteral("paperHeight")).toDouble() == 297.0);
     CHECK(settings.value(QStringLiteral("staffSpace")).toDouble() == 1.75);
     CHECK(settings.value(QStringLiteral("margin")).toDouble() == 15.0);
-    CHECK(settings.value(QStringLiteral("density")).toInt() == 100);
+    CHECK(settings.value(QStringLiteral("density")).toInt() == 0); // as in Settings
     CHECK(settings.value(QStringLiteral("staffDistance")).toDouble() == 4.0);
     CHECK(settings.value(QStringLiteral("staffInkGap")).toDouble() == 1.0);
     CHECK(settings.value(QStringLiteral("systemDistance")).toDouble() == 6.0);
@@ -113,4 +113,31 @@ TEST_CASE("layout settings: settings left out keep their values") {
     CHECK(settings.value(QStringLiteral("density")).toInt() == 120);
     CHECK(settings.value(QStringLiteral("paperWidth")).toDouble() == 210.0);
     CHECK(song.score.song()->layoutSettings().density == 120);
+}
+
+TEST_CASE("layout settings: a song without a measure width of its own follows the reader's") {
+    SongToEdit song("new");
+    song.score.setMeasureCount(64);
+    REQUIRE(song.laidOut());
+    const auto usual = *song.score.page(0);
+    const int count = song.score.pageCount();
+
+    song.score.setMeasureWidth(150);
+    REQUIRE(song.laidOut());
+    CHECK(song.score.pageCount() >= count);
+    CHECK_FALSE(*song.score.page(0) == usual);
+    const auto wide = *song.score.page(0);
+
+    // The song's own wins, as one undo step, and 0 gives it up again.
+    REQUIRE(song.score.setLayoutSettings({{QStringLiteral("density"), 100}}));
+    REQUIRE(song.laidOut());
+    CHECK(*song.score.page(0) == usual);
+    REQUIRE(song.score.setLayoutSettings({{QStringLiteral("density"), 0}}));
+    REQUIRE(song.laidOut());
+    CHECK_FALSE(song.score.song()->layoutSettings().density);
+    CHECK(*song.score.page(0) == wide);
+
+    // Held to the range a song's is.
+    song.score.setMeasureWidth(400);
+    CHECK(song.score.measureWidth() == 150);
 }

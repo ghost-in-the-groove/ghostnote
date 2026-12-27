@@ -138,6 +138,9 @@ class WindowState : public QObject {
     /// Whether the score shows the strokes each track's playing style decides
     /// (ADR-0495).
     Q_PROPERTY(bool playedStrokes MEMBER playedStrokes_ NOTIFY playedStrokesChanged)
+    /// How wide the measures of a song that says none are, in percent
+    /// (ScoreDocument::measureWidth, ADR-0505).
+    Q_PROPERTY(int measureWidth READ measureWidth WRITE setMeasureWidth NOTIFY generalChanged)
     /// Softens voices other than the caret's on the score and Piano roll.
     Q_PROPERTY(bool dimInactiveVoices READ dimInactiveVoices WRITE setDimInactiveVoices NOTIFY
                    dimInactiveVoicesChanged)
@@ -227,6 +230,8 @@ public:
     [[nodiscard]] QString startWith() const { return startWith_; }
     void setStartWith(const QString& what);
     [[nodiscard]] int metronomeVolume() const noexcept { return metronomeVolume_; }
+    [[nodiscard]] int measureWidth() const noexcept { return measureWidth_; }
+    void setMeasureWidth(int percent);
     void setMetronomeVolume(int volume);
     [[nodiscard]] QString appearance() const { return appearance_; }
     void setAppearance(const QString& appearance);
@@ -386,6 +391,7 @@ private:
     bool reduceMotion_ = preferences::get("reduceMotion").defaultFlag();
     bool hearOnEntry_ = preferences::get("hearOnEntry").defaultFlag();
     int metronomeVolume_ = preferences::get("metronomeVolume").defaultNumber;
+    int measureWidth_ = preferences::get("measureWidth").defaultNumber;
     QString appearance_ = preferences::defaultText("appearance");
     QString lightTheme_ = preferences::defaultText("lightTheme");
     QString darkTheme_ = preferences::defaultText("darkTheme");

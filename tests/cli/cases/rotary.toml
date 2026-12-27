@@ -1,7 +1,7 @@
 # End-to-end cases of ghostnote-cli: the rotary speaker (ADR-0428): its
 # parameters listed, set by name and kept by the native format, and
 # render-audio hearing it over the guitar note as it sounds dry
-# (tests/cli/cases/effects.toml: peak 0.2, RMS 0.0118). One [[case]] per test;
+# (tests/cli/cases/effects.toml: peak 0.228, RMS 0.0134). One [[case]] per test;
 # the keys are described in tests/cli/cli_cases.py (ADR-0213).
 
 [[case]]
@@ -56,4 +56,4 @@ makes = 'cli-rotary-flat.ghost'
 [[case]]
 name = 'rotary_render_flat_heard'
 run = '--json render-audio {out}/cli-rotary-flat.ghost --tail 0 --no-master'
-stdout = '"rms":0\.01[01][0-9]*,'
+stdout = '"rms":0\.01[23][0-9]*,'

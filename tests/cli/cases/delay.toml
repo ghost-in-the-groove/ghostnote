@@ -63,7 +63,7 @@ exit = 1
 stderr = "delay's feedback must be from 0 to 95"
 
 # render-audio hears it. The guitar note as it sounds dry (tests/cli/cases/
-# effects.toml: peak 0.2, RMS 0.0118). Sent whole to a delay bus whose delay
+# effects.toml: peak 0.228, RMS 0.0134). Sent whole to a delay bus whose delay
 # has no mix, it is that note twice, to the bit; all wet on the track, with
 # no feedback and no cuts, it is the note itself 100 ms later, the same to the
 # bit; with feedback in ping-pong on the bus, its echoes add to it.
@@ -75,7 +75,7 @@ makes = 'cli-delay-unmixed.ghost'
 [[case]]
 name = 'delay_render_unmixed_heard'
 run = '--json render-audio {out}/cli-delay-unmixed.ghost --tail 0 --no-master'
-stdout = '"peak":0\.4,"rms":0\.0236,'
+stdout = '"peak":0\.4557,"rms":0\.0269,'
 
 [[case]]
 name = 'delay_render_moved'
@@ -85,7 +85,7 @@ makes = 'cli-delay-moved.ghost'
 [[case]]
 name = 'delay_render_moved_heard'
 run = '--json render-audio {out}/cli-delay-moved.ghost --tail 0 --no-master'
-stdout = '"peak":0\.2,"rms":0\.0118,'
+stdout = '"peak":0\.2279,"rms":0\.0134,'
 
 [[case]]
 name = 'delay_render_echoes'
@@ -95,7 +95,7 @@ makes = 'cli-delay-echoes.ghost'
 [[case]]
 name = 'delay_render_echoes_heard'
 run = '--json render-audio {out}/cli-delay-echoes.ghost --tail 0 --no-master'
-stdout = '"peak":0\.20[0-9]*,"rms":0\.015[0-9]*,'
+stdout = '"peak":0\.23[0-9]*,"rms":0\.017[0-9]*,'
 
 # Its character, wow and glide (ADR-0412, section 7): set by name, one undo
 # step each, kept by the native format, a wrong character refused.
@@ -139,7 +139,7 @@ makes = 'cli-delay-tape-heard.ghost'
 [[case]]
 name = 'delay_render_tape_heard'
 run = '--json render-audio {out}/cli-delay-tape-heard.ghost --tail 0 --no-master'
-stdout = '"peak":0\.2,"rms":0\.0144,'
+stdout = '"peak":0\.2279,"rms":0\.0163,'
 
 # Ducking (ADR-0412, section 8): set by name and changed during the song; the
 # guitar note sent to the bus ducks the echoes it makes while it sounds (RMS
@@ -164,4 +164,4 @@ stderr = "delay's duck must be from 0 to 24"
 [[case]]
 name = 'delay_render_duck_heard'
 run = '--json render-audio {out}/cli-delay-duck.ghost --tail 0 --no-master'
-stdout = '"peak":0\.2,"rms":0\.0145,'
+stdout = '"peak":0\.2279,"rms":0\.0164,'

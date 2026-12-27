@@ -717,6 +717,21 @@ QtObject {
             keywords: "symbol shape drawing tablature símbolo simbolo forma dibujo tablatura pick stroke strum arrow púa pua rasgueo flecha"
         },
         {
+            prefId: "measureWidth",
+            categoryId: "score",
+            section: qsTr("View"),
+            title: qsTr("Width of the measures"),
+            description: qsTr("How much room the notes have. Wide measures are easier to read; narrow ones put more music on each line."),
+            kind: "stepper",
+            scope: "app",
+            min: 70,
+            max: 150,
+            step: 5,
+            unit: " %",
+            tip: qsTr("A song can have a width of its own, in Layout settings."),
+            keywords: "measure bar width wide narrow spacing density room notes compás compas anchura ancho estrecho separación separacion espaciado notas"
+        },
+        {
             prefId: "continuous",
             categoryId: "score",
             section: qsTr("View"),

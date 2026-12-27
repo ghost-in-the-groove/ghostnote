@@ -66,7 +66,7 @@ exit = 1
 stderr = "reverb's decay must be from 0.1 to 20"
 
 # render-audio hears it. The guitar note as it sounds dry (tests/cli/cases/
-# effects.toml: peak 0.2, RMS 0.0118). Sent whole to a reverb bus whose reverb
+# effects.toml: peak 0.228, RMS 0.0134). Sent whole to a reverb bus whose reverb
 # has no mix, it is that note twice, to the bit; all wet on the track, only
 # its reverb, far quieter at its peak.
 [[case]]
@@ -77,7 +77,7 @@ makes = 'cli-reverb-unmixed.ghost'
 [[case]]
 name = 'reverb_render_unmixed_heard'
 run = '--json render-audio {out}/cli-reverb-unmixed.ghost --tail 0 --no-master'
-stdout = '"peak":0\.4,"rms":0\.0236,'
+stdout = '"peak":0\.4557,"rms":0\.0269,'
 
 [[case]]
 name = 'reverb_render_wet'
@@ -87,4 +87,4 @@ makes = 'cli-reverb-wet.ghost'
 [[case]]
 name = 'reverb_render_wet_heard'
 run = '--json render-audio {out}/cli-reverb-wet.ghost --tail 0 --no-master'
-stdout = '"peak":0\.0[2-7][0-9]*,"rms":0\.00[2-5][0-9]*,'
+stdout = '"peak":0\.0[3-9][0-9]*,"rms":0\.00[3-7][0-9]*,'

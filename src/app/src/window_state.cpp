@@ -147,6 +147,10 @@ void WindowState::setMetronomeVolume(int volume) {
     setNumber(metronomeVolume_, "metronomeVolume", volume, &WindowState::generalChanged);
 }
 
+void WindowState::setMeasureWidth(int percent) {
+    setNumber(measureWidth_, "measureWidth", percent, &WindowState::generalChanged);
+}
+
 void WindowState::setInterfaceScale(int percent) {
     setNumber(interfaceScale_, "interfaceScale", percent, &WindowState::interfaceScaleChanged);
 }

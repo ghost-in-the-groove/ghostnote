@@ -1,7 +1,7 @@
 # End-to-end cases of ghostnote-cli: the volume pedal and the compressor's
 # pedal preset (ADR-0430): their parameters and presets listed, set by name
 # and kept by the native format, and render-audio hearing each over the guitar
-# note as it sounds dry (tests/cli/cases/effects.toml: peak 0.2, RMS 0.0118).
+# note as it sounds dry (tests/cli/cases/effects.toml: peak 0.228, RMS 0.0134).
 # One [[case]] per test; the keys are described in tests/cli/cli_cases.py
 # (ADR-0213).
 
@@ -48,11 +48,11 @@ name = 'volume_render_half'
 run = '--json edit --out {out}/cli-volume-half.ghost --in {out}/cli-mix-dry.ghost "effect-add 0 volume" "effect-set 0 0 position 50" "effect-set 0 0 taper linear"'
 makes = 'cli-volume-half.ghost'
 
-# A linear pedal at 50 % halves the level: RMS 0.0118 becomes 0.0059.
+# A linear pedal at 50 % halves the level: RMS 0.0134 becomes 0.0067.
 [[case]]
 name = 'volume_render_half_heard'
 run = '--json render-audio {out}/cli-volume-half.ghost --tail 0 --no-master'
-stdout = '"peak":0\.1,"rms":0\.005[89],'
+stdout = '"peak":0\.1139,"rms":0\.0067,'
 
 [[case]]
 name = 'compressor_preset_edit'
@@ -68,7 +68,7 @@ stdout = '\n  0 compressor threshold -24 dB, ratio 10, attack 5 ms, release 400 
 [[case]]
 name = 'compressor_preset_heard'
 run = '--json render-audio {out}/cli-compressor-pedal.ghost --tail 0 --no-master'
-stdout = '"rms":0\.01[78][0-9]*,'
+stdout = '"rms":0\.019[0-9]*,'
 
 [[case]]
 name = 'compressor_preset_unknown'

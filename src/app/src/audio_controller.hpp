@@ -802,7 +802,8 @@ private:
     std::optional<ghostnote::audio::TrainerSession> session_;
     ghostnote::app::JobLane<std::shared_ptr<ghostnote::audio::TrainerSession::MadePass>>
         nextPassLane_{this};
-    std::shared_ptr<const ghostnote::audio::SoundBank> bank_; // null for the built-in synthesizer
+    /// What the tracks play through, every sound as loud (ADR-0506); never null.
+    std::shared_ptr<const ghostnote::audio::SoundBank> bank_;
     /// Reads the instruments of the parts and of the Guitar Pro sounds, one
     /// that several play once (ADR-0481).
     std::shared_ptr<ghostnote::audio::BankLoader> loader_;

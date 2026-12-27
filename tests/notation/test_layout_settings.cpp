@@ -108,10 +108,12 @@ double naturalWidth(const Song& song, const LayoutSettings& settings) {
 } // namespace
 
 TEST_CASE("Layout settings: the defaults are the page options as they were", "[notation]") {
-    // A15: a song without settings lays out exactly as before.
-    CHECK(pageOptions(LayoutSettings{}) == pageOptions(kA4, 1.75, 15.0));
+    // A15: a song without settings lays out as before, but for the width of
+    // its measures (ADR-0505).
+    PageLayoutOptions before = pageOptions(kA4, 1.75, 15.0);
+    before.density = 4.0 / 3.0;
+    CHECK(pageOptions(LayoutSettings{}) == before);
     const Song song = eighths(24);
-    PageLayoutOptions before = pageOptions(kA4);
     before.credits = false;
     CHECK(laidOut(song, LayoutSettings{}) == layoutPages(song, allStaves(song), bravura(), before));
 }
@@ -140,6 +142,10 @@ TEST_CASE("Layout settings: density widens or narrows the ideal spaces, never un
     const double loose = naturalWidth(song, LayoutSettings{.density = 150});
     const double tight = naturalWidth(song, LayoutSettings{.density = 70});
     CHECK(loose > usual);
+    // None set is 100 %, where a quarter note, 3 staff spaces ideally, has 4
+    // (ADR-0505).
+    CHECK(naturalWidth(song, LayoutSettings{.density = 100}) == usual);
+    CHECK_THAT(pageOptions(LayoutSettings{}).density * 3.0, WithinAbs(4.0, 1e-9));
     CHECK(tight < usual);
 
     // However tight, noteheads keep apart: each column of a measure starts

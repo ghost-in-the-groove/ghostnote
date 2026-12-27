@@ -35,13 +35,13 @@ struct ScoreSample {
 /// them), "voices" (two at once), "gaps" (a measure that does not add up),
 /// "page" (a page of a song) or a phrase for each symbol of a guitar, by its
 /// name (notation::symbolName()), or "face" (a clef, a metre and a note), with
-/// its metre written or its place left empty. Null when there is none. The samples on
+/// its metre written or its place left empty, and the measures of "page" and
+/// "width" `measureWidth` percent wide. Null when there is none. The samples on
 /// screen are laid out once and shared; none is kept once nothing shows it.
 /// Interface thread only.
-[[nodiscard]] std::shared_ptr<const ScoreSample> scoreSample(std::string_view name,
-                                                             std::string_view view,
-                                                             std::string_view drawings,
-                                                             bool metre = true);
+[[nodiscard]] std::shared_ptr<const ScoreSample>
+scoreSample(std::string_view name, std::string_view view, std::string_view drawings,
+            bool metre = true, int measureWidth = 100);
 
 /// scoreSample() painted across the item, its height following (`ratio`).
 class ScoreSampleItem : public QQuickPaintedItem {
@@ -55,6 +55,8 @@ class ScoreSampleItem : public QQuickPaintedItem {
     Q_PROPERTY(QString drawing MEMBER drawing_ NOTIFY sampleChanged)
     /// Whether its metre is written.
     Q_PROPERTY(bool metre MEMBER metre_ NOTIFY sampleChanged)
+    /// How wide the measures of "page" and "width" are, in percent (ADR-0505).
+    Q_PROPERTY(int measureWidth MEMBER measureWidth_ NOTIFY sampleChanged)
     Q_PROPERTY(QString engraving MEMBER engraving_ NOTIFY coloursChanged)
     Q_PROPERTY(QString stroke MEMBER stroke_ NOTIFY coloursChanged)
     Q_PROPERTY(QString colours MEMBER colours_ NOTIFY coloursChanged)
@@ -95,6 +97,7 @@ private:
     QString drawings_;
     QString drawing_;
     bool metre_ = true;
+    int measureWidth_ = 100;
     QString engraving_ = QStringLiteral("Bravura");
     QString stroke_ = QStringLiteral("auto");
     QString colours_;

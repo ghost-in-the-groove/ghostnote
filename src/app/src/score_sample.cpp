@@ -29,6 +29,8 @@ namespace ghostnote::app {
 namespace {
 
 constexpr std::string_view kPage = "page";
+// A line with no end, its measures as wide as they are at `measureWidth`.
+constexpr std::string_view kWidth = "width";
 
 struct Written {
     std::string_view name;
@@ -64,6 +66,12 @@ constexpr std::array kWritten{
             "write 0 9 8 3:9 3:7/h 4:9 4:7 4 5:7/v 4 4:9/v\n"
             "write 0 10 4 2:17/b=bend:200 8 2:15 2:12 2 3:14/vw\n"
             "write 0 11 1 6:0/lr+5:2/lr+4:2/lr+3:0/lr"},
+    Written{kWidth, 5, 0, false,
+            // Frets of one figure: two need more room than the narrow widths give.
+            "write 0 1 16 2:5 2:6 2:8 2:6 2:5 2:6 2:8 2:9 2:8 2:6 2:5 2:3 2:5 2:6 2:8 2:5\n"
+            "write 0 2 8 3:5 3:7 2:5 2:8 4 2:6 1:5\n"
+            "write 0 3 16 1:8 1:5 2:8 2:5 1:8 1:5 2:8 2:5 8 3:7 3:5 4 4:7\n"
+            "write 0 4 2 3:5 3:7"},
     Written{"vibrato", 2, 0, false, "write 0 1 4 3:7/v 3:5 2 2:8/vw"},
     Written{"bend", 2, 0, false, "write 0 1 4 3:7/b=bend:200 2:8/b=bend:100 2 3:7"},
     Written{"whammy", 2, 0, false, "write 0 1 2 3:7[whammy=dive:200] 2:8[bar=wide]"},
@@ -107,7 +115,7 @@ core::Song songOf(const Written& written) {
 }
 
 std::shared_ptr<const ScoreSample> layOut(const Written& written, std::string_view view,
-                                          std::string_view drawings, bool metre,
+                                          std::string_view drawings, bool metre, int measureWidth,
                                           const notation::EngravingFont& font) {
     constexpr double kAir = 1.0; // around a system, in staff spaces
     const core::Song song = songOf(written);
@@ -124,10 +132,24 @@ std::shared_ptr<const ScoreSample> layOut(const Written& written, std::string_vi
     }
     auto sample = std::make_shared<ScoreSample>();
     if (written.name == kPage) {
+        const core::LayoutSettings settings{.density = static_cast<std::uint8_t>(measureWidth)};
         sample->list = std::move(
-            notation::layoutPages(song, staves, font, notation::pageOptions(core::LayoutSettings{}))
-                .front());
+            notation::layoutPages(song, staves, font, notation::pageOptions(settings)).front());
         sample->area = QRectF(0.0, 0.0, sample->list.width, sample->list.bottom);
+        return sample;
+    }
+    if (written.name == kWidth) {
+        notation::PageLayoutOptions line = notation::pageOptions(
+            core::LayoutSettings{.density = static_cast<std::uint8_t>(measureWidth)});
+        line.firstMeasure = 1;
+        line.width = 1'000.0; // room for them all, unstretched
+        line.height = 0.0;
+        line.lastSystemFill = 1.0;
+        line.credits = false;
+        sample->list = std::move(notation::layoutPages(song, staves, font, line).front());
+        const notation::SystemBox& system = sample->list.systems.front();
+        sample->area = QRectF(system.x - kAir, sample->list.top, system.width + 2 * kAir,
+                              sample->list.bottom - sample->list.top);
         return sample;
     }
     sample->list = notation::layoutSystem(song, staves, font, {.firstMeasure = 1});
@@ -150,7 +172,8 @@ std::shared_ptr<const ScoreSample> layOut(const Written& written, std::string_vi
 } // namespace
 
 std::shared_ptr<const ScoreSample> scoreSample(std::string_view name, std::string_view view,
-                                               std::string_view drawings, bool metre) {
+                                               std::string_view drawings, bool metre,
+                                               int measureWidth) {
     static std::map<std::string, std::weak_ptr<const ScoreSample>> shown;
     const auto written = std::ranges::find(kWritten, name, &Written::name);
     const notation::EngravingFont* font = ScoreDocument::musicFont();
@@ -160,10 +183,11 @@ std::shared_ptr<const ScoreSample> scoreSample(std::string_view name, std::strin
     std::erase_if(shown, [](const auto& entry) { return entry.second.expired(); });
     std::string key(name);
     key.append(1, '\n').append(view).append(1, '\n').append(drawings).append(metre ? "" : "\n");
+    key.append(std::to_string(measureWidth));
     if (const auto found = shown.find(key); found != shown.end()) {
         return found->second.lock();
     }
-    auto sample = layOut(*written, view, drawings, metre, *font);
+    auto sample = layOut(*written, view, drawings, metre, measureWidth, *font);
     shown.emplace(std::move(key), sample);
     return sample;
 }
@@ -180,7 +204,8 @@ const ScoreSample* ScoreSampleItem::laid() const {
     if (!drawing_.isEmpty()) {
         (void)drawn.choose(sample_.toStdString(), drawing_.toStdString());
     }
-    laid_ = scoreSample(sample_.toStdString(), view_.toStdString(), drawn.toString(), metre_);
+    laid_ = scoreSample(sample_.toStdString(), view_.toStdString(), drawn.toString(), metre_,
+                        measureWidth_);
     return laid_.get();
 }
 

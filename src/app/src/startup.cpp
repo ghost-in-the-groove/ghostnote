@@ -745,7 +745,8 @@ void Startup::queueSteps() {
     if (options_.smokeTest) {
         queueSymbolClick();
         queueNoteClick();
-        seekTo(score_->duration() / 2.0);
+        // Past the start of a measure: at that of a line a click opens the clef.
+        seekTo((score_->duration() / 2.0) + 0.3);
         steps_.emplace_back([this] {
             clickCursor();
             return false;
@@ -6239,8 +6240,9 @@ bool Startup::measureFirst() {
 // caret or a menu can: they close first. False while one was still there, and
 // the step runs again once it is gone.
 bool Startup::uncoverScore() {
-    QStringList covering{QStringLiteral("measurePopup"), QStringLiteral("chordPopup"),
-                         QStringLiteral("textPopup"), QStringLiteral("lyricSheet")};
+    QStringList covering{QStringLiteral("measurePopup"), QStringLiteral("mixPopup"),
+                         QStringLiteral("chordPopup"), QStringLiteral("textPopup"),
+                         QStringLiteral("lyricSheet")};
     for (const QString& menu : menuNames()) {
         covering.append(menu + QStringLiteral("Menu"));
     }

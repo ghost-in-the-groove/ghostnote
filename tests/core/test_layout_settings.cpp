@@ -24,7 +24,7 @@ TEST_CASE("A song's layout settings start as the layout's defaults", "[core][lay
     CHECK(settings.paperHeight == 297.0);
     CHECK(settings.staffSpace == 1.75);
     CHECK(settings.margin == 15.0);
-    CHECK(settings.density == 100);
+    CHECK_FALSE(settings.density); // left to the reader (ADR-0505)
     CHECK(settings.lastSystemFill == 0.6);
     CHECK_NOTHROW(checkLayoutSettings(settings));
 }

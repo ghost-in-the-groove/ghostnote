@@ -40,7 +40,7 @@ exit = 1
 stderr = "amp's gain must be from 0 to 100"
 
 # render-audio hears each voicing: the guitar note as it sounds dry
-# (tests/cli/cases/effects.toml: peak 0.2, RMS 0.0118) is left clean, pushed
+# (tests/cli/cases/effects.toml: peak 0.228, RMS 0.0134) is left clean, pushed
 # into the edge of breakup and driven hard.
 
 [[case]]

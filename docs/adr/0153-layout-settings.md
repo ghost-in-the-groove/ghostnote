@@ -1,6 +1,6 @@
 # 0153. Layout settings
 
-- Status: Accepted
+- Status: Accepted; the density of a song that sets none, and what 100 % is, by ADR-0505
 - Date: 2026-11-27
 
 ## Context

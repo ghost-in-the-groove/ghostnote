@@ -51,6 +51,9 @@ constexpr double kCreditsBelow = 3.0;  // between the credits and the first syst
 constexpr double kCreditShrink = 0.8;  // a line too wide gets this much smaller before it is broken
 constexpr double kCreditColumns = 2.0; // between who wrote the words and who wrote the music
 constexpr std::size_t kCreditRows = 32; // the most lines of a credit, however long
+// What a density of 100 % makes of the ideal spaces: a quarter note of 4 staff
+// spaces, where two frets in a row no longer read as one number (ADR-0505).
+constexpr double kPageSpace = 4.0 / detail::kQuarterSpace;
 constexpr const char* kWordsBy = "Words by ";
 constexpr const char* kMusicBy = "Music by ";
 // The heading of an endless page, which is read on a screen: one line.
@@ -554,7 +557,8 @@ PageLayoutOptions pageOptions(const core::LayoutSettings& settings) {
     PageLayoutOptions options =
         pageOptions(Paper{.width = settings.paperWidth, .height = settings.paperHeight},
                     settings.staffSpace, settings.margin);
-    options.density = settings.density / 100.0;
+    options.density =
+        kPageSpace * (settings.density.value_or(core::LayoutSettings::kDefaultDensity) / 100.0);
     options.staffDistance = settings.staffDistance;
     options.staffInkGap = settings.staffInkGap;
     options.systemDistance = settings.systemDistance;

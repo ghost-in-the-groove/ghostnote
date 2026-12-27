@@ -207,6 +207,10 @@ private:
     ghostnote::audio::BlockTimer timing_;
 };
 
+// The sounds a bank makes for a track: the one that plays, then one that is
+// measured and let go (ADR-0506).
+constexpr int kMadeForATrack = 2;
+
 // The built-in synthesizer, made to wait while `hold` is true (up to a few
 // seconds), as a large SoundFont's sounds wait while their samples are read.
 // It says whether a sound was ever made on the interface thread.
@@ -404,7 +408,7 @@ TEST_CASE("transport: the first Play makes the song's sounds on a worker, then p
 
     bank->hold = false;
     REQUIRE(settle([&rig] { return rig.audio.playingSong(); }));
-    CHECK(bank->made() == 1);
+    CHECK(bank->made() == kMadeForATrack);
     CHECK_FALSE(bank->madeOnInterfaceThread());
     CHECK(rig.device.hasSource());
     // From where the transport was moved meanwhile.
@@ -429,7 +433,7 @@ TEST_CASE("transport: a track with nothing to play gets its sound with its first
         rig.audio.seek(0.0);
         return rig.device.play(0.1) > 0.01f;
     }));
-    CHECK(bank->made() == 1);
+    CHECK(bank->made() == kMadeForATrack);
     CHECK_FALSE(bank->madeOnInterfaceThread());
 }
 
@@ -453,8 +457,8 @@ TEST_CASE("transport: an audio export plays the tracks through the sound chosen,
     REQUIRE(settle([&written] { return written.has_value(); }));
     QObject::disconnect(onFinished);
     CHECK(*written);
-    // One sound for the song's one track.
-    CHECK(bank->made() == before + 1);
+    // The song's one track.
+    CHECK(bank->made() == before + kMadeForATrack);
     CHECK_FALSE(bank->madeOnInterfaceThread());
     CHECK(QFile::exists(folder.filePath(QStringLiteral("song.wav"))));
 }
@@ -620,7 +624,7 @@ TEST_CASE("transport: a second Play while the song's sounds are made takes the f
     REQUIRE(rig.deviceSettled());
     rig.audio.togglePlayback();
     bank->hold = false;
-    REQUIRE(settle([&bank] { return bank->made() == 1; }));
+    REQUIRE(settle([&bank] { return bank->made() == kMadeForATrack; }));
     pump(200); // the made song reaches the transport
     CHECK_FALSE(rig.audio.playingSong());
 
@@ -652,7 +656,7 @@ TEST_CASE("transport: Play after another song opens waits for that song's sounds
     CHECK_FALSE(rig.audio.playingSong());
     bank->hold = false;
     REQUIRE(settle([&rig] { return rig.audio.playingSong(); }));
-    CHECK(bank->made() == 2);
+    CHECK(bank->made() == 2 * kMadeForATrack);
     CHECK_FALSE(bank->madeOnInterfaceThread());
 }
 
@@ -1794,7 +1798,7 @@ struct Auditioning {
         return std::abs(peak() - expected) < 0.2f * expected;
     }
     // Louder than the track through no rig can be: one that lets it by is on.
-    [[nodiscard]] bool throughARig() { return peak() > open * 1.7f; }
+    [[nodiscard]] bool throughARig() { return peak() > open * 1.4f; }
     [[nodiscard]] bool heard() const { return rig.audio.auditionHeard(); }
     [[nodiscard]] bool idle() const { return !rig.score.busy(); }
     [[nodiscard]] std::uint64_t asked() const { return rig.audio.preparationWork().asked; }

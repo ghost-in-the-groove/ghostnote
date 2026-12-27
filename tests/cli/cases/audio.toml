@@ -377,7 +377,7 @@ needs = 'cli_sfz'
 [[case]]
 name = 'render_audio_sfz_takes'
 run = '--json render-audio {out}/sfz-d3.ghost --sfz {out}/test-sfz/test-takes.sfz'
-stdout = '"peak":0\.2[0-9]*,'
+stdout = '"peak":0\.14[0-9]*,'
 needs = 'cli_sfz'
 
 # An instrument that lacks a sample plays the rest, and says so on the tracks

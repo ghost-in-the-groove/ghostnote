@@ -652,9 +652,11 @@ void Synth::renderDrums(std::span<float> left, std::span<float> right) noexcept 
             }
             std::ranges::fill(part, 0.0f);
             renderDrum(voice, part, context);
+            const float toLeft = level_ * (0.5f - voice.pan * 0.5f);
+            const float toRight = level_ * (0.5f + voice.pan * 0.5f);
             for (std::size_t i = 0; i < n; ++i) {
-                left[i] += part[i] * (0.5f - voice.pan * 0.5f);
-                right[i] += part[i] * (0.5f + voice.pan * 0.5f);
+                left[i] += part[i] * toLeft;
+                right[i] += part[i] * toRight;
             }
         }
         left = left.subspan(n);
@@ -988,8 +990,9 @@ void Synth::renderBlock(std::span<float> out) noexcept {
             sample = toneState_;
         }
     }
+    const float level = level_;
     for (std::size_t i = 0; i < out.size(); ++i) {
-        out[i] += mix[i];
+        out[i] += level * mix[i];
     }
 }
 

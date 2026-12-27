@@ -79,6 +79,10 @@ void WrappedSound::reset() noexcept {
     sound_->reset();
 }
 
+void WrappedSound::setLevel(float gain) noexcept {
+    sound_->setLevel(gain);
+}
+
 std::size_t WrappedSound::activeVoices() const noexcept {
     return sound_->activeVoices();
 }
@@ -250,6 +254,12 @@ void SoundSet::reset() noexcept {
     struck_.clear();
     for (const auto& sound : sounds_) {
         sound->reset();
+    }
+}
+
+void SoundSet::setLevel(float gain) noexcept {
+    for (const auto& sound : sounds_) {
+        sound->setLevel(gain);
     }
 }
 

@@ -60,6 +60,7 @@ public:
     void position(std::int64_t frame) noexcept override { asked_->positions.push_back(frame); }
     void releaseAll() noexcept override { held_ = 0; }
     void reset() noexcept override { held_ = 0; }
+    void setLevel(float gain) noexcept override { level_ *= gain; }
     void render(std::span<float> out) noexcept override {
         for (float& sample : out) {
             sample += level_ * static_cast<float>(held_);

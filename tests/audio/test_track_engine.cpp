@@ -78,6 +78,7 @@ public:
         ++releases;
     }
     void reset() noexcept override { held_ = 0; }
+    void setLevel(float /*gain*/) noexcept override {}
     void render(std::span<float> out) noexcept override {
         for (float& sample : out) {
             sample += 0.5f * static_cast<float>(held_);

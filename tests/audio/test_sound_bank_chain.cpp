@@ -5,20 +5,25 @@
 #include <ghostnote/audio/sound_bank.hpp>
 #include <ghostnote/audio/sound_bank_chain.hpp>
 #include <ghostnote/audio/sound_font.hpp>
+#include <ghostnote/audio/track_sound.hpp>
 #include <ghostnote/audio/wav_writer.hpp>
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/performance.hpp>
 
 #include "../temporary_path.hpp"
 #include "test_soundfont.hpp"
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <memory>
 #include <numbers>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -72,6 +77,17 @@ void writeTestSfzFile(const std::filesystem::path& sfzPath, const std::string& s
     std::ofstream out(sfzPath, std::ios::binary);
     out << "<region> sample=" << sampleName << "\n";
     REQUIRE(static_cast<bool>(out));
+}
+
+// A tenth of a second of `instrument` struck at `level`, left and then right.
+std::vector<float> playedAt(const SoundBank& bank, const Instrument& instrument, float level) {
+    const auto sound = bank.make(instrument, 48'000.0, true);
+    sound->setLevel(level);
+    sound->noteOn(ghostnote::audio::NoteStrike(38, 100));
+    sound->noteOn(ghostnote::audio::NoteStrike(45, 100));
+    std::vector<float> out(9'600);
+    sound->renderStereo(std::span(out).first(4'800), std::span(out).last(4'800));
+    return out;
 }
 
 } // namespace
@@ -147,6 +163,42 @@ TEST_CASE("Sound bank chain: stacks SoundFont and SFZ layers with later preceden
     CHECK(overridden->choose(kBass).title() == "guitar");
     CHECK(overridden->choose(kPiano).title() == "guitar");
     CHECK(overridden->choose(kDrums).title() == "Test Kit");
+}
+
+TEST_CASE("Sound bank chain: every sound plays at the level it is given", "[audio][sfz]") {
+    // ADR-0506: driven ones too, whose drive the level must not push.
+    const TempFolder folder("sound_bank_chain_level");
+    const auto sf2Path = folder.path / "test.sf2";
+    ghostnote::audio::test::writeTestSoundFont(sf2Path,
+                                               ghostnote::audio::test::defaultTestPresets());
+    const auto sf2 = SoundFont::open(sf2Path);
+    REQUIRE(sf2.has_value());
+    const auto sfzPath = folder.path / "clean.sfz";
+    writeTestSfzFile(sfzPath, "clean.wav", 220.0);
+    const auto sfz = SfzBank::open(sfzPath);
+    REQUIRE(sfz.has_value());
+
+    const Instrument driven{.name = "Lead", .kind = InstrumentKind::Fretted, .midiProgram = 30};
+    Instrument panned = kDrums;
+    ghostnote::core::DrumKit kit;
+    kit.levels.fill({.volume = 80, .pan = -50});
+    panned.kit = ghostnote::core::SharedOptional<ghostnote::core::DrumKit>(kit);
+    const std::shared_ptr<const SoundBank> banks[] = {builtinBank(), *sf2, *sfz};
+    for (const auto& bank : banks) {
+        for (const Instrument& instrument : {kPiano, kGuitar, kBass, kDrums, driven, panned}) {
+            CAPTURE(bank->choose(instrument).title(), instrument.name);
+            const std::vector<float> own = playedAt(*bank, instrument, 1.0f);
+            const std::vector<float> half = playedAt(*bank, instrument, 0.5f);
+            float peak = 0.0f;
+            float off = 0.0f;
+            for (std::size_t i = 0; i < own.size(); ++i) {
+                peak = std::max(peak, std::abs(own[i]));
+                off = std::max(off, std::abs(half[i] - (0.5f * own[i])));
+            }
+            CHECK(peak > 0.001f);
+            CHECK(off < 1e-5f);
+        }
+    }
 }
 
 TEST_CASE("Sound bank chain: a track is told the bank that plays it, with its techniques",

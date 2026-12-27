@@ -300,6 +300,12 @@ public:
         }
     }
 
+    // FluidSynth holds the gain to 10, 26 dB over kGain: more than any font
+    // that can be heard asks for.
+    void setLevel(float gain) noexcept override {
+        fluid_synth_set_gain(synth_.get(), static_cast<float>(kGain) * gain);
+    }
+
     void render(std::span<float> out) noexcept override {
         process(out, out); // left and right mixed into one
     }

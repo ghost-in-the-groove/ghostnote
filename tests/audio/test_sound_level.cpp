@@ -19,6 +19,7 @@
 #include <numbers>
 #include <span>
 #include <string>
+#include <thread>
 #include <vector>
 
 using Catch::Matchers::WithinAbs;
@@ -51,6 +52,7 @@ public:
     void glide(NoteRef /*note*/, double /*cents*/, double /*seconds*/) noexcept override {}
     void releaseAll() noexcept override { left_ = 0; }
     void reset() noexcept override { left_ = 0; }
+    void setLevel(float gain) noexcept override { level_ *= gain; }
     [[nodiscard]] std::size_t activeVoices() const noexcept override { return left_ > 0 ? 1 : 0; }
     void render(std::span<float> out) noexcept override {
         for (float& sample : out) {
@@ -162,6 +164,20 @@ TEST_CASE("Sound level: an instrument is measured once", "[audio]") {
     (void)bank->make({.midiProgram = 40}, kRate, false);
     CHECK(counted->made() == 5);
     CHECK(bank->choose({.midiProgram = 30}).sources == counted->choose({}).sources);
+}
+
+TEST_CASE("Sound level: tracks made at once measure their instrument once", "[audio]") {
+    const auto counted = std::make_shared<CountingBank>();
+    const auto bank = levelledBank(counted);
+    constexpr std::size_t kTracks = 8;
+    std::vector<std::thread> threads;
+    for (std::size_t i = 0; i < kTracks; ++i) {
+        threads.emplace_back([&bank] { (void)bank->make({.midiProgram = 30}, kRate, false); });
+    }
+    for (std::thread& each : threads) {
+        each.join();
+    }
+    CHECK(counted->made() == kTracks + 1);
 }
 
 TEST_CASE("Sound level: no bank is the built-in synthesizer, its instruments as loud", "[audio]") {

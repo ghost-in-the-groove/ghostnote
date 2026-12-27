@@ -70,6 +70,7 @@ public:
     void glide(NoteRef /*note*/, double /*cents*/, double /*seconds*/) noexcept override {}
     void releaseAll() noexcept override { held_ = 0; }
     void reset() noexcept override { held_ = 0; }
+    void setLevel(float /*gain*/) noexcept override {}
     void render(std::span<float> out) noexcept override {
         for (float& sample : out) {
             sample += levelOf(program_) * static_cast<float>(held_);

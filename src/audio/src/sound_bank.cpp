@@ -51,6 +51,7 @@ public:
     }
     void releaseAll() noexcept override { synth_.releaseAll(); }
     void reset() noexcept override { synth_.reset(); }
+    void setLevel(float gain) noexcept override { synth_.setLevel(gain); }
     void render(std::span<float> out) noexcept override { synth_.render(out); }
     [[nodiscard]] std::size_t activeVoices() const noexcept override {
         return synth_.activeVoices();

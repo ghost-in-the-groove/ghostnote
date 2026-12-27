@@ -877,6 +877,12 @@ void LayeredSound::render(std::span<float> out) noexcept {
     play(out, {});
 }
 
+void LayeredSound::setLevel(float gain) noexcept {
+    for (const Member& m : members_) {
+        m.sound->setLevel(gain);
+    }
+}
+
 void LayeredSound::renderStereo(std::span<float> left, std::span<float> right) noexcept {
     if (!stereo_) {
         renderInMiddle(*this, left, right);

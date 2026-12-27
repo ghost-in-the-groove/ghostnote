@@ -74,6 +74,7 @@ public:
     void glide(NoteRef /*note*/, double /*cents*/, double /*seconds*/) noexcept override {}
     void releaseAll() noexcept override { held_ = 0; }
     void reset() noexcept override { held_ = 0; }
+    void setLevel(float /*gain*/) noexcept override {}
     void render(std::span<float> out) noexcept override {
         rendered_ += static_cast<std::int64_t>(out.size());
         for (float& sample : out) {

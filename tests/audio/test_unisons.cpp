@@ -183,6 +183,7 @@ public:
     void legato(audio::NoteStrike note, double /*cents*/) noexcept override { say("join", note); }
     void releaseAll() noexcept override { log_->emplace_back("release"); }
     void reset() noexcept override { log_->emplace_back("reset"); }
+    void setLevel(float /*gain*/) noexcept override {}
     void render(std::span<float> /*out*/) noexcept override {}
     [[nodiscard]] std::size_t activeVoices() const noexcept override { return 0; }
 

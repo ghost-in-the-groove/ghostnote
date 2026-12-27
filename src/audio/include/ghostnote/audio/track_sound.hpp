@@ -74,6 +74,11 @@ public:
     /// Silences every note at once.
     virtual void reset() noexcept = 0;
 
+    /// Plays everything at `gain` times its own level, 1 to start with. Told
+    /// once, before its first note, off the audio thread: a sound multiplies
+    /// by a gain already, so its level costs nothing a frame (ADR-0506).
+    virtual void setLevel(float gain) noexcept = 0;
+
     /// Adds the next `out.size()` mono frames to `out`.
     virtual void render(std::span<float> out) noexcept = 0;
 
@@ -129,6 +134,7 @@ public:
     void position(std::int64_t frame) noexcept override;
     void releaseAll() noexcept override;
     void reset() noexcept override;
+    void setLevel(float gain) noexcept override;
     [[nodiscard]] std::size_t activeVoices() const noexcept override;
 
 protected:
@@ -166,6 +172,7 @@ public:
     void position(std::int64_t frame) noexcept override;
     void releaseAll() noexcept override;
     void reset() noexcept override;
+    void setLevel(float gain) noexcept override;
     void render(std::span<float> out) noexcept override;
     [[nodiscard]] bool stereo() const noexcept override { return stereo_; }
     void renderStereo(std::span<float> left, std::span<float> right) noexcept override;

@@ -167,6 +167,9 @@ public:
     /// Silences every voice at once.
     void reset() noexcept;
 
+    /// Plays everything at `gain` times its own level, 1 to start with.
+    void setLevel(float gain) noexcept { level_ = gain; }
+
     /// Adds the next `out.size()` mono frames to `out`.
     void render(std::span<float> out) noexcept;
     void strikeDrum(int id, int velocity, float gain, float pan, bool brushes) noexcept;
@@ -188,6 +191,7 @@ private:
     std::vector<float> scratch_;
     std::uint64_t struck_ = 0;      ///< notes struck so far, to find the oldest voice
     std::uint32_t minimumLife_ = 0; ///< frames a voice sounds before it may end
+    float level_ = 1.0f;            ///< of all it plays, after its overdrive
     float followerFall_ = 0.0f;     ///< per-frame fall of a voice's level follower
     float toneCoefficient_ = 0.0f;  ///< the overdrive's tone filter
     float toneState_ = 0.0f;

@@ -915,6 +915,11 @@ ApplicationWindow {
         property: "playedStrokes"
         value: windowState.playedStrokes
     }
+    Binding {
+        target: window.score
+        property: "measureWidth"
+        value: windowState.measureWidth
+    }
     // Typing goes into the song shown, at the window's pace.
     Binding {
         target: window.score

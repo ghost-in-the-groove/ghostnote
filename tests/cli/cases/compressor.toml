@@ -74,7 +74,7 @@ makes = 'cli-compressor-dry.ghost'
 [[case]]
 name = 'compressor_render_dry_heard'
 run = '--json render-audio {out}/cli-compressor-dry.ghost --tail 0 --no-master'
-stdout = '"peak":0\.2,"rms":0\.011[0-9]*,'
+stdout = '"peak":0\.2279,"rms":0\.013[0-9]*,'
 
 [[case]]
 name = 'compressor_step_bad_character'
@@ -147,7 +147,7 @@ stdout = '^track 0 [^\n]*\n  0 compressor ratio 1, colour clip, colour-drive 24 
 [[case]]
 name = 'compressor_colour_render'
 run = '--json render-audio {out}/cli-compressor-colour.ghost --tail 0 --no-master'
-stdout = '"peak":0\.38[0-9]*,'
+stdout = '"peak":0\.39[0-9]*,'
 
 [[case]]
 name = 'compressor_colour_bad_choice'
@@ -166,7 +166,7 @@ makes = 'cli-compressor-listen.ghost'
 [[case]]
 name = 'compressor_listen_render'
 run = '--json render-audio {out}/cli-compressor-listen.ghost --tail 0 --no-master'
-stdout = '"peak":0\.2,'
+stdout = '"peak":0\.2279,'
 
 # During the song the colour turns on at once and its link glides; the side
 # chain is heard at once, never gradually.

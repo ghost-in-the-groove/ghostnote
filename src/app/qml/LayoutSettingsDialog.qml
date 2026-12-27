@@ -33,6 +33,9 @@ AppDialog {
     readonly property real widestMargin: Math.floor(Math.min(draft.paperWidth ?? 210,
                                                              draft.paperHeight ?? 297) / 3 * 10) / 10
 
+    /// How wide the measures are: the song's own, or what Settings says.
+    readonly property int measureWidth: draft.density || document.measureWidth
+
     /// Gives setting `name` the value `value` in the draft.
     function set(name: string, value: real) {
         const next = Object.assign({}, draft);
@@ -242,7 +245,7 @@ AppDialog {
                         Layout.fillWidth: true
                         Layout.topMargin: 4
                         readonly property real lineGap: Math.min(8, Math.max(2, 2.4 * layoutPreview.space))
-                        readonly property real pitch: lineGap * 5 * (root.draft.density ?? 100) / 100
+                        readonly property real pitch: lineGap * 5 * root.measureWidth / 100
                         implicitHeight: 4 * lineGap + 8
                         clip: true
                         Repeater {
@@ -348,15 +351,27 @@ AppDialog {
             }
 
             SettingLabel {
-                text: qsTr("Spacing (%)")
+                text: qsTr("Width of the measures (%)")
             }
             SettingStepper {
+                objectName: "layoutMeasureWidth"
                 setting: "density"
                 least: 70
                 most: 150
                 step: 5
-                Accessible.name: qsTr("Spacing")
-                ToolTip.text: qsTr("Looser above 100 and tighter below: fewer or more measures in a system")
+                value: root.measureWidth
+                Accessible.name: qsTr("Width of the measures")
+                ToolTip.text: qsTr("In this song: wider above 100 and narrower below")
+            }
+
+            Chip {
+                objectName: "layoutMeasureWidthShared"
+                Layout.columnSpan: 2
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("As in Settings (%1 %)").arg(root.document.measureWidth)
+                tip: qsTr("This song follows the width chosen in Settings for every song")
+                on: !root.draft.density
+                onClicked: root.set("density", on ? root.document.measureWidth : 0)
             }
 
             Chip {

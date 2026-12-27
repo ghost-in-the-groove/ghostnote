@@ -59,7 +59,7 @@ exit = 1
 stderr = "transient-shaper's attack must be from -24 to 24"
 
 # render-audio hears it. The guitar note as it sounds dry (tests/cli/cases/
-# effects.toml: peak 0.2, RMS 0.0118): its start raised by 12 dB it peaks 12 dB
+# effects.toml: peak 0.228, RMS 0.0134): its start raised by 12 dB it peaks 12 dB
 # higher (0.8) and its sound is more; lowered, its tail alone is left; its
 # sustain raised, the tail is louder; with no mix, it is the dry note to the
 # bit; clipping, it never goes beyond full scale.
@@ -71,7 +71,7 @@ makes = 'cli-shaper-attack-up.ghost'
 [[case]]
 name = 'transient_shaper_render_attack_up_heard'
 run = '--json render-audio {out}/cli-shaper-attack-up.ghost --tail 0 --no-master'
-stdout = '"peak":0\.79[0-9]*,"rms":0\.027[0-9]*,'
+stdout = '"peak":0\.90[0-9]*,"rms":0\.031[0-9]*,'
 
 [[case]]
 name = 'transient_shaper_render_attack_down'
@@ -81,7 +81,7 @@ makes = 'cli-shaper-attack-down.ghost'
 [[case]]
 name = 'transient_shaper_render_attack_down_heard'
 run = '--json render-audio {out}/cli-shaper-attack-down.ghost --tail 0 --no-master'
-stdout = '"peak":0\.11[0-9]*,"rms":0\.009[0-9]*,'
+stdout = '"peak":0\.13[0-9]*,"rms":0\.010[0-9]*,'
 
 [[case]]
 name = 'transient_shaper_render_sustain_up'
@@ -91,7 +91,7 @@ makes = 'cli-shaper-sustain-up.ghost'
 [[case]]
 name = 'transient_shaper_render_sustain_up_heard'
 run = '--json render-audio {out}/cli-shaper-sustain-up.ghost --tail 0 --no-master'
-stdout = '"peak":0\.30[0-9]*,"rms":0\.028[0-9]*,'
+stdout = '"peak":0\.35[0-9]*,"rms":0\.032[0-9]*,'
 
 [[case]]
 name = 'transient_shaper_render_unmixed'
@@ -101,7 +101,7 @@ makes = 'cli-shaper-unmixed.ghost'
 [[case]]
 name = 'transient_shaper_render_unmixed_heard'
 run = '--json render-audio {out}/cli-shaper-unmixed.ghost --tail 0 --no-master'
-stdout = '"peak":0\.2,"rms":0\.0118,'
+stdout = '"peak":0\.2279,"rms":0\.0134,'
 
 [[case]]
 name = 'transient_shaper_render_clipped'
@@ -131,7 +131,7 @@ stdout = '\n  0 transient-shaper sustain -12 dB, lows 500 Hz\n'
 [[case]]
 name = 'transient_shaper_lows_render'
 run = '--json render-audio {out}/cli-shaper-lows.ghost --tail 0 --no-master'
-stdout = '"peak":0\.21[0-9]*,"rms":0\.0096[0-9]*,'
+stdout = '"peak":0\.24[0-9]*,"rms":0\.010[0-9]*,'
 
 [[case]]
 name = 'transient_shaper_lows_out_of_range'

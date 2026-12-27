@@ -207,6 +207,7 @@ QtObject {
             write: value => symbols.usePalette(value),
             standard: "notes"
         },
+        "measureWidth": own("measureWidth"),
         "continuous": own("continuous"),
         "horizontalReading": own("horizontalReading"),
         "scoreView": {

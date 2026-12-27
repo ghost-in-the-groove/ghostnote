@@ -105,8 +105,10 @@ LayoutMemories::layOut(std::shared_ptr<const core::Song> song, const View& view,
         for (notation::StaffSelection& staff : staves) {
             staff.drawings = view.drawings;
         }
+        core::LayoutSettings settings = song->layoutSettings();
+        settings.density = settings.density.value_or(static_cast<std::uint8_t>(view.measureWidth));
         notation::ViewPages laidOut = memory.layout.layout(
-            song, staves, font, song->layoutSettings(),
+            song, staves, font, settings,
             {.flow = view.continuous ? notation::Flow::Strips : notation::Flow::Pages});
         result->staffSpace = laidOut.staffSpace;
         result->pages = std::make_shared<const notation::SharedPages>(std::move(laidOut.pages));

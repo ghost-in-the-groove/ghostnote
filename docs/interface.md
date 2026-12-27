@@ -116,8 +116,9 @@ one undo step when let go; Escape before letting go leaves the measure as it
 was, and a double click opens a card to step or type the number. Breaks have
 no grip: they are not lengths to drag. Last comes the song's layout settings
 (ADR-0153): a dialog with the paper, the staff space, the margins, the
-spacing, the least distances between staves and between systems and the last
-system's fill, changed as one undo step on OK.
+width of the measures, the least distances between staves and between systems
+and the last system's fill, changed as one undo step on OK. The width of the
+measures is the one chosen in Settings until the song has its own (ADR-0505).
 
 Sound ▸ Saved loops lists the song's named loops (ADR-0197): choosing one
 loops its measures at once, from the first time they play. Save the A-B loop…

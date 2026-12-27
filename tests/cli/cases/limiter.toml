@@ -47,7 +47,7 @@ stdout = '\n  loudness -1[0-9]\.[0-9] LUFS, true peak -6\.0 dBTP\n'
 [[case]]
 name = 'limiter_render_no_master'
 run = '--json render-audio {out}/cli-limiter.ghost --tail 0 --no-master'
-stdout = '"peak":0\.2,"rms":0\.[0-9]+,"loudness":-3[0-9]\.[0-9]+,"truePeak":0\.2[0-9]*,'
+stdout = '"peak":0\.2279,"rms":0\.[0-9]+,"loudness":-3[0-9]\.[0-9]+,"truePeak":0\.2[0-9]*,'
 
 # During the song the ceiling glides and the switches change at once.
 [[case]]
@@ -73,13 +73,13 @@ stderr = "limiter's ceiling must be from -24 to 0"
 [[case]]
 name = 'limiter_normalized_ceiling'
 run = '--json render-audio {out}/cli-mix-dry.ghost --tail 0 --no-master --format wav32f --normalize loudness --target -10 --ceiling -3 --out {out}/cli-limiter-ceiling.wav --force'
-stdout = '"normalize":"loudness","target":-10,"ceiling":-3,"range":null,"files":\[{"path":"[^"]*cli-limiter-ceiling\.wav","track":null,"name":"","frames":96000,"peak":0\.6[0-9]+,"rms":0\.[0-9]+,"loudness":-21\.[0-9]+,"truePeak":0\.7079,"gain":3\.4[0-9]*}\]'
+stdout = '"normalize":"loudness","target":-10,"ceiling":-3,"range":null,"files":\[{"path":"[^"]*cli-limiter-ceiling\.wav","track":null,"name":"","frames":96000,"peak":0\.6[0-9]+,"rms":0\.[0-9]+,"loudness":-21\.[0-9]+,"truePeak":0\.7079,"gain":3\.0[0-9]*}\]'
 makes = 'cli-limiter-ceiling.wav'
 
 [[case]]
 name = 'limiter_normalized_ceiling_text'
 run = 'render-audio {out}/cli-mix-dry.ghost --tail 0 --no-master --normalize loudness --target -10 --ceiling -3'
-stdout = '\n  loudness -21\.8 LUFS, true peak -3\.0 dBTP\n  normalized to loudness -10\.0 LUFS: gain \+10\.75 dB, -21\.8 LUFS\n'
+stdout = '\n  loudness -21\.8 LUFS, true peak -3\.0 dBTP\n  normalized to loudness -10\.0 LUFS: gain \+9\.61 dB, -21\.8 LUFS\n'
 
 [[case]]
 name = 'limiter_ceiling_needs_loudness'

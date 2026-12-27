@@ -116,6 +116,7 @@ struct ScoreLayout {
     bool continuous = false; ///< the pages are strips of one endless page
     /// How the symbols were drawn (ADR-0476).
     notation::SymbolDrawings drawings;
+    int measureWidth = 0; ///< the reader's when they were laid out (ADR-0505)
     bool hasTablature = false;
     double staffSpace = 1.75; ///< mm the staves were laid out with (ADR-0171)
     QString error;
@@ -320,13 +321,14 @@ static_assert(LayoutMemories::kAllTracks == ScoreDocument::kAllTracks);
 ScoreLayout layOut(std::shared_ptr<const core::Song> song, int track,
                    std::vector<notation::TrackView> views,
                    std::vector<notation::TabRhythm> tabRhythms, bool continuous,
-                   const notation::SymbolDrawings& drawings, LayoutMemories& memories,
-                   std::vector<std::size_t> hiddenTracks = {}) {
+                   const notation::SymbolDrawings& drawings, int measureWidth,
+                   LayoutMemories& memories, std::vector<std::size_t> hiddenTracks = {}) {
     ScoreLayout result;
     result.song = song;
     result.track = track;
     result.continuous = continuous;
     result.drawings = drawings;
+    result.measureWidth = measureWidth;
     const notation::EngravingFont* font = musicMetrics();
     if (font == nullptr) {
         result.error = QObject::tr("The music font is missing.");
@@ -338,7 +340,8 @@ ScoreLayout layOut(std::shared_ptr<const core::Song> song, int track,
                                     .tabRhythms = std::move(tabRhythms),
                                     .continuous = continuous,
                                     .hiddenTracks = std::move(hiddenTracks),
-                                    .drawings = drawings},
+                                    .drawings = drawings,
+                                    .measureWidth = measureWidth},
                                    *font);
     if (!laidOut) {
         result.error =
@@ -360,7 +363,8 @@ ScoreLayout layOut(std::shared_ptr<const core::Song> song, int track,
 // thread and never throws.
 ScoreLayout layOutRead(std::expected<io::ImportResult, io::FormatError> opened, const QUrl& source,
                        audio::SequenceOptions practice, bool continuous,
-                       const notation::SymbolDrawings& drawings, LayoutMemories& memories) {
+                       const notation::SymbolDrawings& drawings, int measureWidth,
+                       LayoutMemories& memories) {
     ScoreLayout result;
     result.source = source;
     try {
@@ -378,7 +382,7 @@ ScoreLayout layOutRead(std::expected<io::ImportResult, io::FormatError> opened, 
         auto sequence = std::make_shared<const audio::Sequence>(*song, practice);
         memories.clear(); // the views of the song shown before
         result = layOut(std::move(song), 0, std::move(views), std::move(tabRhythms), continuous,
-                        drawings, memories);
+                        drawings, measureWidth, memories);
         result.source = source;
         result.opened = true;
         result.sequence = std::move(sequence);
@@ -391,7 +395,8 @@ ScoreLayout layOutRead(std::expected<io::ImportResult, io::FormatError> opened, 
 
 // Opens `file` and lays out its first track (layOutRead()).
 ScoreLayout openAndLayOut(const QUrl& file, audio::SequenceOptions practice, bool continuous,
-                          const notation::SymbolDrawings& drawings, LayoutMemories& memories) {
+                          const notation::SymbolDrawings& drawings, int measureWidth,
+                          LayoutMemories& memories) {
     try {
         const QString local = file.isLocalFile() ? file.toLocalFile() : file.toString();
         // Text tablature is read from its text, kept to read it again with
@@ -402,13 +407,13 @@ ScoreLayout openAndLayOut(const QUrl& file, audio::SequenceOptions practice, boo
                 auto text = std::make_shared<const std::string>(
                     bytes.constData(), static_cast<std::size_t>(bytes.size()));
                 ScoreLayout result = layOutRead(io::importTextTab(*text), file, practice,
-                                                continuous, drawings, memories);
+                                                continuous, drawings, measureWidth, memories);
                 result.text = std::move(text);
                 return result;
             }
         }
         return layOutRead(io::openFile(std::filesystem::path(local.toStdU16String())), file,
-                          practice, continuous, drawings, memories);
+                          practice, continuous, drawings, measureWidth, memories);
     } catch (const std::exception& error) {
         ScoreLayout result;
         result.source = file;
@@ -1301,6 +1306,17 @@ void ScoreDocument::setPlayedStrokes(bool shown) {
     relayout();
 }
 
+void ScoreDocument::setMeasureWidth(int percent) {
+    const int width =
+        std::clamp(percent, core::LayoutSettings::kMinDensity, core::LayoutSettings::kMaxDensity);
+    if (width == measureWidth_) {
+        return;
+    }
+    measureWidth_ = width;
+    emit measureWidthChanged();
+    relayout();
+}
+
 void ScoreDocument::setInsertMode(bool insert) {
     if (insert == insertMode()) {
         return;
@@ -1358,9 +1374,10 @@ void ScoreDocument::openText(const QString& text) {
     emit statusChanged();
     layouts_->request(
         [text = std::make_shared<const std::string>(text.toStdString()), practice = practice_,
-         continuous = continuous_, drawings = drawings_, memories = layoutMemories_] {
+         continuous = continuous_, drawings = drawings_, measureWidth = measureWidth_,
+         memories = layoutMemories_] {
             ScoreLayout result = layOutRead(io::importTextTab(*text), QUrl(), practice, continuous,
-                                            drawings, *memories);
+                                            drawings, measureWidth, *memories);
             result.text = text;
             return result;
         },
@@ -1385,8 +1402,8 @@ void ScoreDocument::load(const QUrl& file, std::optional<RecoveryStore::Copy> re
     emit statusChanged();
     layouts_->request(
         [file, practice = practice_, continuous = continuous_, drawings = drawings_,
-         memories = layoutMemories_] {
-            return openAndLayOut(file, practice, continuous, drawings, *memories);
+         measureWidth = measureWidth_, memories = layoutMemories_] {
+            return openAndLayOut(file, practice, continuous, drawings, measureWidth, *memories);
         },
         [this, recovered = std::move(recovered)](const ScoreLayout& result) {
             if (!result.error.isEmpty()) {
@@ -1582,9 +1599,9 @@ void ScoreDocument::requestLayout(bool edit) {
     layouts_->request(
         [state = states_.ask(SongStates::Follower::Pages), track = track_, views = trackViews_,
          tabRhythms = trackTabRhythms_, continuous = continuous_, drawings = drawings_,
-         memories = layoutMemories_, hidden = hiddenTracks_] {
+         measureWidth = measureWidth_, memories = layoutMemories_, hidden = hiddenTracks_] {
             ScoreLayout result = layOut(state.song, track, views, tabRhythms, continuous, drawings,
-                                        *memories, std::move(hidden));
+                                        measureWidth, *memories, std::move(hidden));
             result.step = state.step;
             return result;
         },
@@ -1859,7 +1876,8 @@ void ScoreDocument::apply(const ScoreLayout& layout, bool edit, bool preview) {
     if (layout.opened) {
         setImportWarnings(layout.warnings);
         startReading(layout.text);
-        if (layout.drawings != drawings_) { // chosen while it was read
+        // Chosen while it was read.
+        if (layout.drawings != drawings_ || layout.measureWidth != measureWidth_) {
             relayout();
         }
     }
@@ -2490,7 +2508,7 @@ void ScoreDocument::setTempo(double bpm) {
 QVariantMap ScoreDocument::layoutSettings() const {
     const core::LayoutSettings settings =
         states_.song() ? states_.song()->layoutSettings() : core::LayoutSettings{};
-    QVariantMap values{{QStringLiteral("density"), static_cast<int>(settings.density)}};
+    QVariantMap values{{QStringLiteral("density"), static_cast<int>(settings.density.value_or(0))}};
     for (const auto& [name, member] : kLayoutSettings) {
         values.insert(QLatin1StringView(name), settings.*member);
     }
@@ -2509,6 +2527,10 @@ bool ScoreDocument::setLayoutSettings(const QVariantMap& values) {
             return false;
         }
         if (value.key() == QLatin1StringView("density")) {
+            if (given == 0.0) { // left to the reader
+                settings.density.reset();
+                continue;
+            }
             if (given != std::round(given) || given < core::LayoutSettings::kMinDensity ||
                 given > core::LayoutSettings::kMaxDensity) {
                 return false;
@@ -2841,10 +2863,10 @@ void ScoreDocument::requestPreview(std::shared_ptr<const core::Song> song,
     triedOver_ = over;
     layouts_->request(
         [song = std::move(song), track = track_, views = trackViews_, tabRhythms = trackTabRhythms_,
-         continuous = continuous_, drawings = drawings_, memories = layoutMemories_,
-         hidden = hiddenTracks_, over = std::move(over), first, last] {
-            ScoreLayout result =
-                layOut(song, track, views, tabRhythms, continuous, drawings, *memories, hidden);
+         continuous = continuous_, drawings = drawings_, measureWidth = measureWidth_,
+         memories = layoutMemories_, hidden = hiddenTracks_, over = std::move(over), first, last] {
+            ScoreLayout result = layOut(song, track, views, tabRhythms, continuous, drawings,
+                                        measureWidth, *memories, hidden);
             if (over && result.pages) {
                 // An arc or a line may start a measure before, or end one after.
                 result.pages = std::make_shared<const notation::SharedPages>(
@@ -4270,7 +4292,8 @@ void ScoreDocument::exportPdf(const QUrl& file) {
         QtConcurrent::run(&exportQueue_,
                           [song = states_.song(), tracks = visibleTrackIndices(*states_.song()),
                            views = trackViews_, tabRhythms = trackTabRhythms_, font, outlines,
-                           local, style, symbols, drawings = drawings_] {
+                           local, style, symbols, drawings = drawings_,
+                           measureWidth = static_cast<std::uint8_t>(measureWidth_)] {
                               std::string pdf;
                               try {
                                   auto staves =
@@ -4280,8 +4303,10 @@ void ScoreDocument::exportPdf(const QUrl& file) {
                                       staff.drawings = drawings;
                                       staff.drawings.playedStrokes = false; // a reader's aid
                                   }
-                                  const notation::FittedPages fitted = notation::layoutView(
-                                      *song, staves, *font, song->layoutSettings());
+                                  core::LayoutSettings settings = song->layoutSettings();
+                                  settings.density = settings.density.value_or(measureWidth);
+                                  const notation::FittedPages fitted =
+                                      notation::layoutView(*song, staves, *font, settings);
                                   pdf = scorePdf(fitted.pages, *outlines,
                                                  {.staffSpace = fitted.staffSpace * 72.0 / 25.4,
                                                   .title = song->info().title,

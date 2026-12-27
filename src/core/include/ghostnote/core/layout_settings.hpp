@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 namespace ghostnote::core {
 
@@ -17,13 +18,15 @@ struct LayoutSettings {
     static constexpr double kMaxStaffSpace = 5.0;
     static constexpr int kMinDensity = 70; ///< percent of every ideal space
     static constexpr int kMaxDensity = 150;
+    static constexpr int kDefaultDensity = 100;  ///< for a reader who chose none
     static constexpr double kMaxDistance = 20.0; ///< staff spaces, any of the four
 
     double paperWidth = 210.0; ///< A4
     double paperHeight = 297.0;
     double staffSpace = 1.75; ///< mm between two lines of a staff
     double margin = 15.0;     ///< mm on every side, less than a third of either side
-    std::uint8_t density = 100;
+    /// How wide its measures are; none leaves it to who reads the song (ADR-0505).
+    std::optional<std::uint8_t> density{};
     double staffDistance = 4.0;  ///< at least between the lines of neighbouring staves
     double staffInkGap = 1.0;    ///< at least between their ink
     double systemDistance = 6.0; ///< at least between the lines of neighbouring systems

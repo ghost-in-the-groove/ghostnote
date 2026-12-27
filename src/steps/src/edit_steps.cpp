@@ -2240,6 +2240,10 @@ LayoutSettings layoutSettingsOf(const Song& song, const Step& step) {
     } else if (key == "last-system-fill") {
         number = &settings.lastSystemFill;
     } else if (key == "density") {
+        if (step.word(2) == "default") {
+            settings.density.reset();
+            return settings;
+        }
         const int density = step.number<int>(2);
         if (density < LayoutSettings::kMinDensity || density > LayoutSettings::kMaxDensity) {
             throw std::invalid_argument(
@@ -4038,6 +4042,7 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Layout,
      .forms = {"layout-settings <staff-space|margin|density|staff-distance|staff-gap|"
                "system-distance|system-gap|last-system-fill> <value>",
+               "layout-settings density default",
                "layout-settings paper <a4|letter|<width>x<height>>"},
      .run = &layoutSettingsStep},
     {.verb = "title", .section = Section::Song, .forms = {"title <text>"}, .run = &titleStep},

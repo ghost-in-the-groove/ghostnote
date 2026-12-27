@@ -33,10 +33,11 @@ cabinets (ADR-0436), each with the four knobs a player reaches for.
    boost and a rhythm sound that leaves the overdrive and the delay out for the
    lead; Chug and Solo for the metal; Fingers and Grit for the bass; Strummed
    and Fingerpicked for the acoustic.
-4. **A common level.** Each rig's Level macro is centred on a number of
+4. **A common level** (since ADR-0506 the loudness of the track without the
+   rig, and for crunch, lead and metal of a distortion guitar). Each rig's Level macro is centred on a number of
    decibels found by rendering the same guitar parts through it, so that they
-   come out within a spread of about 3 dB at most (the figures are in
-   `docs/performance.md` and the test allows 4 dB, within 2 dB of their middle).
+   come out near it (the figures are in `docs/performance.md`, and the test
+   allows 3 dB either way).
    The input level the track's sound is brought to (ADR-0410, section 12) does
    the rest; a rig's names change nothing in it.
 5. **Naming.** A rig is added to a track by name: `rig-load <track>

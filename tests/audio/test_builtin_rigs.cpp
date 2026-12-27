@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The rigs that come with Ghostnote (ADR-0437): each loads and renders at the
-// rates a song plays at, its four macros move what they say, they come out at
-// about one level, and each costs something that can be predicted.
+// rates a song plays at, its four macros move what they say, they come out
+// about as loud as the track without them, and each costs something that can be predicted.
+#include <ghostnote/audio/loudness.hpp>
 #include <ghostnote/audio/offline_renderer.hpp>
 #include <ghostnote/audio/rig_cost.hpp>
 #include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/audio/sound_level.hpp>
 #include <ghostnote/core/builtin_rigs.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/mix_effects.hpp>
@@ -16,6 +18,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace audio = ghostnote::audio;
@@ -115,17 +119,49 @@ TEST_CASE("Built-in rigs: the ambience macro changes the sound", "[audio][rig][b
     checkChangesTheSound(core::kRigMacroAmbience);
 }
 
-TEST_CASE("Built-in rigs: all come out near one level", "[audio][rig][builtin]") {
-    double lowest = 1e9;
-    double highest = -1e9;
-    for (const core::BuiltinRig& each : core::builtinRigs()) {
-        const double level = rmsDb(rendered(guitarThrough(each.rig), 48000.0));
-        INFO(each.name << " " << level << " dB");
-        lowest = std::min(lowest, level);
-        highest = std::max(highest, level);
+// How loud a phrase of `preset`'s own notes plays, through `rig` or none.
+double loudness(const char* preset, const core::Rig* rig) {
+    core::Song song;
+    song.addTrack(core::Track::fromPreset(*core::findInstrumentPreset(preset)));
+    song.appendMeasures(2);
+    const int low = song.track(0).staff(0).tuning()->midiAt(3, 2);
+    for (std::size_t m = 0; m < 2; ++m) {
+        auto& beats = song.track(0).staff(0).measure(m).voices[0].beats;
+        beats.clear();
+        for (const int step : {0, 4, 7, 12}) {
+            core::Beat beat{.duration = core::Duration(core::NoteValue::Quarter)};
+            beat.notes = {core::Note{.pitch = core::Pitch::fromMidi(low + step)}};
+            beats.push_back(std::move(beat));
+        }
     }
-    UNSCOPED_INFO("spread " << (highest - lowest));
-    CHECK(highest - lowest < 4.0); // within 2 dB of the middle
+    if (rig != nullptr) {
+        song.setRigs(0, {*rig});
+    }
+    const audio::Sequence sequence(song);
+    audio::OfflineRenderer renderer(
+        song, sequence,
+        {.sampleRate = 48000.0, .bank = audio::levelledBank(nullptr), .master = false});
+    audio::LoudnessMeter meter(48000.0);
+    meter.add(renderer.renderRest());
+    return meter.integrated();
+}
+
+TEST_CASE("Built-in rigs: a track is about as loud through any of them as through none",
+          "[audio][rig][builtin]") {
+    // ADR-0506: adding a rig is no move of the fader.
+    for (const core::BuiltinRig& each : core::builtinRigs()) {
+        const std::string_view name = each.name;
+        const char* preset = name == "bass"       ? "electric-bass"
+                             : name == "acoustic" ? "acoustic-guitar"
+                             : name == "clean"    ? "electric-guitar"
+                                                  : "distortion-guitar"; // the amps that distort
+        core::Rig rig = each.rig;
+        rig.id = 1;
+        const double with = loudness(preset, &rig);
+        const double without = loudness(preset, nullptr);
+        CAPTURE(each.name, with, without);
+        CHECK(std::abs(with - without) < 3.0);
+    }
 }
 
 TEST_CASE("Built-in rigs: each block's cost can be predicted once timed", "[audio][rig][builtin]") {

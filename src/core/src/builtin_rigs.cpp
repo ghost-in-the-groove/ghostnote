@@ -105,8 +105,9 @@ private:
 
 // What the four macros of every rig do, as a rig's blocks say: the amp's gain
 // and tone, the ambience of one or two blocks, and the level at the cabinet.
-// `levelDb` is where the level macro stands in the middle: the rigs' common
-// level, measured (ADR-0437).
+// `levelDb` is where the level macro stands in the middle: a track as loud as
+// without the rig, or as a distortion guitar for the amps that distort,
+// measured (ADR-0437, ADR-0506).
 struct Voice {
     RigBlockId amp;
     RigBlockId cabinet;
@@ -134,7 +135,7 @@ BuiltinRig clean() {
     const auto amp = rig.add(EffectKind::Amp, "sparkle");
     const auto cab = rig.cabinet("2x12-open");
     const auto verb = rig.add(EffectKind::Reverb, "plate");
-    gainAndLevel(rig, {amp, cab, 10.0, 40.0, 2.5});
+    gainAndLevel(rig, {amp, cab, 10.0, 40.0, -2.1});
     tone(rig, amp, 55.0, 65.0, 40.0);
     rig.macro(kRigMacroAmbience, "Ambience",
               {{verb, Rev::kMix, 0.0, 30.0}, {verb, Rev::kDecay, 0.8, 2.4}});
@@ -149,7 +150,7 @@ BuiltinRig crunch() {
     const auto amp = rig.add(EffectKind::Amp, "roar");
     const auto cab = rig.cabinet("2x12-closed");
     const auto verb = rig.add(EffectKind::Reverb, "room");
-    gainAndLevel(rig, {amp, cab, 40.0, 80.0, -4.2});
+    gainAndLevel(rig, {amp, cab, 40.0, 80.0, -4.4});
     tone(rig, amp, 55.0, 55.0, 50.0);
     rig.macro(kRigMacroAmbience, "Ambience",
               {{verb, Rev::kMix, 0.0, 28.0}, {verb, Rev::kDecay, 0.5, 1.4}});
@@ -170,7 +171,7 @@ BuiltinRig lead() {
     const auto cab = rig.cabinet("4x12-closed");
     const auto echo = rig.add(EffectKind::Delay, "eighths");
     const auto verb = rig.add(EffectKind::Reverb, "hall");
-    gainAndLevel(rig, {amp, cab, 50.0, 85.0, 0.0});
+    gainAndLevel(rig, {amp, cab, 50.0, 85.0, 1.8});
     tone(rig, amp, 50.0, 60.0, 45.0);
     rig.macro(kRigMacroAmbience, "Ambience",
               {{echo, Del::kMix, 0.0, 30.0}, {verb, Rev::kMix, 5.0, 30.0}});
@@ -193,7 +194,7 @@ BuiltinRig metal() {
     const auto amp = rig.add(EffectKind::Amp, "modern");
     const auto cab = rig.cabinet("4x12-closed");
     const auto verb = rig.add(EffectKind::Reverb, "ambience");
-    gainAndLevel(rig, {amp, cab, 65.0, 100.0, 0.3});
+    gainAndLevel(rig, {amp, cab, 65.0, 100.0, 1.9});
     tone(rig, amp, 60.0, 60.0, 55.0);
     rig.macro(kRigMacroAmbience, "Ambience",
               {{verb, Rev::kMix, 0.0, 22.0}, {verb, Rev::kDecay, 0.3, 1.0}});
@@ -221,7 +222,7 @@ BuiltinRig bass() {
                               {Amp::kVoicing, static_cast<double>(AmpVoicing::Clean)}});
     const auto cab = rig.cabinet("bass-4x10");
     const auto verb = rig.add(EffectKind::Reverb, "room");
-    gainAndLevel(rig, {amp, cab, 10.0, 50.0, 1.8});
+    gainAndLevel(rig, {amp, cab, 10.0, 50.0, -1.9});
     tone(rig, amp, 60.0, 45.0, 25.0);
     rig.macro(kRigMacroAmbience, "Ambience",
               {{verb, Rev::kMix, 0.0, 18.0}, {verb, Rev::kDecay, 0.4, 1.0}});
@@ -247,7 +248,7 @@ BuiltinRig acoustic() {
     const auto body = rig.add(EffectKind::Equalizer, "presence");
     (void)body;
     const auto verb = rig.add(EffectKind::Reverb, "hall");
-    gainAndLevel(rig, {amp, cab, 5.0, 25.0, 2.1});
+    gainAndLevel(rig, {amp, cab, 5.0, 25.0, -2.9});
     tone(rig, amp, 50.0, 60.0, 50.0);
     rig.macro(kRigMacroAmbience, "Ambience",
               {{verb, Rev::kMix, 0.0, 35.0}, {verb, Rev::kDecay, 1.2, 3.2}});

@@ -6,6 +6,7 @@
 // it for a default or a range instead of repeating one.
 #pragma once
 
+#include <ghostnote/core/layout_settings.hpp>
 #include <ghostnote/notation/score_style.hpp>
 
 #include <QString>
@@ -189,6 +190,8 @@ inline constexpr std::array kAll{
     text("symbolPalettes", "score"), // the reader's own (SymbolPreferences)
     names("caretLook", "score", "soft", kCaretLooks),
     text("scoreMarks", "score"), // the colours of the marks (MarkChoices::toString())
+    range("measureWidth", "score", core::LayoutSettings::kDefaultDensity,
+          core::LayoutSettings::kMinDensity, core::LayoutSettings::kMaxDensity),
     flag("continuous", "score", false),
     flag("horizontalReading", "score", false),
     flag("layoutMarks", "score", false),

@@ -188,6 +188,10 @@ Five targets with different rules:
   the synthesizer's, a SoundFont's or a library's, whether it is its own, the
   nearest there is or what it plays because its own did not open, its drive,
   its techniques and the samples it lacks; `make()` gives that sound.
+  `levelledBank()` (`sound_level.hpp`, ADR-0506) wraps the bank the app and the
+  CLI play through, so that every instrument is as loud as the next at the same
+  fader: it measures each the first time it is made, once, and plays it at one
+  gain, the driven guitars 3 dB over the rest;
   A sound with two channels of its own (`TrackSound::stereo()`, a SoundFont's)
   renders them with `renderStereo()` into a right buffer the song is loaded
   with; the mix takes each at twice its side's level, so that the track's pan

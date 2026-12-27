@@ -1,7 +1,7 @@
 # End-to-end cases of ghostnote-cli: the modulation effects (ADR-0426): their
 # parameters listed, set by name and kept by the native format, and
 # render-audio hearing each one over the guitar note as it sounds dry
-# (tests/cli/cases/effects.toml: peak 0.2, RMS 0.0118). One [[case]] per test;
+# (tests/cli/cases/effects.toml: peak 0.228, RMS 0.0134). One [[case]] per test;
 # the keys are described in tests/cli/cli_cases.py (ADR-0213).
 
 [[case]]
@@ -44,7 +44,7 @@ makes = 'cli-modulation-chorus.ghost'
 [[case]]
 name = 'modulation_render_chorus_heard'
 run = '--json render-audio {out}/cli-modulation-chorus.ghost --tail 0 --no-master'
-stdout = '"rms":0\.011[0-9]*,'
+stdout = '"rms":0\.013[0-9]*,'
 
 [[case]]
 name = 'modulation_render_flanger'
@@ -54,7 +54,7 @@ makes = 'cli-modulation-flanger.ghost'
 [[case]]
 name = 'modulation_render_flanger_heard'
 run = '--json render-audio {out}/cli-modulation-flanger.ghost --tail 0 --no-master'
-stdout = '"rms":0\.013[0-9]*,'
+stdout = '"rms":0\.015[0-9]*,'
 
 [[case]]
 name = 'modulation_render_phaser'
@@ -64,7 +64,7 @@ makes = 'cli-modulation-phaser.ghost'
 [[case]]
 name = 'modulation_render_phaser_heard'
 run = '--json render-audio {out}/cli-modulation-phaser.ghost --tail 0 --no-master'
-stdout = '"rms":0\.01[67][0-9]*,'
+stdout = '"rms":0\.019[0-9]*,'
 
 [[case]]
 name = 'modulation_render_tremolo'
@@ -74,4 +74,4 @@ makes = 'cli-modulation-tremolo.ghost'
 [[case]]
 name = 'modulation_render_tremolo_heard'
 run = '--json render-audio {out}/cli-modulation-tremolo.ghost --tail 0 --no-master'
-stdout = '"rms":0\.008[0-9]*,'
+stdout = '"rms":0\.009[0-9]*,'

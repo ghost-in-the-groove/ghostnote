@@ -1653,6 +1653,12 @@ name = 'dump_layout_settings'
 run = '--json dump {out}/cli-settings.ghost'
 stdout = '"layoutSettings":{"paperWidth":215\.9,"paperHeight":279\.4,"staffSpace":2,"margin":20,"density":120},"measures"'
 
+# A song may leave the width of its measures to its reader again (ADR-0505).
+[[case]]
+name = 'edit_layout_density_default'
+run = '--json edit "layout-settings density 120" "layout-settings density default" "layout-settings density default"'
+json_has = '{"undo":{"count":2,"next":"Change layout settings"}}'
+
 [[case]]
 name = 'edit_rejects_layout_setting'
 run = 'edit "layout-settings colour blue"'

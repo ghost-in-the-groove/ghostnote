@@ -142,6 +142,9 @@ class ScoreDocument : public QObject {
                    symbolDrawingsChanged)
     Q_PROPERTY(
         bool playedStrokes READ playedStrokes WRITE setPlayedStrokes NOTIFY playedStrokesChanged)
+    /// How wide the measures of a song that says none are, in percent: the
+    /// window's choice, on screen and in the PDF, not part of the song (ADR-0505).
+    Q_PROPERTY(int measureWidth READ measureWidth WRITE setMeasureWidth NOTIFY measureWidthChanged)
     Q_PROPERTY(QVariantMap retuned READ retuned NOTIFY retunedChanged)
     /// Whether typing a fret or a note name on a beat inserts a new beat
     /// before it instead of changing it (core::TypingMode::Insert); off for a
@@ -166,7 +169,8 @@ class ScoreDocument : public QObject {
     Q_PROPERTY(QString songTitle READ songTitle NOTIFY songChanged)
     Q_PROPERTY(double tempo READ tempo NOTIFY songChanged)
     /// The song's layout settings (ADR-0153): "paperWidth", "paperHeight",
-    /// "staffSpace" and "margin" in millimetres, "density" in percent,
+    /// "staffSpace" and "margin" in millimetres, "density" in percent (0 when
+    /// the song leaves it to measureWidth),
     /// "staffDistance", "staffInkGap", "systemDistance" and "systemInkGap" in
     /// staff spaces, and "lastSystemFill" from 0 to 1.
     Q_PROPERTY(QVariantMap layoutSettings READ layoutSettings NOTIFY songChanged)
@@ -405,6 +409,8 @@ public:
     /// (ADR-0495): the window's choice, never exported.
     [[nodiscard]] bool playedStrokes() const noexcept { return drawings_.playedStrokes; }
     void setPlayedStrokes(bool shown);
+    [[nodiscard]] int measureWidth() const noexcept { return measureWidth_; }
+    void setMeasureWidth(int percent);
     [[nodiscard]] bool insertMode() const noexcept {
         return session_.typing() == core::TypingMode::Insert;
     }
@@ -1497,6 +1503,7 @@ signals:
     void continuousChanged();
     void symbolDrawingsChanged();
     void playedStrokesChanged();
+    void measureWidthChanged();
     void retunedChanged();
     void insertModeChanged();
     void secondDigitTimeChanged();
@@ -1854,6 +1861,7 @@ private:
     std::vector<notation::TabRhythm> trackTabRhythms_;
     bool continuous_ = false;
     notation::SymbolDrawings drawings_;
+    int measureWidth_ = core::LayoutSettings::kDefaultDensity;
     struct MadeRetune {
         std::unique_ptr<core::Command> command; ///< none when nothing changes
         int moved = 0;                          ///< notes given another place or pitch

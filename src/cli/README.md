@@ -928,8 +928,8 @@ mm, ADR-0153), `layout-settings
 <staff-space|margin|density|staff-distance|staff-gap|system-distance|system-gap|last-system-fill>
 <value>` (its other layout settings: `staff-space` and `margin` in mm, `density` 70 to 150 %, `staff-distance`, `staff-gap`,
 `system-distance` and `system-gap` in staff spaces, `last-system-fill` 0 to
-1), `undo`, `redo`,
-`save`. A malformed step exits with 2, a step the song rejects
+1), `layout-settings density default` (its measures as wide as whoever reads it
+likes, ADR-0505), `undo`, `redo`, `save`. A malformed step exits with 2, a step the song rejects
 (missing track, nothing to undo) with 1. `time` and `key` change the signature
 from measure `m` until the next change of it, as the app does; a step that
 changes nothing adds no undo step. Steps and reports name the model's

@@ -38,6 +38,9 @@ writes songs.
 - Dragging a barline or a selection is smooth: the barline stays under the pointer, holds
   a little at 100 % and at the width of the measure before it, and only its line moves
   until you let go. Near an edge the score scrolls faster the closer you are.
+- Measures are wider, so that the numbers of a fast run no longer read as one. Settings ▸
+  Score ▸ Width of the measures changes it for every song, drawn beside it as you choose,
+  and Layout ▸ Layout settings… for one song alone.
 - A measure with one voice that is short of beats shows only its shade, and says what is
   missing when you point at it.
 - New icons for the Song, Track, tuner and chat panels, and those at the edge of the window
@@ -819,6 +822,9 @@ writes songs.
 
 ### Playing
 
+- Every instrument starts as loud as the next, whatever its SoundFont or library was
+  recorded at: a distorted guitar no longer buries the drums and the bass, and the piano,
+  the acoustic guitar and the small percussion are heard. The faders do what they did.
 - The same note on two strings of a guitar or a bass sounds on both: each is struck,
   bent, joined and let go on its own, when one of them played for the two before.
 - A note held over the end of a loop no longer changes how a sampled instrument plays

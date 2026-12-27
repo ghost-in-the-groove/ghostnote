@@ -889,8 +889,8 @@ private:
         numberIfNot("paperHeight", value.paperHeight, defaults.paperHeight);
         numberIfNot("staffSpace", value.staffSpace, defaults.staffSpace);
         numberIfNot("margin", value.margin, defaults.margin);
-        if (value.density != defaults.density) {
-            integer("density", value.density);
+        if (value.density) {
+            integer("density", *value.density);
         }
         numberIfNot("staffDistance", value.staffDistance, defaults.staffDistance);
         numberIfNot("staffInkGap", value.staffInkGap, defaults.staffInkGap);
@@ -3131,9 +3131,10 @@ private:
         number("paperHeight", S::kMinPaper, S::kMaxPaper, settings.paperHeight);
         number("staffSpace", S::kMinStaffSpace, S::kMaxStaffSpace, settings.staffSpace);
         number("margin", 0.0, S::kMaxPaper / 3, settings.margin);
-        settings.density = static_cast<std::uint8_t>(
-            optionalInteger(object, "density", S::kMinDensity, S::kMaxDensity)
-                .value_or(settings.density));
+        if (const auto density =
+                optionalInteger(object, "density", S::kMinDensity, S::kMaxDensity)) {
+            settings.density = static_cast<std::uint8_t>(*density);
+        }
         number("staffDistance", 0.0, S::kMaxDistance, settings.staffDistance);
         number("staffInkGap", 0.0, S::kMaxDistance, settings.staffInkGap);
         number("systemDistance", 0.0, S::kMaxDistance, settings.systemDistance);

@@ -327,7 +327,7 @@ TEST_CASE("View layout: an edit elsewhere keeps the narrowed staff space and lay
         view.layout(std::shared_ptr<const Song>(edited), staves, bravura(), LayoutSettings{});
     CHECK(second.staffSpace == narrowed);
     CHECK(values(second.pages) ==
-          layoutPages(*edited, staves, bravura(), pageOptions(kA4, narrowed)));
+          layoutPages(*edited, staves, bravura(), pageOptions({.staffSpace = narrowed})));
     CHECK(view.lastReuse().measured < view.lastReuse().measures);
 
     // The wide measure made short: back to the staves' staff space.

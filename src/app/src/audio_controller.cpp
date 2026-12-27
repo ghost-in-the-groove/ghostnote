@@ -16,6 +16,7 @@
 #include <ghostnote/audio/sfz_bank.hpp>
 #include <ghostnote/audio/sound_bank_chain.hpp>
 #include <ghostnote/audio/sound_font.hpp>
+#include <ghostnote/audio/sound_level.hpp>
 #include <ghostnote/audio/system_audio.hpp>
 #include <ghostnote/core/heard_effects.hpp>
 #include <ghostnote/core/midi.hpp>
@@ -67,6 +68,7 @@ AudioController::AudioController(QObject* parent)
 
 AudioController::AudioController(DeviceFactory makeDevice, QObject* parent)
     : QObject(parent), device_(std::move(makeDevice), this),
+      bank_(ghostnote::audio::levelledBank(nullptr)),
       loader_(std::make_shared<ghostnote::audio::BankLoader>()),
       includedSoundFont_(ghostnote::app::includedSoundFont(QCoreApplication::applicationDirPath())),
       includedGuitarSfz_(ghostnote::app::includedGuitarSfz(QCoreApplication::applicationDirPath())),
@@ -985,7 +987,7 @@ void AudioController::loadSong() {
         // The players let go of the song before's bank, so that its samples go
         // with its last sound and leave their memory to this one's.
         gpBank_.reset();
-        bank_ = chosenBank();
+        bank_ = ghostnote::audio::levelledBank(chosenBank());
         for (ghostnote::audio::Player* player : {player_.get(), next_.get()}) {
             if (player != nullptr) {
                 player->setSoundBank(bank_);
@@ -2229,7 +2231,7 @@ QString AudioController::trackSound(int track) const {
 }
 
 std::shared_ptr<const ghostnote::audio::SoundBank> AudioController::soundBank() const {
-    return bank_ ? bank_ : ghostnote::audio::builtinBank();
+    return bank_;
 }
 
 void AudioController::exportAudio(const QUrl& file) {
@@ -2250,7 +2252,7 @@ void AudioController::startExport(const QUrl& file, ghostnote::audio::ExportRequ
     if (autoGp_ && (gpLane_.busy() || !gpCrowdedBy_.empty())) {
         sounds = [resolve = gpResolver()](const ghostnote::core::Song& song,
                                           const ghostnote::audio::StopFlag& stop) {
-            return resolve(song, stop).bank;
+            return ghostnote::audio::levelledBank(resolve(song, stop).bank);
         };
     }
     // Its sounds take memory until it ends, which another song may wait for.
@@ -2385,7 +2387,7 @@ std::shared_ptr<const ghostnote::audio::SoundBank> AudioController::chosenBank()
 // sequence, the sounds of the tracks whose part changed. The instruments
 // share their samples with the banks they had.
 void AudioController::useSoundBank() {
-    bank_ = gpBank_ ? gpBank_ : chosenBank();
+    bank_ = ghostnote::audio::levelledBank(gpBank_ ? gpBank_ : chosenBank());
     if (player_) {
         player_->setSoundBank(bank_);
         if (document_ && document_->song() && document_->sequence()) {

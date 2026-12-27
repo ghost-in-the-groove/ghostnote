@@ -293,7 +293,7 @@ TEST_CASE("Score document: the strokes of the playing style show when asked for 
 TEST_CASE("Score samples: each is laid out once, and shows what it is for", "[app][symbols]") {
     using ghostnote::app::scoreSample;
     CHECK(scoreSample("nothing", "both", "") == nullptr);
-    for (const char* name : {"face", "style", "symbols", "voices", "gaps", "page"}) {
+    for (const char* name : {"face", "style", "symbols", "voices", "gaps", "page", "width"}) {
         CAPTURE(name);
         const auto sample = scoreSample(name, "both", "");
         REQUIRE(sample != nullptr);
@@ -304,6 +304,15 @@ TEST_CASE("Score samples: each is laid out once, and shows what it is for", "[ap
         CHECK(sample->gap.isEmpty() == (std::string_view(name) != "gaps"));
     }
     CHECK(scoreSample("page", "both", "")->list.systems.size() > 2);
+    // Every step of the measures' width shows, by about what it says (ADR-0505).
+    const auto usual = scoreSample("width", "both", "", true, 100);
+    CHECK(usual->list.systems.size() == 1);
+    for (const int percent : {80, 95, 105, 140}) {
+        CAPTURE(percent);
+        const double width = scoreSample("width", "both", "", true, percent)->area.width();
+        const double grown = (width / usual->area.width()) - 1.0;
+        CHECK(grown / ((percent / 100.0) - 1.0) > 0.6);
+    }
     for (const SymbolKind kind : kSymbolKinds) {
         const std::string name(symbolName(kind));
         INFO(name);

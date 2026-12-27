@@ -22,6 +22,7 @@
 #include <ghostnote/audio/sfz_bank.hpp>
 #include <ghostnote/audio/sound_bank_chain.hpp>
 #include <ghostnote/audio/sound_font.hpp>
+#include <ghostnote/audio/sound_level.hpp>
 #include <ghostnote/audio/speed_trainer.hpp>
 #include <ghostnote/audio/system_audio.hpp>
 #include <ghostnote/audio/tone_generator.hpp>
@@ -1162,6 +1163,7 @@ int runRenderAudio(bool json, const RenderAudioOptions& options) {
                                     loader);
         *bank = gp.bank;
     }
+    *bank = audio::levelledBank(*std::move(bank));
     auto resolvedRecording =
         resolveRecording(options.file, *song, options.recording, !options.stems);
     if (!resolvedRecording) {
@@ -1584,6 +1586,7 @@ int runPlay(bool json, const PlayOptions& options) {
                                        loader)
                     .bank;
     }
+    *bank = audio::levelledBank(*std::move(bank));
     auto resolvedRecording = resolveRecording(options.file, *song, options.recording);
     if (!resolvedRecording) {
         return failResolve(resolvedRecording.error());

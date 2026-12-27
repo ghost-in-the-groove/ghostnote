@@ -6287,16 +6287,24 @@
         <translation>Blanco a cada lado de la página</translation>
     </message>
     <message>
-        <source>Spacing (%)</source>
-        <translation>Espaciado (%)</translation>
+        <source>Width of the measures (%)</source>
+        <translation>Anchura de los compases (%)</translation>
     </message>
     <message>
-        <source>Spacing</source>
-        <translation>Espaciado</translation>
+        <source>Width of the measures</source>
+        <translation>Anchura de los compases</translation>
     </message>
     <message>
-        <source>Looser above 100 and tighter below: fewer or more measures in a system</source>
-        <translation>Más holgado por encima de 100 y más apretado por debajo: menos o más compases por sistema</translation>
+        <source>In this song: wider above 100 and narrower below</source>
+        <translation>En esta canción: más anchos por encima de 100 y más estrechos por debajo</translation>
+    </message>
+    <message>
+        <source>As in Settings (%1 %)</source>
+        <translation>Como en Configuración (%1 %)</translation>
+    </message>
+    <message>
+        <source>This song follows the width chosen in Settings for every song</source>
+        <translation>Esta canción sigue la anchura elegida en Configuración para todas las canciones</translation>
     </message>
     <message>
         <source>Staff and system spacing</source>
@@ -14259,6 +14267,18 @@
     <message>
         <source>View</source>
         <translation>Vista</translation>
+    </message>
+    <message>
+        <source>Width of the measures</source>
+        <translation>Anchura de los compases</translation>
+    </message>
+    <message>
+        <source>How much room the notes have. Wide measures are easier to read; narrow ones put more music on each line.</source>
+        <translation>El espacio que tienen las notas. Los compases anchos se leen mejor; los estrechos ponen más música en cada línea.</translation>
+    </message>
+    <message>
+        <source>A song can have a width of its own, in Layout settings.</source>
+        <translation>Una canción puede tener su propia anchura, en Ajustes de maquetación.</translation>
     </message>
     <message>
         <source>Sheets</source>

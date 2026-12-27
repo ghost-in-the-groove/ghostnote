@@ -360,7 +360,7 @@ stdout = 'symbol at page 1, x 1, y 1: none there'
 # bend leads to the note at its foot.
 [[case]]
 name = 'render_symbol_at_a_bend'
-run = '--json render {corpus}/gp/guitar-techniques.gp --tracks all --layout page --view tab --symbol-at 0 29.6 38'
+run = '--json render {corpus}/gp/guitar-techniques.gp --tracks all --layout page --view tab --symbol-at 0 41 38'
 stdout = '"role":"bend","measure":0,"box":\[[0-9.,]+\],"staff":{"track":0,"staff":0},"symbol":"bend","note":{"measure":0,"voice":0,"beat":4,"string":3}},"pages":\['
 
 # What the layout could not keep (ADR-0150): nothing on a corpus file, and
@@ -373,14 +373,14 @@ stdout = '"issues":\[\],"pages":\['
 [[case]]
 name = 'render_issues_measure_too_wide'
 run = '--json render {corpus}/musicxml/melody.musicxml --layout page --staff-space 10 --issues'
-stdout = '"issues":\[{"kind":"measureTooWide","page":0,"measure":0,"roles":\[\],"box":\[[0-9.,]+\]}\],"pages"'
+stdout = '"issues":\[{"kind":"measureTooWide","page":0,"measure":0,"roles":\[\],"box":\[[0-9.,]+\]},.*\],"pages"'
 
 # With --fit-staves the same measure gets smaller staff spaces, on a page as
 # wide in millimetres, and fits it (ADR-0176): nothing is left to report.
 [[case]]
 name = 'render_fit_staves_wide_measure'
 run = '--json render {corpus}/musicxml/melody.musicxml --layout page --staff-space 10 --fit-staves --issues'
-stdout = '"layout":"page","staffSpace":9\.23,"issues":\[\],"pages"'
+stdout = '"layout":"page","staffSpace":8\.01,"issues":\[\],"pages"'
 
 [[case]]
 name = 'render_issues_text'

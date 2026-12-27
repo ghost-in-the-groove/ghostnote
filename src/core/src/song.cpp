@@ -1144,7 +1144,8 @@ void checkLayoutSettings(const LayoutSettings& settings) {
     within(settings.staffSpace, S::kMinStaffSpace, S::kMaxStaffSpace, "the staff space");
     within(settings.margin, 0.0, std::min(settings.paperWidth, settings.paperHeight) / 3,
            "the margin");
-    within(settings.density, S::kMinDensity, S::kMaxDensity, "the density");
+    within(settings.density.value_or(S::kDefaultDensity), S::kMinDensity, S::kMaxDensity,
+           "the density");
     within(settings.staffDistance, 0.0, S::kMaxDistance, "the staff distance");
     within(settings.staffInkGap, 0.0, S::kMaxDistance, "the staff ink gap");
     within(settings.systemDistance, 0.0, S::kMaxDistance, "the system distance");

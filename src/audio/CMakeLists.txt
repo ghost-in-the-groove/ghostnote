@@ -52,6 +52,7 @@ add_library(ghostnote_audio STATIC
   src/sfz_path.cpp
   src/sound_bank.cpp
   src/sound_bank_chain.cpp
+  src/sound_level.cpp
   src/speed_trainer.cpp
   src/trainer_session.cpp
   src/track_engine.cpp

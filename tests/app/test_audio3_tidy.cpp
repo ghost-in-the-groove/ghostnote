@@ -162,6 +162,9 @@ private:
     mutable std::atomic<int> made_{0};
 };
 
+// The sound that plays, then one that is measured and let go (ADR-0506).
+constexpr int kMadeForATrack = 2;
+
 struct PausedAudioFixture {
     std::unique_ptr<FakeDevice> ownedDevice = std::make_unique<FakeDevice>();
     FakeDevice& device = *ownedDevice;
@@ -199,7 +202,7 @@ TEST_CASE("audio3: switching sound bank while paused frees the retired bank via 
     std::weak_ptr<const ghostnote::audio::SoundBank> weakBank1 = bank1;
 
     fixture.startAndPause(bank1);
-    REQUIRE(bank1->made() == 1);
+    REQUIRE(bank1->made() == kMadeForATrack);
     std::weak_ptr<int> weakSound1 = bank1->token(0);
     bank1.reset();
     REQUIRE_FALSE(weakSound1.expired());
@@ -234,7 +237,7 @@ TEST_CASE("audio3: useBuiltinSound while paused frees retired bank and stays idl
     std::weak_ptr<const ghostnote::audio::SoundBank> weakBank1 = bank1;
 
     fixture.startAndPause(bank1);
-    REQUIRE(bank1->made() == 1);
+    REQUIRE(bank1->made() == kMadeForATrack);
     std::weak_ptr<int> weakSound1 = bank1->token(0);
     bank1.reset();
     REQUIRE_FALSE(weakSound1.expired());
@@ -262,7 +265,7 @@ TEST_CASE("audio3: replacing song while paused frees retired song and stays idle
     auto bank1 = std::make_shared<TrackedBank>();
     const auto* bank1Raw = bank1.get();
     fixture.startAndPause(bank1);
-    REQUIRE(bank1Raw->made() == 1);
+    REQUIRE(bank1Raw->made() == kMadeForATrack);
     std::weak_ptr<int> weakSound1 = bank1Raw->token(0);
     REQUIRE_FALSE(weakSound1.expired());
 
@@ -292,7 +295,7 @@ TEST_CASE("audio3: starting playback cancels pending tidyTimer_ and pausing stay
     std::weak_ptr<const ghostnote::audio::SoundBank> weakBank1 = bank1;
 
     fixture.startAndPause(bank1);
-    REQUIRE(bank1->made() == 1);
+    REQUIRE(bank1->made() == kMadeForATrack);
     std::weak_ptr<int> weakSound1 = bank1->token(0);
     bank1.reset();
     REQUIRE_FALSE(weakSound1.expired());

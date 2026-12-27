@@ -65,6 +65,7 @@ Loader {
             scoreStyle: engraving,
             staffStroke: engraving,
             symbols: symbols,
+            measureWidth: measures,
             continuous: pages,
             horizontalReading: pages,
             scoreView: scoreView,
@@ -303,6 +304,7 @@ Loader {
             engraving: root.look.now("scoreStyle")
             stroke: root.look.now("staffStroke")
             drawings: root.values.windowSettings.symbolDrawings
+            measureWidth: root.values.windowSettings.measureWidth
             colours: root.values.windowSettings.symbolColours
             paper: root.look.page.paper
             ink: root.look.page.ink
@@ -1419,6 +1421,38 @@ Loader {
                 NumberAnimation { to: 1; duration: 3600; easing.type: Easing.InOutSine }
                 PauseAnimation { duration: 900 }
                 NumberAnimation { to: 0; duration: 3600; easing.type: Easing.InOutSine }
+            }
+        }
+    }
+    Component {
+        id: measures
+
+        Desk {
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 0.8 * root.em
+                radius: 2
+                clip: true
+                color: root.look.page.paper
+
+                // A line without its end: on a page every width fills it.
+                ScoreSample {
+                    x: 0.6 * root.em
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.ceil(0.42 * root.em * area.width)
+                    height: Math.ceil(width * ratio)
+                    sample: "width"
+                    engraving: root.look.now("scoreStyle")
+                    stroke: root.look.now("staffStroke")
+                    measureWidth: root.values.windowSettings.measureWidth
+                    paper: root.look.page.paper
+                    ink: root.look.page.ink
+                    staff: root.look.page.staff
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    color: root.look.veil
+                }
             }
         }
     }

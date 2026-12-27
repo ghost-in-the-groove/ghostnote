@@ -3601,7 +3601,9 @@ the same guitar rendered through each rig with its macros at 0.5
 dB of each other on the first and 0.75 dB on the second, and 2.9 dB on the
 test's low-and-high part (the clean and the acoustic rigs lead, the metal the
 rest), against the 2 dB either way the plan asked for. The input level the
-track is brought to (ADR-0410, section 12) is the same for all.
+track is brought to (ADR-0410, section 12) is the same for all. Since
+2026-12-27 their levels are set by loudness, to that of the track without a rig
+(ADR-0506).
 
 Cost, predicted from `rig-probe` on the `dev` (unoptimised) build, so an upper
 bound a few times the `release` figure, 48 kHz in blocks of 128, one core being

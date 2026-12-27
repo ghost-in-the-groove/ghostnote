@@ -88,6 +88,8 @@ public:
         std::vector<std::size_t> hiddenTracks{};
         /// How the symbols of a guitar are drawn (ADR-0476).
         notation::SymbolDrawings drawings{};
+        /// The density of a song that sets none (ADR-0505).
+        int measureWidth = core::LayoutSettings::kDefaultDensity;
         friend bool operator==(const View&, const View&) = default;
     };
 

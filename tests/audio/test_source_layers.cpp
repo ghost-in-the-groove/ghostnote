@@ -182,6 +182,7 @@ public:
         calls_->push_back({.what = 'r'});
         voices_ = 0;
     }
+    void setLevel(float /*gain*/) noexcept override {}
     void render(std::span<float> /*out*/) noexcept override {}
     [[nodiscard]] std::size_t activeVoices() const noexcept override { return voices_; }
 

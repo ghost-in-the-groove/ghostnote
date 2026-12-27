@@ -47,6 +47,9 @@ public:
         drive_.reset();
     }
 
+    // After the drive, which the sound's own level would push harder.
+    void setLevel(float gain) noexcept override { level_ = gain; }
+
     // The drive's own tail lasts a few milliseconds after the sound's, too
     // quiet to keep a paused player running (activeVoices()).
     void render(std::span<float> out) noexcept override {
@@ -57,7 +60,7 @@ public:
             inner().render(block);
             drive_.process(block);
             for (std::size_t i = 0; i < block.size(); ++i) {
-                out[i] += block[i];
+                out[i] += level_ * block[i];
             }
             out = out.subspan(block.size());
         }
@@ -71,6 +74,7 @@ public:
 
 private:
     Drive drive_;
+    float level_ = 1.0f;
     std::array<float, 256> block_{};
 };
 

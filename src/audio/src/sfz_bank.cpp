@@ -211,6 +211,7 @@ public:
             (*drums_)[n] = core::drumMix(instrument, static_cast<int>(n));
         }
     }
+    void setLevel(float gain) noexcept override { level_ = gain; }
     bool stereo() const noexcept override { return drums_ != nullptr; }
     void renderStereo(std::span<float> left, std::span<float> right) noexcept override {
         if (!drums_) {
@@ -899,7 +900,7 @@ private:
             const auto& level = (*drums_)[static_cast<std::size_t>(key)];
             gain *= level.mute ? 0.0 : level.volume * 0.01;
         }
-        voice.gain = static_cast<float>(gain);
+        voice.gain = level_ * static_cast<float>(gain);
         if (t60 > 0.0) {
             voice.dampCoefficient = coefficient(1e-3, t60 * rate_);
         }
@@ -1142,7 +1143,8 @@ private:
     std::shared_ptr<const SfzData> data_;
     double rate_;
     std::unique_ptr<std::array<core::DrumLevel, 128>> drums_;
-    bool fretted_; ///< every note is picked: legato only when joined
+    float level_ = 1.0f; ///< of every voice struck
+    bool fretted_;       ///< every note is picked: legato only when joined
     std::array<Voice, kVoices> voices_{};
     std::int64_t lastStroke_ = -1;
     bool alternate_ = false;

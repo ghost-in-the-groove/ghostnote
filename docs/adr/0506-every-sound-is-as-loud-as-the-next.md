@@ -74,7 +74,12 @@ drums and 15 over the bass: in real songs the kit, the bass and the piano sat
 - An instrument is measured once while its bank is open, on the thread that
   makes the sound, never on the audio one. The sound that plays is made first,
   so the one measured shares its samples.
-- The gain costs one multiply-add a frame and channel and two blocks of 256
-  frames a track.
+- The gain costs nothing a frame: each kind of sound multiplies by one already,
+  and is told its level once (`TrackSound::setLevel()`), after its drive where it
+  has one. A pass over what the sound renders cost 2 to 4 % of the counted
+  instructions of an export.
+- Measuring costs some 26 million instructions an instrument with the built-in
+  synthesizer and 38 with a SoundFont, once: tracks of one instrument made at
+  the same time wait for the first to measure it.
 - The loudness of one phrase is not that of every part: a part played at the top
   of an instrument's range, or all in chords, still differs by a few dB.

@@ -142,55 +142,6 @@ double measuredGain(const SoundBank& bank, core::Instrument instrument, bool dri
     return listener.gain(kPeak, kSoundLoudness + (driveFor(instrument) ? kDrivenLift : 0.0));
 }
 
-// A sound at one gain.
-class LevelledSound final : public WrappedSound {
-public:
-    LevelledSound(std::unique_ptr<TrackSound> sound, float gain) noexcept
-        : WrappedSound(std::move(sound)), gain_(gain) {}
-
-    void render(std::span<float> out) noexcept override {
-        while (!out.empty()) {
-            const std::span<float> block = cleared(left_, out.size());
-            inner().render(block);
-            add(block, out);
-            out = out.subspan(block.size());
-        }
-    }
-
-    [[nodiscard]] bool stereo() const noexcept override { return inner().stereo(); }
-
-    void renderStereo(std::span<float> left, std::span<float> right) noexcept override {
-        while (!left.empty()) {
-            const std::span<float> ownLeft = cleared(left_, left.size());
-            const std::span<float> ownRight = cleared(right_, left.size());
-            inner().renderStereo(ownLeft, ownRight);
-            add(ownLeft, left);
-            add(ownRight, right);
-            left = left.subspan(ownLeft.size());
-            right = right.subspan(ownRight.size());
-        }
-    }
-
-private:
-    using Block = std::array<float, kBlock>;
-
-    static std::span<float> cleared(Block& block, std::size_t frames) noexcept {
-        const std::span<float> part = std::span(block).first(std::min(frames, block.size()));
-        std::ranges::fill(part, 0.0f);
-        return part;
-    }
-
-    void add(std::span<const float> from, std::span<float> to) const noexcept {
-        for (std::size_t i = 0; i < from.size(); ++i) {
-            to[i] += gain_ * from[i];
-        }
-    }
-
-    float gain_;
-    Block left_{};
-    Block right_{};
-};
-
 class LevelledBank final : public SoundBank {
 public:
     explicit LevelledBank(std::shared_ptr<const SoundBank> bank) : bank_(std::move(bank)) {}
@@ -204,8 +155,8 @@ public:
         // First the sound that plays: while it lives, the one measured shares
         // its samples instead of reading them again.
         std::unique_ptr<TrackSound> sound = bank_->make(instrument, sampleRate, driven);
-        const double gain = gainOf(instrument, driven);
-        return std::make_unique<LevelledSound>(std::move(sound), static_cast<float>(gain));
+        sound->setLevel(static_cast<float>(gainOf(instrument, driven)));
+        return sound;
     }
 
 private:
@@ -213,24 +164,27 @@ private:
         SoundChoice choice = bank_->choose(instrument);
         Key key{std::move(choice.sources), std::move(choice.name), instrument.kind,
                 instrument.midiProgram, driven && choice.drive};
+        Measured* measured = nullptr; // a map's elements stay where they are
         {
             const std::scoped_lock lock(mutex_);
-            if (const auto found = gains_.find(key); found != gains_.end()) {
-                return found->second;
-            }
+            measured = &gains_.try_emplace(std::move(key)).first->second;
         }
-        // Outside the lock, as tracks are made on several threads: two that
-        // ask at once each measure, and the answer is the same.
-        const double gain = measuredGain(*bank_, instrument, driven);
-        const std::scoped_lock lock(mutex_);
-        return gains_.emplace(std::move(key), gain).first->second;
+        // Outside the lock, as tracks are made on several threads: those of
+        // one instrument wait for the first to measure it, the others do not.
+        std::call_once(measured->once,
+                       [&] { measured->gain = measuredGain(*bank_, instrument, driven); });
+        return measured->gain;
     }
 
+    struct Measured {
+        std::once_flag once{};
+        double gain = 1.0;
+    };
     using Key = std::tuple<std::vector<const void*>, std::string, core::InstrumentKind, int, bool>;
 
     std::shared_ptr<const SoundBank> bank_;
     mutable std::mutex mutex_;
-    mutable std::map<Key, double> gains_;
+    mutable std::map<Key, Measured> gains_;
 };
 
 } // namespace

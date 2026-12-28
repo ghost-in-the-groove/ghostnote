@@ -6,6 +6,7 @@
 #include <ghostnote/io/rig_library_io.hpp>
 
 #include "failure_text.hpp"
+#include "score_common.hpp"
 #include <QDir>
 #include <QFile>
 #include <QStandardPaths>
@@ -21,10 +22,6 @@ namespace {
 
 std::string utf8(const QString& text) {
     return text.toUtf8().toStdString();
-}
-
-QString qstring(std::string_view text) {
-    return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
 }
 
 RigLibraryListed listFolder(const std::filesystem::path& folder,

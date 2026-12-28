@@ -2905,11 +2905,13 @@ Entry fretStep(const Song& song, const EditSession& session, const Step& step) {
 Entry pitchStep(const Song& song, const EditSession& session, const Step& step) {
     PitchMode mode = PitchMode::Replace;
     StringRules strings;
+    std::optional<int> asked;
     for (std::size_t i = 2; step.has(i); ++i) {
         if (step.word(i) == "add") {
             mode = PitchMode::AddToChord;
         } else if (step.word(i) == "string" && step.has(i + 1)) {
-            strings.string = step.number<int>(++i);
+            asked = step.number<int>(++i);
+            strings.string = *asked;
         } else {
             throw StepSyntaxError(
                 std::format("pitch: expected add or string <n>, got {}", step.word(i)),
@@ -2923,7 +2925,7 @@ Entry pitchStep(const Song& song, const EditSession& session, const Step& step) 
                           : enterPitch(song, session.caret(), step.noteName(1), session.input(),
                                        mode, session.typing(), strings);
     // A string named here is meant: no other one takes the note in its place.
-    if (strings.string != 0 && entry.command != nullptr && entry.caret.string != strings.string) {
+    if (asked && entry.command != nullptr && entry.caret.string != *asked) {
         return Entry{.command = nullptr, .caret = session.caret(), .refused = Refusal::NoString};
     }
     return entry;

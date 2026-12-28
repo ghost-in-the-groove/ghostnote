@@ -6,6 +6,7 @@
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/native_format.hpp>
 
+#include "score_common.hpp"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -24,10 +25,6 @@ namespace {
 // The shares of a core that part the classes of cost (ADR-0441, section 4).
 constexpr double kLightBelow = 0.02;
 constexpr double kMediumUpTo = 0.05;
-
-QString qstring(std::string_view text) {
-    return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
-}
 
 const audio::MemoryCostStore& noTimings() {
     static const audio::MemoryCostStore none;

@@ -593,10 +593,6 @@ ApplicationWindow {
         });
     }
 
-    function toggleTuner() {
-        togglePanel("tuner");
-    }
-
     /// Puts back what other modules own and decide: the panels' layout, the
     /// lanes, the themes and the zoom (ADR-0137, ADR-0406, ADR-0421), then
     /// keeps them in `windowState` as they change. The view's choices live in
@@ -1232,7 +1228,7 @@ ApplicationWindow {
                                         + Theme.ruler + 56
         /// It is on screen, if only as its tabs: a panel there is a song for,
         /// with room.
-        readonly property bool shown: (open || PanelNames.isLower(tab)) && (window.hasScore || tab === "tuner") && roomFor
+        readonly property bool shown: (open || PanelNames.isLower(tab)) && (window.hasScore || panelLayout.panel(tab)?.needsSong === false) && roomFor
         /// It is shown and spans the window: the side panels and the rails
         /// end at its top. Over the folded score it stays between them.
         readonly property bool full: shown && fullWidth && !overScore
@@ -2667,131 +2663,99 @@ ApplicationWindow {
                         chosen: windowState.noteTechniques
                         onTurned: windowState.noteTechniques = !windowState.noteTechniques
                     }
-                    MenuAct {
+                    PanelAct {
                         id: noteEffectsRow
 
-                        listed: false
-                        command: "view.noteEffects"
-                        text: qsTr("Note effects")
+                        layout: panelLayout
+                        panel: "note-effects"
                         disabledReason: menuBar.songHint
-                        enabled: window.hasScore
-                        chosen: window.hasScore && panelLayout.noteEffects.open
-                        onTurned: window.togglePanel("note-effects")
+                        onTurned: window.togglePanel(panel)
                     }
-                    MenuAct {
+                    PanelAct {
                         id: sightRow
 
-                        listed: false
-                        command: "view.sight"
-                        text: PanelNames.title("sight")
+                        layout: panelLayout
+                        panel: "sight"
                         readonly property string paletteWords: "tracks show hide eye visible pistas mostrar ocultar ojo"
                         disabledReason: menuBar.songHint
-                        enabled: window.hasScore
-                        chosen: window.hasScore && panelLayout.sight.open
-                        onTurned: window.togglePanel("sight")
+                        onTurned: window.togglePanel(panel)
                     }
-                    MenuAct {
+                    PanelAct {
                         id: songRow
 
-                        listed: false
-                        command: "view.songAndTracks"
-                        text: PanelNames.title("song")
+                        layout: panelLayout
+                        panel: "song"
                         readonly property string paletteWords: "song title artist credits tempo canción título artista créditos"
                         disabledReason: menuBar.songHint
-                        enabled: window.hasScore
-                        chosen: window.hasScore && panelLayout.song.open
-                        onTurned: window.togglePanel("song")
+                        onTurned: window.togglePanel(panel)
                     }
-                    MenuAct {
+                    PanelAct {
                         id: trackRow
 
-                        listed: false
-                        command: "view.track"
-                        text: PanelNames.title("track")
+                        layout: panelLayout
+                        panel: "track"
                         readonly property string paletteWords: "track instrument tuning capo mix effects pista instrumento afinación cejilla mezcla efectos"
                         disabledReason: menuBar.songHint
-                        enabled: window.hasScore
-                        chosen: window.hasScore && panelLayout.track.open
-                        onTurned: window.togglePanel("track")
+                        onTurned: window.togglePanel(panel)
                     }
-                    MenuAct {
+                    PanelAct {
                         id: chatRow
 
-                        listed: false
-                        command: "view.chat"
-                        text: qsTr("Chat")
-                        enabled: window.hasScore
+                        layout: panelLayout
+                        panel: "chat"
                         disabledReason: menuBar.songHint
-                        chosen: panelLayout.chat.open
-                        onTurned: window.togglePanel("chat")
+                        onTurned: window.togglePanel(panel)
                     }
-                    MenuAct {
+                    PanelAct {
                         id: tunerRow
 
-                        listed: false
-                        command: "view.tuner"
-                        text: qsTr("Tuner")
-                        chosen: window.showTuner
-                        onTurned: window.toggleTuner()
+                        layout: panelLayout
+                        panel: "tuner"
+                        onTurned: window.togglePanel(panel)
                     }
-                    MenuAct {
+                    PanelAct {
                         id: tracksRow
 
-                        listed: false
                         objectName: "tracksTabMenuItem"
-                        command: "view.tracks"
-                        text: qsTr("Tracks")
+                        layout: panelLayout
+                        panel: "tracks"
                         disabledReason: menuBar.songHint
-                        enabled: window.hasScore
-                        chosen: panelLayout.tracks.open
-                        onTurned: window.togglePanel("tracks")
+                        onTurned: window.togglePanel(panel)
                     }
-                    MenuAct {
+                    PanelAct {
                         id: rollRow
 
-                        listed: false
-                        command: "view.pianoRoll"
-                        text: qsTr("Piano roll")
+                        layout: panelLayout
+                        panel: "piano-roll"
                         disabledReason: menuBar.songHint
-                        enabled: window.hasScore
-                        chosen: panelLayout.pianoRoll.open
-                        onTurned: window.togglePanel("piano-roll")
+                        onTurned: window.togglePanel(panel)
                     }
-                    MenuAct {
+                    PanelAct {
                         id: instrumentRow
 
-                        listed: false
                         objectName: "instrumentTabMenuItem"
-                        command: "view.instrument"
-                        text: qsTr("Instrument")
+                        layout: panelLayout
+                        panel: "instrument"
                         disabledReason: menuBar.songHint
-                        enabled: window.hasScore
-                        chosen: panelLayout.instrument.open
-                        onTurned: window.togglePanel("instrument")
+                        onTurned: window.togglePanel(panel)
                     }
-                    MenuAct {
+                    PanelAct {
                         id: rigRow
 
-                        listed: false
                         objectName: "rigTabMenuItem"
-                        command: "view.rig"
-                        text: qsTr("Rig")
+                        layout: panelLayout
+                        panel: "rig"
                         disabledReason: menuBar.songHint
-                        enabled: window.hasScore
-                        chosen: panelLayout.rig.open
-                        onTurned: window.togglePanel("rig")
+                        onTurned: window.togglePanel(panel)
                     }
-                    MenuAct {
+                    PanelAct {
                         id: effectsRow
 
-                        listed: false
                         objectName: "effectsTabMenuItem"
-                        command: "view.effects"
-                        text: qsTr("Effects")
+                        layout: panelLayout
+                        panel: "effects"
                         disabledReason: menuBar.songHint
-                        enabled: window.hasScore
-                        chosen: panelLayout.effects.open
-                        onTurned: window.togglePanel("effects")
+                        onTurned: window.togglePanel(panel)
                     }
                     MenuTiles {
                         cells: true

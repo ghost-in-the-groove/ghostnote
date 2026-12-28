@@ -168,6 +168,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/MenuAct.qml
     qml/MenuStepper.qml
     qml/MenuPlace.qml
+    qml/PanelAct.qml
     qml/MenuGroups.qml
     qml/MenuPane.qml
     qml/MenuArt.qml

@@ -73,6 +73,10 @@ void PanelPlace::setChosen(const QString& panel) {
 PanelEntry::PanelEntry(PanelLayout& layout, std::size_t index, QString name)
     : QObject(&layout), layout_(layout), index_(index), name_(std::move(name)) {}
 
+bool PanelEntry::needsSong() const noexcept {
+    return PanelLayout::kPanels[index_].needsSong;
+}
+
 void PanelEntry::setOpen(bool open) {
     layout_.setPanelOpen(index_, open);
 }

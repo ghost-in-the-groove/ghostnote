@@ -529,10 +529,6 @@ constexpr std::array kSpanishPresetTerms{
     LabelEntry{"banjo", "Banjo, banjo de 5 cuerdas, banyo"},
 };
 
-QString qstring(std::string_view text) {
-    return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
-}
-
 void appendUniqueAlias(QStringList& out, QStringList& foldedSeen, const QString& raw) {
     const QString trimmed = raw.trimmed();
     if (trimmed.isEmpty()) {

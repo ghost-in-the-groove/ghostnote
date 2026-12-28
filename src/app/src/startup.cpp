@@ -1197,11 +1197,15 @@ void Startup::queueChosenKeys() {
         KeyMap* keys = keyMap();
         const QQmlListReference items(window_, "commandItems");
         const auto* shortcuts = window_->findChild<QObject*>(QStringLiteral("commandKeys"));
-        check(keys != nullptr && items.count() >= KeyMap::defaultCommands().size() &&
-                  shortcuts != nullptr && shortcuts->property("count").toInt() == items.count(),
+        check(keys != nullptr && shortcuts != nullptr &&
+                  shortcuts->property("count").toInt() == items.count(),
               QStringLiteral("%1 menu items name a command, with %2 shortcuts")
                   .arg(items.count())
                   .arg(shortcuts != nullptr ? shortcuts->property("count").toInt() : -1));
+        QStringList missing = KeyMap::defaultCommands();
+        missing.removeIf([&itemOf](const QString& command) { return itemOf(command) != nullptr; });
+        check(missing.isEmpty(), QStringLiteral("keys of commands that no menu item runs: ") +
+                                     missing.join(QStringLiteral(", ")));
         QObject* songPane = itemOf(QStringLiteral("view.songAndTracks"));
         if (keys == nullptr || songPane == nullptr) {
             check(false, QStringLiteral("no key map or no Song and tracks item"));

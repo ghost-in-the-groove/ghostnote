@@ -13,6 +13,10 @@ writes songs.
 
 ### Interface
 
+- Typing in a filter without accents finds every command, effect, sound and drum: some
+  boxes asked for the accent.
+- With no song open, View ▸ Panels no longer ticks panels that cannot be shown.
+- Settings ▸ Score ▸ Strokes of the playing style shows them: its switch did nothing.
 - The menus, made again. There are nine, by what a command changes: File, Edit, View, Note,
   Measure, Track, Layout, Sound and Help. Beside the list, a drawing shows what the row
   under the pointer does: for what writes music, your own measures as they would be left.
@@ -435,6 +439,9 @@ writes songs.
 
 ### Command line
 
+- `meters`, `trainer` and `rigs` hear each instrument as loud as it plays;
+  they measured it as it was recorded.
+- `pitch E4 string 0` is refused, as any string the instrument does not have.
 - `instruments` lists 27 more, and tells that `midi-0` to `midi-127` name any General MIDI
   sound: `add-track midi-104` adds a sitar.
 - A harmonic written `hm=natural` or `hm=artificial`, without its fret, sounds as the
@@ -479,6 +486,10 @@ writes songs.
 
 ### Chat
 
+- Before the chat reads the file of an effect or chain preset, it asks, as for any other
+  file.
+- An edit that changes many measures always says what it was called and what it changed,
+  however long the answer.
 - Undoing a reply that edited notes and removed a track brings the track back as it was
   shown.
 - Tab, Shift+Tab and Escape take the keyboard out of the message.
@@ -493,6 +504,9 @@ writes songs.
 
 ### Files
 
+- A shaker, a surdo and the other small percussion come back from a MIDI file as
+  themselves, and read right from Guitar Pro 3 to 5. Exporting to MIDI says what it leaves
+  out of a drum kit.
 - A text tab's "x 4" and "4 times" after a bar line repeat the passage, as "x4" does; a
   half-open hi-hat stays one through a MusicXML file.
 - A piano on one staff comes back from MusicXML as a keyboard, with its pedal and
@@ -1068,6 +1082,8 @@ writes songs.
 
 ### Editing
 
+- A note written or moved in the piano roll takes the string the score would choose, near
+  the hand and never one another voice is sounding on.
 - The piano roll of a drum track lists the whole kit, so any piece can be written after
   the first; its button folds it to the sounds in use.
 - Changing how loud or how long a tied note plays starts from what it plays, whichever

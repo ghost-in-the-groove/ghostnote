@@ -105,24 +105,6 @@ int chordPitchClass(const ChordPitch& pitch) noexcept {
     return positiveMod(p.midiNumber(), kSemitonesPerOctave);
 }
 
-std::optional<int> inversionForDegree(int degree) noexcept {
-    switch (degree) {
-    case 1:
-        return 0;
-    case 2:
-    case 3:
-    case 4:
-        return 1;
-    case 5:
-        return 2;
-    case 6:
-    case 7:
-        return 3;
-    default:
-        return std::nullopt;
-    }
-}
-
 bool containsInt(std::span<const int> values, int target) noexcept {
     return std::ranges::find(values, target) != values.end();
 }

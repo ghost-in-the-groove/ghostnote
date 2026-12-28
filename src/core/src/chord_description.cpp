@@ -491,6 +491,8 @@ ChordTone spellChordInterval(ChordPitch root, ChordInterval interval) {
     };
 }
 
+} // namespace
+
 std::optional<int> inversionForDegree(int degree) noexcept {
     switch (degree) {
     case 1:
@@ -508,8 +510,6 @@ std::optional<int> inversionForDegree(int degree) noexcept {
         return std::nullopt;
     }
 }
-
-} // namespace
 
 std::string ChordInterval::toString() const {
     std::string out;

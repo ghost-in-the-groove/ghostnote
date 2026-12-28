@@ -321,7 +321,8 @@ TEST_CASE("Piano roll done for the player: ties, rests, and beams written and ma
     doc.resizeRollNote(0, 0, 0, 0, 1, 0, 1, 8);
     REQUIRE(loaded.laidOut());
     CHECK(doc.rollLastDuration() == Duration(NoteValue::Eighth));
-    doc.addRollNoteAt(0, 0, 0, 0, 3, 8, 66);
+    // A note the hand holds on the string of the one before: a tie joins one string.
+    doc.addRollNoteAt(0, 0, 0, 0, 3, 8, 63);
     REQUIRE(loaded.laidOut());
     {
         const std::shared_ptr<const DisplayList> page0 = doc.page(0);

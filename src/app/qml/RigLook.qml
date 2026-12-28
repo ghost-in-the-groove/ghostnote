@@ -52,9 +52,9 @@ QtObject {
     readonly property string title: {
         switch (kind) {
         case "amp":
-            return circuits[circuit];
+            return RigIcons.circuits[circuit];
         case "capture":
-            return captures[artwork];
+            return RigIcons.captures[artwork];
         case "overdrive":
             return "Drive";
         case "delay":

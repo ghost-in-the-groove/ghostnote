@@ -70,7 +70,7 @@ Item {
     }
     function change(offset: int) {
         select();
-        editor.setCircuit(block, (circuit + offset + circuits.length) % circuits.length);
+        editor.setCircuit(block, (circuit + offset + RigIcons.circuits.length) % RigIcons.circuits.length);
     }
 
     function readSide() {

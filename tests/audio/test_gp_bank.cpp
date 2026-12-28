@@ -127,12 +127,11 @@ TEST_CASE("GP bank: a local instrument plays without extracting or keeping its f
             ghostnote::core::Song one;
             one.addTrack(ghostnote::core::Track(
                 "Kit", instrument, {ghostnote::core::Staff(ghostnote::core::Clef::Percussion)}));
-            const auto kick =
-                audio::levelledBank(audio::resolveGpSounds(one, scan, {}, loader).bank)
-                    ->sound(instrument, 44100);
-            kick->noteOn({36, 100});
+            const auto hit = audio::levelledBank(audio::resolveGpSounds(one, scan, {}, loader).bank)
+                                 ->sound(instrument, 44100);
+            hit->noteOn({36, 100});
             std::array<float, 256> l{}, r{};
-            kick->renderStereo(l, r);
+            hit->renderStereo(l, r);
             return std::abs(std::ranges::max(l, {}, [](float v) { return std::abs(v); }));
         };
         const float plain = peakOf(drums);

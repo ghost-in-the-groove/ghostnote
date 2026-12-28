@@ -13693,8 +13693,8 @@
         <translation>Ayuda al escribir</translation>
     </message>
     <message>
-        <source>How much the score shows and asks before a note is written on the staff. Each one sets all the options under it at once.</source>
-        <translation>Cuánto enseña y avisa la partitura antes de escribir una nota en el pentagrama. Cada modo cambia de golpe las opciones de abajo.</translation>
+        <source>How much the score shows and asks before a note is written on the staff. Each one sets at once what shows, what is said and how notes are dragged and replaced.</source>
+        <translation>Cuánto enseña y avisa la partitura antes de escribir una nota en el pentagrama. Cada modo cambia de golpe qué se enseña, qué se avisa y cómo se arrastran y sustituyen las notas.</translation>
     </message>
     <message>
         <source>Guided</source>

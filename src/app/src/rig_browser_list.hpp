@@ -91,7 +91,6 @@ public:
         RecentRole,
         ProblemRole,   ///< why the file cannot be read, translated; "" when it can
         CostClassRole, ///< "light", "medium", "heavy", "untimed", "pending" or ""
-        CostShareRole, ///< the share of a core, -1 when not timed
         CostTextRole,  ///< the cost as the row writes it
         SpeechRole,    ///< the row as a screen reader reads it
     };
@@ -151,8 +150,6 @@ public:
 signals:
     void filterChanged();
     void countChanged();
-    /// The costs of some rows were worked out.
-    void costsChanged();
 
 private:
     struct Entry {

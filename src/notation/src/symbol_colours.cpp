@@ -30,7 +30,8 @@ constexpr std::array<Inks, kSymbolToneNames.size()> kInks{{{0, 0},
                                                            {0x8a4600, 0xf7b267},
                                                            {0xa8261d, 0xff9f94},
                                                            {0xa3195b, 0xf5a3c7}}};
-constexpr double kReadable = 4.5; // the contrast of a text that can be read (WCAG 2)
+constexpr std::uint32_t kFaint = 0x808080; // of what is seen on request (ADR-0495)
+constexpr double kReadable = 4.5;          // the contrast of a text that can be read (WCAG 2)
 
 constexpr std::array<double, 3> channels(std::uint32_t rgb) noexcept {
     return {static_cast<double>((rgb >> 16U) & 0xffU), static_cast<double>((rgb >> 8U) & 0xffU),
@@ -101,6 +102,14 @@ std::optional<SymbolColour> SymbolColour::parse(std::string_view text) {
         return std::nullopt;
     }
     return SymbolColour{.tone = static_cast<SymbolTone>(found - kSymbolToneNames.begin())};
+}
+
+std::optional<std::uint32_t> SymbolColours::onPaper(Role role) const {
+    if (role == Role::PlayedStroke) {
+        return kFaint;
+    }
+    const std::optional<SymbolKind> kind = symbolKind(role);
+    return kind ? (*this)[*kind].on(0xffffff) : std::nullopt;
 }
 
 bool SymbolColours::choose(std::string_view symbol, std::string_view colour) {

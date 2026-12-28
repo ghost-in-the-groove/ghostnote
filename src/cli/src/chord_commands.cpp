@@ -37,40 +37,6 @@ namespace {
 
 constexpr std::string_view kStepNames = "CDEFGAB";
 
-struct ChordOptions {
-    std::string name;
-    bool hasName = false;
-    bool vocabulary = false;
-    bool identify = false;
-    std::string libraryFile;
-    std::vector<std::string> notes;
-    std::string shape;
-    std::string tuning;
-    std::optional<int> capo;
-    std::vector<std::string> keys;
-    std::string songFile;
-    std::size_t track = 1;
-    std::size_t staff = 1;
-    std::size_t measure = 1;
-    std::optional<std::size_t> toMeasure;
-    std::optional<std::size_t> beat;
-    std::size_t voice = 1;
-    bool combineVoices = false;
-    int maxFret = 24;
-    bool search = false;
-    std::string preset = "intermediate";
-    std::optional<int> minFret;
-    std::optional<int> maxSpan;
-    std::optional<int> maxFingers;
-    std::size_t pageOffset = 0;
-    std::size_t pageSize = 24;
-    std::size_t maxNodes = 250'000;
-    std::size_t maxCandidates = core::ChordSearchBounds{}.maxRetainedCandidates;
-    std::string rankPreference;
-    std::string prevShape;
-    std::string nextShape;
-};
-
 std::string_view stepName(core::Step step) noexcept {
     const auto index = static_cast<std::size_t>(step);
     return index < kStepNames.size() ? kStepNames.substr(index, 1) : std::string_view{};
@@ -430,22 +396,9 @@ int runChordLibrary(bool json, const std::string& file) {
 
 int runChordWithSong(bool json, const ChordOptions& options,
                      const std::optional<core::ChordAnalysis>& analysis) {
-    const auto song = openSong(options.songFile);
+    const auto song = openChordSong(options);
     if (!song) {
-        return fail(song.error());
-    }
-    if (options.track < 1 || options.track > song->trackCount()) {
-        return usageError(
-            std::format("track {} out of range (1..{})", options.track, song->trackCount()));
-    }
-    const core::Track& track = song->track(options.track - 1);
-    if (options.staff < 1 || options.staff > track.staffCount()) {
-        return usageError(
-            std::format("staff {} out of range (1..{})", options.staff, track.staffCount()));
-    }
-    if (options.measure < 1 || options.measure > song->measureCount()) {
-        return usageError(
-            std::format("measure {} out of range (1..{})", options.measure, song->measureCount()));
+        return song.error();
     }
     if (options.maxFret < 0) {
         return usageError("--max-fret must be non-negative");
@@ -591,22 +544,9 @@ int runChordIdentify(bool json, const ChordOptions& options) {
         return kExitOk;
     }
 
-    const auto song = openSong(options.songFile);
+    const auto song = openChordSong(options);
     if (!song) {
-        return fail(song.error());
-    }
-    if (options.track < 1 || options.track > song->trackCount()) {
-        return usageError(
-            std::format("track {} out of range (1..{})", options.track, song->trackCount()));
-    }
-    const core::Track& track = song->track(options.track - 1);
-    if (options.staff < 1 || options.staff > track.staffCount()) {
-        return usageError(
-            std::format("staff {} out of range (1..{})", options.staff, track.staffCount()));
-    }
-    if (options.measure < 1 || options.measure > song->measureCount()) {
-        return usageError(
-            std::format("measure {} out of range (1..{})", options.measure, song->measureCount()));
+        return song.error();
     }
 
     try {
@@ -685,22 +625,9 @@ int runChordReverseShape(bool json, const ChordOptions& options) {
     core::Tuning tuning = core::Tuning::standardGuitar();
     int capo = 0;
     if (!options.songFile.empty()) {
-        const auto song = openSong(options.songFile);
+        const auto song = openChordSong(options);
         if (!song) {
-            return fail(song.error());
-        }
-        if (options.track < 1 || options.track > song->trackCount()) {
-            return usageError(
-                std::format("track {} out of range (1..{})", options.track, song->trackCount()));
-        }
-        const core::Track& track = song->track(options.track - 1);
-        if (options.staff < 1 || options.staff > track.staffCount()) {
-            return usageError(
-                std::format("staff {} out of range (1..{})", options.staff, track.staffCount()));
-        }
-        if (options.measure < 1 || options.measure > song->measureCount()) {
-            return usageError(std::format("measure {} out of range (1..{})", options.measure,
-                                          song->measureCount()));
+            return song.error();
         }
         const core::ResolvedInstrument resolved = core::resolveChordInstrument(
             *song, options.track - 1, options.measure - 1, options.staff - 1, options.maxFret);
@@ -831,38 +758,19 @@ int runChord(bool json, const ChordOptions& options) {
                 .hint = "pass `<chord> --search` with optional tuning/filter/page flags",
             });
         }
-        const ChordSearchCliOptions searchOptions{
-            .chordName = options.name,
-            .hasChordName = options.hasName,
-            .tuning = options.tuning,
-            .capo = options.capo,
-            .songFile = options.songFile,
-            .track = options.track,
-            .staff = options.staff,
-            .measure = options.measure,
-            .beat = options.beat,
-            .voice = options.voice,
-            .maxFret = options.maxFret,
-            .preset = options.preset,
-            .minFret = options.minFret,
-            .searchMaxFret = std::nullopt,
-            .maxSpan = options.maxSpan,
-            .maxFingers = options.maxFingers,
-            .pageOffset = options.pageOffset,
-            .pageSize = options.pageSize,
-            .maxNodes = options.maxNodes,
-            .maxCandidates = options.maxCandidates,
-            .rankPreference = options.rankPreference,
-            .prevShape = options.prevShape,
-            .nextShape = options.nextShape,
-        };
-        return runChordSearch(json, searchOptions);
+        return runChordSearch(json, options);
     }
     if (!options.shape.empty()) {
         return runChordReverseShape(json, options);
     }
     if (!options.keys.empty()) {
         return runChordReverseKeys(json, options);
+    }
+    if (!options.tuning.empty() || options.capo) {
+        return usageError(Failure{
+            .message = "--tuning and --capo go with --shape or --search",
+            .hint = "a chord symbol, --song and --identify read no other instrument",
+        });
     }
     if (options.identify) {
         return runChordIdentify(json, options);

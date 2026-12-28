@@ -84,18 +84,6 @@ public:
 
 } // namespace
 
-std::string_view soundOriginName(SoundOrigin origin) noexcept {
-    switch (origin) {
-    case SoundOrigin::Builtin:
-        return "builtin";
-    case SoundOrigin::SoundFont:
-        return "soundfont";
-    case SoundOrigin::Library:
-        return "library";
-    }
-    return "library";
-}
-
 std::string_view soundReasonName(SoundReason reason) noexcept {
     switch (reason) {
     case SoundReason::Own:

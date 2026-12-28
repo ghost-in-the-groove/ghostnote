@@ -212,6 +212,19 @@ name = 'chord_search_no_valid_shape'
 run = '--json chord Cmaj7 --search --tuning "E2 A2" --max-fret 4'
 json = '{"mode":"search","chord":"Cmaj7","status":"no-valid-shape","totalRetained":0,"hasMore":false,"candidates":[]}'
 
+# Up the neck, past the highest fret of the preset (12).
+[[case]]
+name = 'chord_search_up_the_neck'
+run = '--json chord C --search --min-fret 13 --page-size 1'
+json = '{"mode":"search","chord":"C","status":"complete"}'
+json_has = '{"candidates":[{}]}'
+
+[[case]]
+name = 'chord_tuning_needs_a_shape_or_a_search'
+run = 'chord C --tuning drop-d --capo 5'
+exit = 2
+stderr = '--tuning and --capo go with --shape or --search'
+
 [[case]]
 name = 'chord_search_limit_reached'
 run = '--json chord C --search --tuning guitar --max-fret 12 --max-nodes 30'

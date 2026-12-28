@@ -81,18 +81,11 @@ std::string_view faceStyle(TextFace face) {
     return "";
 }
 
-constexpr std::uint32_t kPaper = 0xffffff;
-
-constexpr std::uint32_t kFaint = 0x808080; // of what is seen on request (ADR-0495)
-
 // ` fill="#1d5a96"` for each of `attributes`, for an item of a symbol with a
 // colour of its own; nothing for the others, black as the group they are in.
 std::string tint(const SymbolColours& colours, Role role,
                  std::initializer_list<std::string_view> attributes) {
-    const std::optional<SymbolKind> kind = symbolKind(role);
-    const auto ink = role == Role::PlayedStroke ? std::optional(kFaint)
-                     : kind                     ? colours[*kind].on(kPaper)
-                                                : std::nullopt;
+    const std::optional<std::uint32_t> ink = colours.onPaper(role);
     std::string text;
     if (ink) {
         for (const std::string_view attribute : attributes) {

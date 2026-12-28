@@ -33,8 +33,6 @@ Item {
     }
     readonly property var face: look.face
     readonly property var controls: look.controls
-    readonly property var circuits: look.circuits
-    readonly property var captures: look.captures
     readonly property int circuit: look.circuit
     readonly property int artwork: look.artwork
     readonly property string file: look.file
@@ -254,7 +252,7 @@ Item {
                 RigTool {
                     labelSize: 17
                     labelColor: RigIcons.mint
-                    text: root.capture ? root.captures[root.artwork] : root.circuits[root.circuit]
+                    text: root.capture ? RigIcons.captures[root.artwork] : RigIcons.circuits[root.circuit]
                     tip: root.capture ? qsTr("Choose a NAM file") : qsTr("Choose a circuit")
                     onClicked: root.modelMenu()
                 }
@@ -285,7 +283,7 @@ Item {
                     width: 210
                     leftPadding: 8
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.capture ? (root.file || qsTr("Choose a NAM file")) : [qsTr("Clean"), qsTr("Light crunch"), qsTr("Classic crunch"), qsTr("Lead"), qsTr("High gain")][root.circuit]
+                    text: root.capture ? (root.file || qsTr("Choose a NAM file")) : RigIcons.circuitHints[root.circuit]
                     color: root.face.missing ? Theme.warning : RigIcons.silver
                     font.pixelSize: 12
                     elide: Text.ElideMiddle
@@ -414,7 +412,7 @@ Item {
         id: circuitsMenu
         MenuRows {
             menu: circuitsMenu
-            model: root.kind === "amp" ? root.circuits : []
+            model: root.kind === "amp" ? RigIcons.circuits : []
             delegate: AppMenuItem {
                 required property int index
                 required property string modelData

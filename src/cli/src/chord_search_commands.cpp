@@ -174,8 +174,30 @@ void writeRankedSearchJson(const std::string& chordName, const core::Tuning& tun
 
 } // namespace
 
-int runChordSearch(bool json, const ChordSearchCliOptions& options) {
-    if (!options.hasChordName) {
+std::expected<core::Song, int> openChordSong(const ChordOptions& options) {
+    auto song = openSong(options.songFile);
+    if (!song) {
+        return std::unexpected(fail(song.error()));
+    }
+    const auto outside = [](std::string_view what, std::size_t asked, std::size_t count) {
+        return std::unexpected(
+            usageError(std::format("{} {} out of range (1..{})", what, asked, count)));
+    };
+    if (options.track < 1 || options.track > song->trackCount()) {
+        return outside("track", options.track, song->trackCount());
+    }
+    const std::size_t staves = song->track(options.track - 1).staffCount();
+    if (options.staff < 1 || options.staff > staves) {
+        return outside("staff", options.staff, staves);
+    }
+    if (options.measure < 1 || options.measure > song->measureCount()) {
+        return outside("measure", options.measure, song->measureCount());
+    }
+    return std::move(*song);
+}
+
+int runChordSearch(bool json, const ChordOptions& options) {
+    if (!options.hasName) {
         return usageError(Failure{
             .message = "--search requires a chord symbol",
             .hint = "pass a chord symbol such as `ghostnote-cli chord Cmaj7 --search`",
@@ -187,9 +209,9 @@ int runChordSearch(bool json, const ChordSearchCliOptions& options) {
     if (options.pageSize == 0) {
         return usageError("--page-size must be at least 1");
     }
-    const std::optional<core::ChordAnalysis> chord = core::describeChordName(options.chordName);
+    const std::optional<core::ChordAnalysis> chord = core::describeChordName(options.name);
     if (!chord) {
-        return usageError(std::format("unrecognised chord symbol: {}", options.chordName));
+        return usageError(std::format("unrecognised chord symbol: {}", options.name));
     }
     const std::optional<core::ChordDifficulty> difficulty =
         core::parseName<core::ChordDifficulty>(options.preset);
@@ -205,22 +227,9 @@ int runChordSearch(bool json, const ChordSearchCliOptions& options) {
     std::vector<int> reservedStrings;
     core::SpellingPreference spelling = core::SpellingPreference::Sharps;
     if (!options.songFile.empty()) {
-        const auto song = openSong(options.songFile);
+        const auto song = openChordSong(options);
         if (!song) {
-            return fail(song.error());
-        }
-        if (options.track < 1 || options.track > song->trackCount()) {
-            return usageError(
-                std::format("track {} out of range (1..{})", options.track, song->trackCount()));
-        }
-        const core::Track& track = song->track(options.track - 1);
-        if (options.staff < 1 || options.staff > track.staffCount()) {
-            return usageError(
-                std::format("staff {} out of range (1..{})", options.staff, track.staffCount()));
-        }
-        if (options.measure < 1 || options.measure > song->measureCount()) {
-            return usageError(std::format("measure {} out of range (1..{})", options.measure,
-                                          song->measureCount()));
+            return song.error();
         }
         if (options.voice < 1 || options.voice > core::Measure::kMaxVoices) {
             return usageError(std::format("voice {} out of range (1..{})", options.voice,
@@ -266,10 +275,9 @@ int runChordSearch(bool json, const ChordSearchCliOptions& options) {
     filters.maxFret = std::min(filters.maxFret, options.maxFret);
     if (options.minFret) {
         filters.minFret = *options.minFret;
-        filters.preset = core::ChordDifficulty::Custom;
-    }
-    if (options.searchMaxFret) {
-        filters.maxFret = *options.searchMaxFret;
+        if (filters.minFret > filters.maxFret) { // past the preset's frets: up the neck
+            filters.maxFret = options.maxFret;
+        }
         filters.preset = core::ChordDifficulty::Custom;
     }
     if (options.maxSpan) {

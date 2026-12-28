@@ -259,7 +259,7 @@ core::RecordingAttachment tapedTake() {
 
 core::Rig wiredRig() {
     using core::UtilityParameter;
-    const core::Effect utility = core::Effect::of(core::EffectKind::Utility);
+    const core::Effect utility = gain(-3.0);
     return {.id = 1,
             .name = "Wired",
             .blocks = {{.id = 1, .effect = utility, .from = {core::RigCable::ofInput()}},
@@ -573,11 +573,11 @@ const std::vector<Feature>& kFeatures() {
             [](Song& song) {
                 Effect reverb = Effect::of(EffectKind::Reverb);
                 reverb.bypassed = true;
-                song.setEffects(ChainPlace::ofTrack(0), {reverb});
+                song.setEffects(ChainPlace::ofTrack(0), {gain(-6.0), reverb});
             },
             [](const Track& track) {
-                return track.effects().size() == 1 &&
-                       track.effects()[0].kind == EffectKind::Reverb && track.effects()[0].bypassed;
+                return track.effects().size() == 2 && !track.effects()[0].bypassed &&
+                       track.effects()[1].kind == EffectKind::Reverb && track.effects()[1].bypassed;
             }));
         push(trackFeature(
             "effect changes", {"effects dropped"},

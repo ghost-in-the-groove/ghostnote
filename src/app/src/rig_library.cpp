@@ -196,10 +196,7 @@ void RigLibrary::rebuildEntries() {
 
 void RigLibrary::fail(const QString& why, io::RigLibraryProblem kind) {
     lastErrorKind_ = kind;
-    if (why != lastError_) {
-        lastError_ = why;
-        emit lastErrorChanged();
-    }
+    lastError_ = why;
 }
 
 bool RigLibrary::afterEdit(const std::expected<void, io::RigLibraryError>& done) {

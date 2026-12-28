@@ -283,7 +283,7 @@ Item {
             HoverHandler { cursorShape: Qt.PointingHandCursor }
             WheelHandler {
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                onWheel: event => pick.turn(event.angleDelta.y > 0 ? -1 : 1)
+                onWheel: event => pick.turn((event.angleDelta.y || event.angleDelta.x) > 0 ? -1 : 1)
             }
             background: Rectangle {
                 radius: Theme.radiusSmall

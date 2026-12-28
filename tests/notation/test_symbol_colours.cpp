@@ -120,6 +120,15 @@ TEST_CASE("Symbol colours: the palettes are apart, named and start with the note
     CHECK(seen.size() == kSymbolPalettes.size());
 }
 
+TEST_CASE("Symbol colours: on paper, the strokes nobody wrote are faint", "[notation][symbols]") {
+    SymbolColours colours;
+    CHECK(colours.onPaper(Role::PlayedStroke) == 0x808080U);
+    CHECK_FALSE(colours.onPaper(Role::Notehead).has_value());
+    CHECK_FALSE(colours.onPaper(Role::Vibrato).has_value());
+    REQUIRE(colours.choose("vibrato", "#a8261d"));
+    CHECK(colours.onPaper(Role::Vibrato) == 0xa8261dU);
+}
+
 TEST_CASE("Symbol colours: the notes and what any music has take none", "[notation][symbols]") {
     std::set<SymbolKind> reached;
     for (std::size_t role = 0; role < kRoleCount; ++role) {

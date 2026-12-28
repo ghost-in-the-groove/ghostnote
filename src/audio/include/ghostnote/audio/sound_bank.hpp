@@ -34,9 +34,7 @@ enum class SoundReason : std::uint8_t {
     Unavailable, ///< the one for it did not open: what the track would play without it
 };
 
-/// "builtin", "soundfont" or "library", and "own", "nearest" or
-/// "unavailable", as `ghostnote-cli` writes them.
-[[nodiscard]] std::string_view soundOriginName(SoundOrigin origin) noexcept;
+/// "own", "nearest" or "unavailable", as `ghostnote-cli` writes them.
 [[nodiscard]] std::string_view soundReasonName(SoundReason reason) noexcept;
 
 /// Which sound plays an instrument, and why: all that a bank says of it.

@@ -118,6 +118,9 @@ struct SymbolColours {
     [[nodiscard]] constexpr const SymbolColour& operator[](SymbolKind kind) const noexcept {
         return of[static_cast<std::size_t>(kind)];
     }
+    /// The ink of an item of `role` on white paper; nullopt for the notes' own.
+    [[nodiscard]] std::optional<std::uint32_t> onPaper(Role role) const;
+
     /// Gives the symbol called `symbol` the colour called `colour`; false,
     /// changing nothing, for an unknown name.
     [[nodiscard]] bool choose(std::string_view symbol, std::string_view colour);

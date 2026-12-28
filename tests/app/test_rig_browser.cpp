@@ -134,6 +134,8 @@ TEST_CASE("rig browser list: the program's six first, then the player's, each fi
     SECTION("search finds each word in the name") {
         list.setSearchText(QStringLiteral("wall crunch"));
         CHECK(names(list) == QStringList{"Wall of crunch"});
+        list.setSearchText(QStringLiteral("w\u00e4ll CR\u00daNCH"));
+        CHECK(names(list) == QStringList{"Wall of crunch"});
         list.setSearchText(QStringLiteral("CLEAN"));
         CHECK(names(list).contains(QStringLiteral("Warm clean")));
         CHECK(names(list).contains(QStringLiteral("Clean")));

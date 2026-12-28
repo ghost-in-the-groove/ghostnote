@@ -14,9 +14,6 @@ QtObject {
     property var portraits: ({})
     property var face: ({})
     readonly property var controls: face.controls ?? []
-    readonly property var circuits: ["Chime", "Edge", "Roar", "Bloom", "Forge"]
-    readonly property var captures: ["American Clean", "British Lead", "Modern High Gain", "Vintage Crunch"]
-    readonly property var captureSkins: ["american", "british", "modern", "sunset"]
     readonly property int circuit: face.circuit ?? 2
     readonly property string file: face.file ?? ""
     readonly property int artwork: {
@@ -32,46 +29,8 @@ QtObject {
             return 1;
         return 0;
     }
-    readonly property string skin: {
-        switch (kind) {
-        case "amp":
-            return circuits[circuit].toLowerCase();
-        case "capture":
-            return captureSkins[artwork];
-        case "compressor":
-            return "comp";
-        case "utility":
-        case "volume":
-        case "octaver":
-            return "boost";
-        case "eq":
-        case "gate":
-        case "limiter":
-            return "eq";
-        case "saturation":
-        case "distortion":
-        case "fuzz":
-            return "red";
-        case "tremolo":
-        case "phaser":
-            return "trem";
-        case "chorus":
-        case "flanger":
-        case "rotary":
-            return "chorus";
-        case "delay":
-        case "reverb":
-        case "cabinet":
-            return kind;
-        case "overdrive":
-            return "pedal";
-        case "input":
-        case "output":
-            return "jack";
-        default:
-            return "filter";
-        }
-    }
+    readonly property string skin: kind === "amp" ? RigIcons.circuits[circuit].toLowerCase()
+        : kind === "capture" ? RigIcons.captureSkins[artwork] : RigIcons.skin(kind)
 
     readonly property color paint: ({
             amp: RigIcons.amber,

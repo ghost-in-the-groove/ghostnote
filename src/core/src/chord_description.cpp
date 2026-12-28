@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/ascii.hpp>
 #include <ghostnote/core/chord_description.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/pitch.hpp>
@@ -29,20 +30,6 @@ constexpr int pitchClassOf(const ChordPitch& pitch) noexcept {
 
 constexpr bool isAsciiDigit(char ch) noexcept {
     return ch >= '0' && ch <= '9';
-}
-
-constexpr bool isAsciiSpace(char ch) noexcept {
-    return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n';
-}
-
-std::string_view trimAscii(std::string_view text) noexcept {
-    while (!text.empty() && isAsciiSpace(text.front())) {
-        text.remove_prefix(1);
-    }
-    while (!text.empty() && isAsciiSpace(text.back())) {
-        text.remove_suffix(1);
-    }
-    return text;
 }
 
 // Collapses spaces directly around a trailing slash-bass separator (e.g. "C / E" -> "C/E")

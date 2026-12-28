@@ -390,9 +390,10 @@ song panel lists them), `--issues` (validation's), within `--measures`,
 `--tracks` and `--section NAME`, then how many: each beat as
 `<track>[.<staff>] <measure> <beat>[ v<n>]:` and the beat in the notation, the
 beat counted from 0 as the `caret` step counts it. With `--json`:
-`{"sections", "outline": [{"measure", "name", "last", "tempo", "time",
+`{"sections", "outline": [{"measure", "name", "last", "tempo", "beat", "time",
 "key"}], "beats": [{"track", "staff", "measure", "voice", "beat", "text"}],
-"issues", "count"}`, `count` of every match, those of the page in the arrays.
+"issues", "count"}`, `count` of every match, those of the page in the arrays;
+an outline's `beat` is what its tempo counts, given when it is not a quarter.
 Asking for nothing, or a technique or section not in the song, fails with the
 names there are.
 

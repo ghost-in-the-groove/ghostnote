@@ -112,6 +112,22 @@ name = 'find_outline_json'
 run = '--json find {out}/find-outline.ghost --outline --section Solo'
 json = '{"outline":[{"measure":4,"name":"Solo","last":7,"tempo":126,"key":"A minor"},{"measure":6,"time":"3/4"}],"count":2}'
 
+# A tempo counted in another beat than the quarter says so, as `read` does.
+[[case]]
+name = 'find_outline_beat_song'
+run = 'edit --out {out}/find-outline-beat.ghost "add-track electric-guitar" "append-measures 4" "time 0 6/8" "tempo-from 2 60 beat 4."'
+makes = 'find-outline-beat.ghost'
+
+[[case]]
+name = 'find_outline_beat'
+run = 'find {out}/find-outline-beat.ghost --outline'
+stdout = '^measure 2: tempo 60 beat 4\.\n1 match\n$'
+
+[[case]]
+name = 'find_outline_beat_json'
+run = '--json find {out}/find-outline-beat.ghost --outline'
+json = '{"outline":[{"measure":2,"tempo":60,"beat":"4."}],"count":1}'
+
 [[case]]
 name = 'find_issues_song'
 run = 'edit --out {out}/find-issues.ghost "add-track electric-guitar" "append-measures 2" "write 0 1 4 6:0"'

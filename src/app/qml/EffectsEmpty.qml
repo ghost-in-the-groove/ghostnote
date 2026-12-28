@@ -50,9 +50,10 @@ Item {
     }
     implicitHeight: stacked ? place.height + gap + offers.implicitHeight : 0
     Component.onCompleted: refresh()
+    // Another channel, song or sound on the track, when what suits it differs.
     Connections {
-        target: root.desk
-        function onChannelChanged() { root.refresh(); }
+        target: root.editor
+        function onFamilyChanged() { root.refresh(); }
     }
 
     component Card: AbstractButton {

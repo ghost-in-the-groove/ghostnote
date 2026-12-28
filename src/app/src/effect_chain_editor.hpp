@@ -58,6 +58,9 @@ class EffectChainEditor : public EffectEditor {
     /// it), the `group` it is listed under, `about` (what it does) and `words`
     /// it is found by besides.
     Q_PROPERTY(QVariantList kinds READ kinds CONSTANT)
+    /// What plays through the chain, as startingPoints() names it, empty for
+    /// no chain: when it changes, what an empty chain offers does too.
+    Q_PROPERTY(QString family READ family NOTIFY familyChanged)
     /// The view kept from one run to the next: "<chain>:<identifier>" of the
     /// open effect ("track:3"), or empty for none. Setting it shows that
     /// chain and opens that effect.
@@ -79,6 +82,7 @@ public:
     }
     [[nodiscard]] static int most() noexcept { return static_cast<int>(core::kMaxEffects); }
     [[nodiscard]] static QVariantList kinds();
+    [[nodiscard]] QString family() const { return family_; }
 
     /// Puts an effect of `kind` (its name in the native format), every
     /// parameter at its default, before effect `at`, or at the end for -1:
@@ -135,6 +139,7 @@ signals:
     void chainChanged();
     void pinnedTrackChanged();
     void placeChanged();
+    void familyChanged();
 
 public:
     /// Presets are offered for a chain's effects (ADR-0457).
@@ -183,6 +188,7 @@ private:
     std::uint64_t pinnedNumber_ = 0; // the number of the track pinned (trackNumbers())
     QString chain_ = QStringLiteral("track");
     std::optional<core::ChainPlace> place_;
+    QString family_;
     std::uint64_t placeNumber_ = 0; // the number of the track of the place shown, 0 for a bus
     bool givenUp_ = false;          // what waits is of a track that went: edit() takes nothing
 };

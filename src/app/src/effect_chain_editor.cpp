@@ -245,13 +245,17 @@ const Family& familyOf(const QString& chain, const core::Track* track) {
     if (track != nullptr) {
         // The instrument as its picture tells it (ADR-0474).
         const QString kind = automaticIcon(*track);
+        // A synth bass is drawn as a synthesizer.
+        const bool bass = kind.endsWith(QLatin1String("bass")) ||
+                          (kind == QLatin1String("synth") &&
+                           core::generalMidiFamily(track->instrument().midiProgram) == "Bass");
         const auto one = [&](std::initializer_list<const char*> of) {
             return std::ranges::any_of(of, [&](const char* each) { return kind == each; });
         };
         name = kind.endsWith(QLatin1String("guitar")) ||
                        one({"ukulele", "mandolin", "banjo", "lute", "shamisen"})
                    ? "guitar"
-               : kind.endsWith(QLatin1String("bass"))                     ? "bass"
+               : bass                                                     ? "bass"
                : one({"drums", "cymbal", "tom", "drum-machine", "taiko"}) ? "drums"
                : one({"voice", "choir"})                                  ? "voice"
                                                                           : "other";
@@ -338,6 +342,16 @@ void EffectChainEditor::sync() {
         place_ = place;
         emit placeChanged();
     });
+    const QString family =
+        place ? QString::fromUtf8(
+                    familyOf(chain_, place->track ? &document_->editedSong()->track(*place->track)
+                                                  : nullptr)
+                        .name)
+              : QString();
+    if (family_ != family) {
+        family_ = family;
+        emit familyChanged();
+    }
 }
 
 template <typename Make>

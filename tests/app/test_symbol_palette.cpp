@@ -234,11 +234,21 @@ TEST_CASE("symbol palette: the symbol the pointer rests on is told, straight fro
 
 TEST_CASE("symbol palette: a symbol says its key, the one of a command that does the same too") {
     Palette test;
-    const auto over = [&](const char* name) {
+    const auto rest = [&](const char* name) {
         QQuickItem* cell = test.at(name);
         test.mouse(QEvent::MouseMove, cell->mapToScene({cell->width() / 2, cell->height() / 2}));
         test.settle();
-        return test.at("symbolTip")->property("key").toString();
+        return cell;
+    };
+    const auto over = [&](const char* name) {
+        QQuickItem* cell = rest(name);
+        QQuickItem* tip = test.at("symbolTip");
+        // The tip follows the cell once restTimer fires: later on a busy machine.
+        for (int tries = 0; tries < 40 && tip->property("over").value<QQuickItem*>() != cell;
+             ++tries) {
+            test.settle();
+        }
+        return tip->property("key").toString();
     };
     test.panel->setView(QStringLiteral("all"));
     test.settle();
@@ -259,7 +269,7 @@ TEST_CASE("symbol palette: a symbol says its key, the one of a command that does
     // is said there.
     test.panel->setView(QStringLiteral("cards"));
     test.settle();
-    over("symbol-vibrato");
+    rest("symbol-vibrato");
     const bool gone = test.goes("symbolTip");
     INFO(test.at("symbolTip")->property("said").toStringList().join(u' ').toStdString());
     CHECK(gone);

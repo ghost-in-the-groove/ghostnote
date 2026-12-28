@@ -27,7 +27,7 @@ constexpr auto kTools = std::to_array<Tool>({
     {"read", Kind::Read, "Compact measures, inclusive range.",
      R"({"first":{"type":"integer"},"last":{"type":"integer"},"tracks":{"type":"array","items":{"type":"integer"}},"from":{"type":"integer"},"maxBytes":{"type":"integer"},"json":{"type":"boolean"}})"},
     {"find", Kind::Read, "Match beats, sections or issues.",
-     R"({"notes":{"type":"string"},"technique":{"type":"string"},"sections":{"type":"boolean"},"section":{"type":"string"},"issues":{"type":"boolean"},"first":{"type":"integer"},"last":{"type":"integer"},"tracks":{"type":"array","items":{"type":"integer"}},"from":{"type":"integer"},"maxBytes":{"type":"integer"},"json":{"type":"boolean"}})"},
+     R"({"notes":{"type":"string"},"technique":{"type":"string"},"sections":{"type":"boolean"},"section":{"type":"string"},"outline":{"type":"boolean"},"issues":{"type":"boolean"},"first":{"type":"integer"},"last":{"type":"integer"},"tracks":{"type":"array","items":{"type":"integer"}},"from":{"type":"integer"},"maxBytes":{"type":"integer"},"json":{"type":"boolean"}})"},
     {"edit", Kind::Change, "Apply steps together or get help by section",
      R"({"steps":{"type":"array","items":{"type":"string"}},"help":{"type":"string"},"maxBytes":{"type":"integer"},"json":{"type":"boolean"}})"},
     {"play", Kind::Window, "Play a range at speed 0.25 to 2 or stop.",
@@ -289,19 +289,30 @@ Reply PreparedCall::execute(Host& host) const {
                 }
             }
             core::SongChanges details;
-            auto result = steps::changesReply(asJson_, original, scratch, state, limit_, &details);
             auto name = host.undoName();
             const auto commands = scratch.undoCount();
+            // What goes round the changes leaves them that much less room.
+            std::string after;
             if (asJson_) {
-                result = R"({"changes":)" + result + R"(,"undoName":)" +
-                         (commands ? quote(name) : "null") + R"(,"warnings":[)";
+                after = R"(,"undoName":)" + (commands ? quote(name) : "null") + R"(,"warnings":[)";
                 for (std::size_t i = 0; i < state.warnings.size(); ++i) {
                     if (i) {
-                        result += ',';
+                        after += ',';
                     }
-                    result += quote(state.warnings[i]);
+                    after += quote(state.warnings[i]);
                 }
-                result += "]}";
+                after += "]}";
+            } else {
+                for (const auto& warning : state.warnings) {
+                    after += "warning: " + warning + '\n';
+                }
+            }
+            constexpr std::string_view kBefore = R"({"changes":)";
+            const auto around = kBefore.size() + after.size() + name.size();
+            auto result = steps::changesReply(asJson_, original, scratch, state,
+                                              limit_ - std::min(limit_, around), &details);
+            if (asJson_) {
+                result.insert(0, kBefore);
             } else {
                 // Scratch history is private to this call. Report only the group a
                 // player can actually undo.
@@ -310,10 +321,8 @@ Reply PreparedCall::execute(Host& host) const {
                     result.replace(pos, result.find('\n', pos + 1) - pos,
                                    "\nundo: " + (commands ? name : "-"));
                 }
-                for (const auto& warning : state.warnings) {
-                    result += "warning: " + warning + '\n';
-                }
             }
+            result += after;
             if (commands) {
                 auto group =
                     std::make_unique<core::CommandGroup>(std::move(name), scratch.takeSteps());
@@ -324,27 +333,18 @@ Reply PreparedCall::execute(Host& host) const {
             reply = {contextHeader(host) + "\n" + songSummary(host.song())};
         } else if (const auto* args = std::get_if<RangeArgs>(&payload_)) {
             const auto& song = host.song();
-            if (args->tracks.size() > song.trackCount()) {
+            if (args->find.range.tracks.size() > song.trackCount()) {
                 return truncateReply({"Too many tracks", true}, limit_);
             }
-            steps::FindOptions opts;
+            steps::FindOptions opts = args->find;
             auto& range = opts.range;
             if (args->first || args->last) {
                 const auto lastFallback = song.measureCount() ? song.measureCount() - 1 : 0;
                 range.measures = {args->first.value_or(0), args->last.value_or(lastFallback)};
             }
-            range.tracks = args->tracks;
-            range.page = {.maxBytes = limit_, .from = args->from};
-            if (request_.name == "read") {
-                reply = replyOf(steps::readReply(song, range, asJson_));
-            } else {
-                opts.notes = args->notes;
-                opts.technique = args->technique;
-                opts.section = args->section;
-                opts.sections = args->sections;
-                opts.issues = args->issues;
-                reply = replyOf(steps::findReply(song, opts, asJson_));
-            }
+            range.page.maxBytes = limit_;
+            reply = replyOf(request_.name == "read" ? steps::readReply(song, range, asJson_)
+                                                    : steps::findReply(song, opts, asJson_));
         } else {
             reply = host.window(request_.name, arguments_);
         }
@@ -440,6 +440,7 @@ std::expected<PreparedCall, Reply> prepareTool(std::string_view name, std::strin
             }
         } else if (tool->name == "read" || tool->name == "find") {
             PreparedCall::RangeArgs rangeArgs;
+            steps::FindOptions& find = rangeArgs.find;
             if (auto* first = member(args, "first")) {
                 rangeArgs.first = number(first);
             }
@@ -447,23 +448,24 @@ std::expected<PreparedCall, Reply> prepareTool(std::string_view name, std::strin
                 rangeArgs.last = number(last);
             }
             if (auto* tracks = member(args, "tracks")) {
-                rangeArgs.tracks.reserve(yyjson_arr_size(tracks));
+                find.range.tracks.reserve(yyjson_arr_size(tracks));
                 auto it = yyjson_arr_iter_with(tracks);
                 while (auto* track = yyjson_arr_iter_next(&it)) {
                     const auto index = number(track);
-                    if (std::ranges::contains(rangeArgs.tracks, index)) {
+                    if (std::ranges::contains(find.range.tracks, index)) {
                         return std::unexpected(Reply{"Duplicate track", true});
                     }
-                    rangeArgs.tracks.push_back(index);
+                    find.range.tracks.push_back(index);
                 }
             }
-            rangeArgs.from = number(args, "from", 0);
+            find.range.page.from = number(args, "from", 0);
             if (tool->name == "find") {
-                rangeArgs.notes = text(member(args, "notes"));
-                rangeArgs.technique = text(member(args, "technique"));
-                rangeArgs.section = text(member(args, "section"));
-                rangeArgs.sections = yyjson_is_true(member(args, "sections"));
-                rangeArgs.issues = yyjson_is_true(member(args, "issues"));
+                find.notes = text(member(args, "notes"));
+                find.technique = text(member(args, "technique"));
+                find.section = text(member(args, "section"));
+                find.sections = yyjson_is_true(member(args, "sections"));
+                find.outline = yyjson_is_true(member(args, "outline"));
+                find.issues = yyjson_is_true(member(args, "issues"));
             }
             payload = std::move(rangeArgs);
         }

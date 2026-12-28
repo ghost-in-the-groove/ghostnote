@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include <ghostnote/steps/edit_steps.hpp>
+#include <ghostnote/steps/replies.hpp>
 #include <ghostnote/steps/song_changes.hpp>
 
 #include <cstddef>
@@ -76,13 +77,7 @@ private:
     struct RangeArgs {
         std::optional<std::size_t> first;
         std::optional<std::size_t> last;
-        std::vector<std::size_t> tracks;
-        std::size_t from = 0;
-        std::string notes;
-        std::string technique;
-        std::string section;
-        bool sections = false;
-        bool issues = false;
+        steps::FindOptions find; // and what `read` takes: its tracks and the page's start
     };
     struct EditArgs {
         // 1-based step index and requested measure count for growth checks against the live song.

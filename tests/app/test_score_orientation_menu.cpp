@@ -6,6 +6,7 @@
 #include "accessible_controls.hpp"
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
+#include "window.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QMetaObject>
@@ -438,4 +439,3 @@ TEST_CASE("StatusBar: integrates ScoreOrientationMenu beside view and zoom with 
 }
 
 #include "test_score_orientation_menu.moc"
-#include "window.hpp"

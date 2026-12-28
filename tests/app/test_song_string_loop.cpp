@@ -7,6 +7,7 @@
 
 #include "../../src/app/src/accessible_controls.hpp"
 #include "../../src/app/src/played_measures.hpp"
+#include "window.hpp"
 #include <QCoreApplication>
 #include <QEvent>
 #include <QMetaObject>
@@ -458,4 +459,3 @@ TEST_CASE("SongString loop handles: click-to-seek outside handles and keyboard s
 }
 
 #include "test_song_string_loop.moc"
-#include "window.hpp"

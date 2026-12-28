@@ -405,6 +405,7 @@ void LyricSheetModel::pour(const QString& text) {
     }
     const auto here = static_cast<std::size_t>(std::max(row_, 0));
     keepStart(here);
+    beforePour_ = this->text();
     core::PouredLyrics out = sheet_->pour(here, poured, caret());
     unplaced_.clear();
     for (const std::string& line : out.left) {
@@ -805,7 +806,12 @@ void LyricSheetModel::songChanged() {
     rebuild(true);
     emit markingChanged();
     emit hintChanged();
-    if (text() != before) {
+    const QString now = text();
+    if (now != before) {
+        if (now == beforePour_ && !unplaced_.isEmpty()) {
+            unplaced_.clear(); // its text undone, none of its lines is left over
+            emit unplacedChanged();
+        }
         emit textChanged();
         emit fieldReset(kEnd);
     }

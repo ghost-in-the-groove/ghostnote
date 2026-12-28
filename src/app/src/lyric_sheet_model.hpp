@@ -263,6 +263,8 @@ private:
     bool editing_ = false;
     QString said_;
     QStringList unplaced_;
+    /// The words there were before the text those are of was poured.
+    QString beforePour_;
     double position_ = -1.0;
     Played played_;
     mutable std::optional<std::vector<Moment>> moments_;

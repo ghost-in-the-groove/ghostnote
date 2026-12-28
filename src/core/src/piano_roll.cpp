@@ -219,14 +219,9 @@ void insertNoteInCanonicalOrder(Beat& beat, Note note, const Track& track, const
         return;
     }
     if (isDrumStaff(track, staff)) {
-        const auto pieces = drumPieces();
-        const auto laneOf = [&pieces](const Note& n) {
-            const auto found = std::ranges::find(pieces, drumLaneKey(n), &DrumPiece::key);
-            return static_cast<std::size_t>(found - pieces.begin());
-        };
-        const std::size_t lane = laneOf(note);
+        const std::size_t lane = drumLaneOrder(note);
         const auto lower = std::ranges::find_if(
-            beat.notes, [&](const Note& existing) { return laneOf(existing) > lane; });
+            beat.notes, [&](const Note& existing) { return drumLaneOrder(existing) > lane; });
         beat.notes.insert(lower, std::move(note));
         return;
     }

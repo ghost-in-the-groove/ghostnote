@@ -12,13 +12,13 @@
 #include "recovery_store.hpp"
 #include "score_document.hpp"
 #include "score_style_settings.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include "themes.hpp"
 #include "updates.hpp"
 #include "window_state.hpp"
 #include <QCoreApplication>
 #include <QDir>
-#include <QElapsedTimer>
 #include <QEvent>
 #include <QFileInfo>
 #include <QJSValue>
@@ -56,6 +56,7 @@ using ghostnote::app::ScoreDocument;
 using ghostnote::app::Themes;
 using ghostnote::app::Updates;
 using ghostnote::app::WindowState;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 
 QStringList& heardWarnings() {
@@ -93,16 +94,6 @@ struct WarningScope {
     }
     ~WarningScope() { qInstallMessageHandler(previousHandler()); }
 };
-
-template <typename Done>
-bool settle(Done done, int timeoutMs = 15000) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < timeoutMs) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-    return done();
-}
 
 QQuickItem* visualChild(QQuickItem* parent, const QString& objectName) {
     if (parent == nullptr) {

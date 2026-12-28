@@ -8,6 +8,7 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
+#include "../common/bravura.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -16,7 +17,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
@@ -40,7 +40,6 @@ using ghostnote::core::Staff;
 using ghostnote::core::Track;
 using ghostnote::core::Tuning;
 using ghostnote::notation::DisplayList;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::GlyphItem;
 using ghostnote::notation::layoutSystem;
 using ghostnote::notation::LineItem;
@@ -52,20 +51,11 @@ using ghostnote::notation::TextAlign;
 using ghostnote::notation::TextFace;
 using ghostnote::notation::TextItem;
 using ghostnote::notation::textWidth;
+using ghostnote::test::bravura;
 
 namespace {
 
 constexpr double kEpsilon = 1e-9;
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 Beat sing(NoteValue value = NoteValue::Quarter) {
     return Beat{.duration = Duration(value), .notes = {Note{.pitch = *Pitch::parse("B4")}}};

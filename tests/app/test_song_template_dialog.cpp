@@ -8,9 +8,9 @@
 #include <ghostnote/io/song_template_io.hpp>
 
 #include "accessible_controls.hpp"
+#include "settle.hpp"
 #include "song_template_chooser.hpp"
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QEvent>
 #include <QKeyEvent>
 #include <QMetaObject>
@@ -43,6 +43,7 @@ namespace {
 using ghostnote::app::AccessibleControls;
 using ghostnote::app::SongTemplateChooser;
 using ghostnote::app::tabStops;
+using ghostnote::app::testing::settle;
 
 QStringList& heardWarnings() {
     static QStringList warnings;
@@ -79,16 +80,6 @@ struct WarningScope {
     }
     ~WarningScope() { qInstallMessageHandler(previousHandler()); }
 };
-
-template <typename Done>
-bool settle(Done done, int timeoutMs = 15000) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < timeoutMs) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-    return done();
-}
 
 void sendKey(QQuickWindow* window, Qt::Key key, Qt::KeyboardModifiers mods = Qt::NoModifier) {
     QKeyEvent press(QEvent::KeyPress, key, mods);

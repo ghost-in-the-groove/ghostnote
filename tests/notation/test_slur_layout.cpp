@@ -6,17 +6,16 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
+#include "../common/bravura.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <filesystem>
 #include <iterator>
 #include <limits>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 using Catch::Matchers::WithinAbs;
@@ -34,26 +33,16 @@ using ghostnote::core::Staff;
 using ghostnote::core::Track;
 using ghostnote::notation::CurveItem;
 using ghostnote::notation::DisplayList;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::GlyphItem;
 using ghostnote::notation::layoutStaff;
 using ghostnote::notation::Point;
 using ghostnote::notation::Role;
 using ghostnote::notation::StaffLayoutOptions;
+using ghostnote::test::bravura;
 
 namespace {
 
 constexpr double kEpsilon = 1e-6;
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 // A beat of `pitch` (a rest when empty), slurred to the next when `slurred`.
 Beat beat(std::string_view pitch, bool slurred = false, NoteValue value = NoteValue::Quarter) {

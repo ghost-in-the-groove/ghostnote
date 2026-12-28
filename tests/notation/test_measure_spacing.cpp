@@ -8,13 +8,13 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
+#include "../common/bravura.hpp"
 #include "shared_pages.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <initializer_list>
 #include <memory>
 #include <span>
@@ -35,7 +35,6 @@ using ghostnote::core::Song;
 using ghostnote::core::Staff;
 using ghostnote::core::Track;
 using ghostnote::notation::DisplayList;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::layoutPages;
 using ghostnote::notation::MeasureBox;
 using ghostnote::notation::PageLayoutCache;
@@ -43,18 +42,9 @@ using ghostnote::notation::PageLayoutOptions;
 using ghostnote::notation::StaffSelection;
 using ghostnote::notation::SystemBox;
 using ghostnote::notation::test::values;
+using ghostnote::test::bravura;
 
 namespace {
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 // `count` 4/4 measures of `perMeasure` notes of `value` on each of `tracks`
 // one-staff tracks.

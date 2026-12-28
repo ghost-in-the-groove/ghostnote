@@ -10,6 +10,7 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
+#include "../common/bravura.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -17,7 +18,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <initializer_list>
 #include <optional>
 #include <span>
@@ -49,7 +49,6 @@ using ghostnote::notation::caretBox;
 using ghostnote::notation::caretColumn;
 using ghostnote::notation::ColumnBox;
 using ghostnote::notation::DisplayList;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::GapMark;
 using ghostnote::notation::gapMarks;
 using ghostnote::notation::layoutPages;
@@ -63,21 +62,12 @@ using ghostnote::notation::StaffSelection;
 using ghostnote::notation::StaffView;
 using ghostnote::notation::TextItem;
 using ghostnote::notation::writtenPlace;
+using ghostnote::test::bravura;
 
 namespace {
 
 constexpr double kEpsilon = 1e-9;
 constexpr double kLineSpace = 1.5;
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 Beat play(int string, int fret, NoteValue value = NoteValue::Quarter) {
     const Note note{.pitch = Pitch::fromMidi(Tuning::standardGuitar().midiAt(string, fret)),

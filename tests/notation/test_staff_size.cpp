@@ -7,6 +7,7 @@
 #include <ghostnote/notation/staff_layout.hpp>
 #include <ghostnote/notation/staff_size.hpp>
 
+#include "../common/bravura.hpp"
 #include "restacked.hpp"
 #include "shared_pages.hpp"
 #include <catch2/catch_test_macros.hpp>
@@ -14,7 +15,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <memory>
 #include <stdexcept>
 #include <vector>
@@ -33,7 +33,6 @@ using ghostnote::core::Staff;
 using ghostnote::core::TimeSignature;
 using ghostnote::core::Track;
 using ghostnote::core::Tuning;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::FittedPages;
 using ghostnote::notation::fittedStaffSpace;
 using ghostnote::notation::Flow;
@@ -61,18 +60,9 @@ using ghostnote::notation::widthOverflow;
 using ghostnote::notation::test::restacked;
 using ghostnote::notation::test::snappedTo;
 using ghostnote::notation::test::values;
+using ghostnote::test::bravura;
 
 namespace {
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 // `guitars` guitar tracks of `measures` measures, each playing four quarter
 // notes a measure across the strings.

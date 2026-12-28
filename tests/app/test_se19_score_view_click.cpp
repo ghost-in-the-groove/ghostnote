@@ -8,8 +8,8 @@
 
 #include "caret_editor.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QQmlComponent>
@@ -37,19 +37,10 @@ namespace {
 
 using ghostnote::app::CaretEditor;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::settle;
 using ghostnote::notation::DisplayList;
 using ghostnote::notation::Point;
 using ghostnote::notation::Role;
-
-template <typename Done>
-bool settle(Done done, int timeoutMs = 15000) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < timeoutMs) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-    return done();
-}
 
 QQuickItem* findItem(QQuickItem* root, const QString& objectName) {
     if (root == nullptr) {

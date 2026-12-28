@@ -10,6 +10,7 @@
 #include <ghostnote/notation/staff_layout.hpp>
 #include <ghostnote/notation/staff_size.hpp>
 
+#include "../common/bravura.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -40,7 +41,6 @@ using ghostnote::core::Tuning;
 using ghostnote::core::Tuplet;
 using ghostnote::notation::BeamItem;
 using ghostnote::notation::DisplayList;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::fittedStaffSpace;
 using ghostnote::notation::FontOutlines;
 using ghostnote::notation::GlyphItem;
@@ -63,20 +63,11 @@ using ghostnote::notation::TabRhythm;
 using ghostnote::notation::toPdf;
 using ghostnote::notation::TrackView;
 using ghostnote::notation::typicalSystemHeight;
+using ghostnote::test::bravura;
 
 namespace {
 
 constexpr double kEpsilon = 1e-9;
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 const FontOutlines& bravuraOutlines() {
     static const FontOutlines outlines = [] {

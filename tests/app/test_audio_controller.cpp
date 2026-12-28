@@ -27,6 +27,7 @@
 #include "rig_load.hpp"
 #include "rig_timings.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include "start_times.hpp"
 #include <QCoreApplication>
@@ -70,16 +71,6 @@ using ghostnote::audio::OutputDeviceChoice;
 using ghostnote::audio::OutputDeviceInfo;
 
 // Long enough for an export while every other core runs a test too.
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
-
 // Lets the interface thread run for `ms` milliseconds.
 void pump(int ms) {
     QElapsedTimer clock;
@@ -2463,6 +2454,7 @@ namespace gcore = ghostnote::core;
 using ghostnote::app::RigCosts;
 using ghostnote::app::RigEditor;
 using ghostnote::app::RigLoad;
+using ghostnote::app::testing::settle;
 
 // A song with a note whose track plays `held`, an editor showing it, and the
 // transport open: playing, once plays() is called. The editor asks for nothing

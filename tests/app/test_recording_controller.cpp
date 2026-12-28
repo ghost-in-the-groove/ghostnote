@@ -15,6 +15,7 @@
 #include "recording_lane.hpp"
 #include "recording_lane_item.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -57,6 +58,7 @@ using ghostnote::app::RecordingController;
 using ghostnote::app::RecordingLaneView;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::TimeAxis;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::audio::AudioFileFormat;
 using ghostnote::audio::AudioFileSettings;
@@ -101,16 +103,6 @@ QString pathToQString(const std::filesystem::path& path) {
 
 std::string pathToUtf8(const std::filesystem::path& path) {
     return pathToQString(path).toUtf8().toStdString();
-}
-
-template <typename Done>
-bool settle(Done done, int timeoutMs = 15000) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < timeoutMs) {
-        QCoreApplication::processEvents();
-    }
-    return done();
 }
 
 void pump(int ms) {

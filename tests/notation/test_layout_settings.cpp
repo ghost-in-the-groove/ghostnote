@@ -6,15 +6,14 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
+#include "../common/bravura.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
 #include <cstddef>
-#include <filesystem>
 #include <span>
 #include <stdexcept>
-#include <utility>
 #include <vector>
 
 using Catch::Matchers::WithinAbs;
@@ -30,7 +29,6 @@ using ghostnote::core::Song;
 using ghostnote::core::Staff;
 using ghostnote::core::Track;
 using ghostnote::notation::DisplayList;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::kA4;
 using ghostnote::notation::layoutPages;
 using ghostnote::notation::PageLayoutOptions;
@@ -38,18 +36,9 @@ using ghostnote::notation::pageOptions;
 using ghostnote::notation::StaffBox;
 using ghostnote::notation::StaffSelection;
 using ghostnote::notation::SystemBox;
+using ghostnote::test::bravura;
 
 namespace {
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 // `count` measures of eighth notes on each of `staves` treble staves of one
 // track: music that fills several systems of an A4 page.

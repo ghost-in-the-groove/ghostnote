@@ -8,9 +8,8 @@
 
 #include "caret_editor.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
-#include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QObject>
 #include <QPointF>
 #include <QRectF>
@@ -30,22 +29,13 @@ namespace {
 
 using ghostnote::app::CaretEditor;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::settle;
 using ghostnote::core::Caret;
 using ghostnote::notation::DisplayList;
 using ghostnote::notation::Point;
 using ghostnote::notation::Role;
 using Move = ScoreDocument::CaretMove;
 using View = ScoreDocument::View;
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 // A new song on `preset`, long enough for more than one system, laid out in the
 // view a new song of that instrument opens in: staff and tablature for a

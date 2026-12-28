@@ -10,6 +10,7 @@
 #include "effect_chain_editor.hpp"
 #include "meter_hub.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -55,17 +56,8 @@ namespace {
 using Catch::Approx;
 using ghostnote::app::EffectChainEditor;
 using ghostnote::app::MeterHub;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
-
-template <typename Done>
-bool settle(Done done, int timeoutMs = 15000) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < timeoutMs) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-    return done();
-}
 
 QQuickItem* shownItem(QQuickItem* item, const QString& name) {
     if (item->objectName() == name) {

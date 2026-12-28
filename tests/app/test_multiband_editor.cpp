@@ -13,9 +13,8 @@
 #include "rig_editor.hpp"
 #include "rig_strip.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
-#include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QString>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -31,6 +30,7 @@ using ghostnote::app::EffectChainEditor;
 using ghostnote::app::MultibandEditor;
 using ghostnote::app::RigEditor;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::core::ChainPlace;
 using P = ghostnote::core::MultibandParameter;
@@ -56,16 +56,6 @@ struct MultibandRig {
         return score.song()->effects(ChainPlace::ofTrack(0))[0].values;
     }
 };
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 // The share of the display's width where `hertz` stands.
 double shareOf(double hertz) {

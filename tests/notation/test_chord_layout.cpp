@@ -8,6 +8,7 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
+#include "../common/bravura.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -15,7 +16,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
@@ -39,7 +39,6 @@ using ghostnote::core::Staff;
 using ghostnote::core::Track;
 using ghostnote::core::Tuning;
 using ghostnote::notation::DisplayList;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::Glyph;
 using ghostnote::notation::GlyphItem;
 using ghostnote::notation::layoutSystem;
@@ -51,21 +50,12 @@ using ghostnote::notation::StaffView;
 using ghostnote::notation::TextAlign;
 using ghostnote::notation::TextItem;
 using ghostnote::notation::textWidth;
+using ghostnote::test::bravura;
 
 namespace {
 
 constexpr double kEpsilon = 1e-9;
 constexpr std::int8_t x = ChordDiagram::kMuted;
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 SharedOptional<ChordSymbol> chord(std::string name, std::optional<ChordDiagram> diagram = {}) {
     return SharedOptional(ChordSymbol{.name = std::move(name), .diagram = std::move(diagram)});

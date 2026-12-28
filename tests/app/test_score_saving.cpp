@@ -10,6 +10,7 @@
 
 #include "recovery_store.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include <QByteArray>
 #include <QCoreApplication>
@@ -40,17 +41,8 @@
 namespace {
 
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 // Lets the events run for `time`.
 void runFor(std::chrono::milliseconds time) {

@@ -20,12 +20,12 @@
 #include "document_set.hpp"
 #include "page_bands.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include "symbols_on.hpp"
 #include "track_draft.hpp"
 #include "track_numbers.hpp"
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QList>
 #include <QObject>
 #include <QRectF>
@@ -65,6 +65,7 @@ using ghostnote::app::ScoreDocument;
 using ghostnote::app::TrackDraft;
 using ghostnote::app::testing::kSongsToEdit;
 using ghostnote::app::testing::putSymbol;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::core::Beat;
 using ghostnote::core::Caret;
@@ -73,16 +74,6 @@ using ghostnote::core::Pitch;
 using ghostnote::core::SpellingPreference;
 using ghostnote::core::Tuning;
 using Move = ScoreDocument::CaretMove;
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 // A new song of eight empty measures on `preset`, the caret on its first beat.
 struct Editing {

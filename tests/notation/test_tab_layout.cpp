@@ -5,6 +5,7 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
+#include "../common/bravura.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -13,7 +14,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <iterator>
 #include <optional>
 #include <span>
@@ -45,7 +45,6 @@ using ghostnote::notation::BoundingBox;
 using ghostnote::notation::capHeight;
 using ghostnote::notation::CurveItem;
 using ghostnote::notation::DisplayList;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::Glyph;
 using ghostnote::notation::GlyphItem;
 using ghostnote::notation::layoutSystem;
@@ -57,22 +56,13 @@ using ghostnote::notation::StaffView;
 using ghostnote::notation::TextFace;
 using ghostnote::notation::TextItem;
 using ghostnote::notation::textWidth;
+using ghostnote::test::bravura;
 
 namespace {
 
 constexpr double kEpsilon = 1e-9;
 constexpr double kLineSpace = 1.5;
 constexpr double kFretSize = 1.8; // font size of fret numbers (ADR-0131)
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 // The note played at `fret` on `string` of a guitar in standard tuning.
 Note fretted(int string, int fret) {

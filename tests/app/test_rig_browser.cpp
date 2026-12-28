@@ -17,6 +17,7 @@
 #include "rig_editor.hpp"
 #include "rig_library.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -42,19 +43,10 @@ using ghostnote::app::RigCostReading;
 using ghostnote::app::RigEditor;
 using ghostnote::app::RigLibrary;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::testing::RemovedAfter;
 using ghostnote::testing::temporaryPath;
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 void pump(int milliseconds) {
     QElapsedTimer clock;

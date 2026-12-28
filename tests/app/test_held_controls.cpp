@@ -11,12 +11,12 @@
 #include "meter_hub.hpp"
 #include "rig_editor.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include "symbol_panel.hpp"
 #include "tempo_map_view.hpp"
 #include <QColor>
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QList>
 #include <QMetaObject>
@@ -59,18 +59,9 @@ using ghostnote::app::ScoreDocument;
 using ghostnote::app::SymbolPanel;
 using ghostnote::app::TempoMapGraph;
 using ghostnote::app::TempoMapModel;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::core::ChainPlace;
-
-template <typename Done>
-bool settle(Done done, int timeoutMs = 15000) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < timeoutMs) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-    return done();
-}
 
 QQuickItem* shownItem(QQuickItem* item, const QString& name) {
     if (item->objectName() == name) {

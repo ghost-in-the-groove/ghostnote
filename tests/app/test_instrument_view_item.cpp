@@ -19,6 +19,7 @@
 #include "instrument_view_item.hpp"
 #include "lower_panel.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include <QColor>
 #include <QCoreApplication>
@@ -52,6 +53,7 @@ using ghostnote::app::InstrumentView;
 using ghostnote::app::InstrumentViewKind;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::TimeAxis;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 
 bool sendMousePress(QQuickItem& item, const QPointF& pos, Qt::MouseButton button) {
@@ -68,16 +70,6 @@ bool hasInk(const QImage& image, QRgb background) {
         }
     }
     return false;
-}
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
 }
 
 void pump(int ms) {

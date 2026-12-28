@@ -7,10 +7,9 @@
 
 #include "effect_chain_editor.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include "utility_editor.hpp"
-#include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QString>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -23,6 +22,7 @@ using Catch::Approx;
 using ghostnote::app::EffectChainEditor;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::UtilityEditor;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::core::ChainPlace;
 using P = ghostnote::core::UtilityParameter;
@@ -47,16 +47,6 @@ struct UtilityRig {
         return score.song()->effects(ChainPlace::ofTrack(0))[0].values;
     }
 };
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 } // namespace
 

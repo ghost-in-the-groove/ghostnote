@@ -17,6 +17,7 @@
 #include "meter_bars_item.hpp"
 #include "meter_hub.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include <QAccessible>
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -60,18 +61,9 @@ using ghostnote::app::EffectChainEditor;
 using ghostnote::app::MeterHub;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::TrackPeakItem;
+using ghostnote::app::testing::settle;
 using ghostnote::core::TrackMix;
 using P = ghostnote::core::UtilityParameter;
-
-template <typename Done>
-bool settle(Done done, int timeoutMs = 15000) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < timeoutMs) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 QQuickItem* findItem(QQuickItem* root, const QString& name) {
     if (root == nullptr) {

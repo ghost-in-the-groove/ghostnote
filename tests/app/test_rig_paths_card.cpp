@@ -16,6 +16,7 @@
 #include "rig_costs.hpp"
 #include "rig_editor.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include <QAccessible>
 #include <QAccessibleInterface>
 #include <QCoreApplication>
@@ -47,18 +48,9 @@ namespace core = ghostnote::core;
 using ghostnote::app::RigCosts;
 using ghostnote::app::RigEditor;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::settle;
 using ghostnote::audio::OutputDeviceChoice;
 using ghostnote::audio::OutputDeviceInfo;
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 void pump(int ms) {
     QElapsedTimer clock;

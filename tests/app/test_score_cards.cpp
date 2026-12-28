@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The cards that float over the score stay inside the view, however narrow
 // the window leaves it.
-#include <QCoreApplication>
-#include <QElapsedTimer>
+#include "settle.hpp"
 #include <QMetaObject>
 #include <QObject>
 #include <QQmlApplicationEngine>
@@ -13,21 +12,11 @@
 #include <QTemporaryDir>
 #include <catch2/catch_test_macros.hpp>
 
+using ghostnote::app::testing::settle;
+
 Q_IMPORT_QML_PLUGIN(Ghostnote_AppPlugin)
 
-namespace {
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-    return done();
-}
-
-} // namespace
+namespace {} // namespace
 
 TEST_CASE("score cards: the text card fits a narrow window", "[app][text]") {
     const QTemporaryDir dir;

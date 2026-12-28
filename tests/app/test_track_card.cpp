@@ -14,11 +14,10 @@
 #include "effect_chain_editor.hpp"
 #include "meter_hub.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include "track_card.hpp"
 #include "track_card_items.hpp"
-#include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QString>
@@ -39,20 +38,11 @@ using ghostnote::app::MeterHub;
 using ghostnote::app::MeterLevels;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::TrackCard;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::core::ChainPlace;
 using ghostnote::core::EqBand;
 using ghostnote::core::EqShape;
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 // A new song whose first track's card is in sight.
 struct CardRig {

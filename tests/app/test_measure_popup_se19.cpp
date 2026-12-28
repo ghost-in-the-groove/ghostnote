@@ -6,8 +6,8 @@
 #include "accessible_controls.hpp"
 #include "caret_editor.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QKeyEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -27,16 +27,7 @@ namespace {
 using ghostnote::app::AccessibleControls;
 using ghostnote::app::CaretEditor;
 using ghostnote::app::ScoreDocument;
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-    return done();
-}
+using ghostnote::app::testing::settle;
 
 QQuickItem* findItem(QQuickItem* root, const QString& objectName) {
     if (root == nullptr) {

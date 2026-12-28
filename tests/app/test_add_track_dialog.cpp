@@ -13,11 +13,11 @@
 #include "instrument_choices.hpp"
 #include "panel_layout.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include "track_draft.hpp"
 #include <QColor>
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QKeyEvent>
@@ -64,6 +64,7 @@ using ghostnote::app::InstrumentChoices;
 using ghostnote::app::PanelLayout;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::TrackDraft;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 
 QStringList& heardWarnings() {
@@ -101,16 +102,6 @@ struct WarningScope {
     }
     ~WarningScope() { qInstallMessageHandler(previousHandler()); }
 };
-
-template <typename Done>
-bool settle(Done done, int timeoutMs = 15000) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < timeoutMs) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-    return done();
-}
 
 QQuickItem* visualChild(QQuickItem* parent, const QString& objectName) {
     if (parent == nullptr) {

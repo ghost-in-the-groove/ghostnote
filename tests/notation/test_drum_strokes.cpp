@@ -10,30 +10,20 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
+#include "../common/bravura.hpp"
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <filesystem>
 #include <span>
-#include <utility>
 #include <vector>
 
 namespace core = ghostnote::core;
 namespace notation = ghostnote::notation;
+using ghostnote::test::bravura;
 
 namespace {
-
-const notation::EngravingFont& bravura() {
-    static const notation::EngravingFont font = [] {
-        auto loaded = notation::EngravingFont::fromMetadataFile(
-            std::filesystem::path(GHOSTNOTE_FONT_DIR) / "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 // One measure of quarter notes, each the stroke `ids` say; a note carries the
 // stroke when its key alone is not enough.

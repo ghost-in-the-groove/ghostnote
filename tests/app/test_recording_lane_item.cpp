@@ -12,6 +12,7 @@
 #include "recording_lane.hpp"
 #include "recording_lane_item.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include <QColor>
 #include <QCoreApplication>
@@ -43,6 +44,7 @@ using ghostnote::app::LowerLanes;
 using ghostnote::app::RecordingLaneView;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::TimeAxis;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::audio::PeakPair;
 using ghostnote::audio::RecordingPeaks;
@@ -102,16 +104,6 @@ bool hasInk(const QImage& image, QRgb background) {
         }
     }
     return false;
-}
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
 }
 
 void pump(int ms) {

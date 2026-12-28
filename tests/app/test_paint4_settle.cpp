@@ -5,9 +5,8 @@
 #include "score_document.hpp"
 #include "score_page.hpp"
 #include "score_painter.hpp"
+#include "settle.hpp"
 #include <QColor>
-#include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QImage>
 #include <QQuickWindow>
 #include <QSizeF>
@@ -26,6 +25,7 @@ using ghostnote::app::ScoreDocument;
 using ghostnote::app::ScoreFonts;
 using ghostnote::app::ScorePage;
 using ghostnote::app::ScorePainter;
+using ghostnote::app::testing::settle;
 using ghostnote::notation::BeamItem;
 using ghostnote::notation::CurveItem;
 using ghostnote::notation::DisplayList;
@@ -41,16 +41,6 @@ using ghostnote::notation::TextItem;
 namespace {
 
 const std::filesystem::path kFonts = GHOSTNOTE_FONT_DIR;
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 const ScorePainter& testPainter() {
     static const ScorePainter painter(

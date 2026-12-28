@@ -6,8 +6,7 @@
 #include <ghostnote/io/native_format.hpp>
 
 #include "score_document.hpp"
-#include <QCoreApplication>
-#include <QElapsedTimer>
+#include "settle.hpp"
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -20,6 +19,7 @@
 
 using ghostnote::app::PageIssues;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::settle;
 using ghostnote::core::Beat;
 using ghostnote::core::Clef;
 using ghostnote::core::Duration;
@@ -33,16 +33,6 @@ using ghostnote::core::TimeSignature;
 using ghostnote::core::Track;
 
 namespace {
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 // `count` measures of 32/4, each of 128 sixteenths with accidentals: each is
 // wider than an A4 page and a system of its own.

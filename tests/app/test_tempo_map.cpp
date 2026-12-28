@@ -9,11 +9,11 @@
 
 #include "audio_controller.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "tempo_map_model.hpp"
 #include "tempo_map_view.hpp"
 #include <QAbstractItemModel>
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QQmlComponent>
@@ -47,16 +47,7 @@ using ghostnote::app::TempoMapSnapshot;
 using ghostnote::app::tempoPointDragBounds;
 using ghostnote::app::TempoTransition;
 using ghostnote::app::transitionShortLabel;
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-    return done();
-}
+using ghostnote::app::testing::settle;
 
 class NullDevice final : public ghostnote::audio::OutputDevice {
 public:

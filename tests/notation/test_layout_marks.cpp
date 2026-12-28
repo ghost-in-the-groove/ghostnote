@@ -11,13 +11,13 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
+#include "../common/bravura.hpp"
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <utility>
 #include <vector>
 
@@ -39,7 +39,6 @@ using ghostnote::core::Staff;
 using ghostnote::core::Track;
 using ghostnote::core::Tuning;
 using ghostnote::notation::DisplayList;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::LayoutMark;
 using ghostnote::notation::LayoutMarkKind;
 using ghostnote::notation::layoutMarks;
@@ -48,18 +47,9 @@ using ghostnote::notation::markKindName;
 using ghostnote::notation::StaffSelection;
 using ghostnote::notation::StaffView;
 using ghostnote::notation::SystemBox;
+using ghostnote::test::bravura;
 
 namespace {
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 Beat sing(const char* pitch) {
     return Beat{.duration = Duration(NoteValue::Quarter),

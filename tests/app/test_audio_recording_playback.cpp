@@ -17,6 +17,7 @@
 #include "recording_controller.hpp"
 #include "recording_lane_item.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QString>
@@ -49,6 +50,7 @@ namespace {
 using Catch::Approx;
 using ghostnote::app::RecordingController;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::settle;
 using ghostnote::audio::AudioFileFormat;
 using ghostnote::audio::AudioFileSettings;
 using ghostnote::audio::AudioSource;
@@ -89,16 +91,6 @@ struct TempDir {
 
 QString pathToQString(const std::filesystem::path& path) {
     return QString::fromStdU16String(path.u16string());
-}
-
-template <typename Done>
-bool settle(Done done, int timeoutMs = 15000) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < timeoutMs) {
-        QCoreApplication::processEvents();
-    }
-    return done();
 }
 
 void pump(int ms) {

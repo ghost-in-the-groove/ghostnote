@@ -10,9 +10,8 @@
 
 #include "pedal_controller.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
-#include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QObject>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -34,6 +33,7 @@ Q_IMPORT_QML_PLUGIN(Ghostnote_AppPlugin)
 
 namespace {
 
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 namespace core = ghostnote::core;
 
@@ -64,16 +64,6 @@ void collectWarnings(QtMsgType type, const QMessageLogContext& context, const QS
     if (previousHandler() != nullptr) {
         previousHandler()(type, context, message);
     }
-}
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-    return done();
 }
 
 QQuickItem* visualChild(QQuickItem* parent, const QString& objectName) {

@@ -9,6 +9,7 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
+#include "../common/bravura.hpp"
 #include "../common/song_edits.hpp"
 #include "../temporary_path.hpp"
 #include "shared_pages.hpp"
@@ -43,7 +44,6 @@ using ghostnote::core::Song;
 using ghostnote::core::Staff;
 using ghostnote::core::Track;
 using ghostnote::notation::DisplayList;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::Glyph;
 using ghostnote::notation::GlyphItem;
 using ghostnote::notation::LayoutIssue;
@@ -66,16 +66,6 @@ using ghostnote::notation::TrackView;
 using ghostnote::notation::test::values;
 
 namespace {
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 /// A page with one system of two measures, its top staff line at y = 10.
 DisplayList page() {
@@ -461,6 +451,7 @@ using ghostnote::core::Grace;
 using ghostnote::core::HarmonicKind;
 using ghostnote::core::Tuning;
 using ghostnote::notation::StaffView;
+using ghostnote::test::bravura;
 
 // A whole note of each of `names`, as a chord.
 Beat whole(std::initializer_list<std::string_view> names) {

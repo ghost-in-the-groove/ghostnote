@@ -5,8 +5,8 @@
 // defaults, and remembered presets and overrides reload into the picker.
 #include "accessible_controls.hpp"
 #include "key_map.hpp"
+#include "settle.hpp"
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QEvent>
 #include <QKeyEvent>
 #include <QKeySequence>
@@ -34,6 +34,7 @@ namespace {
 
 using ghostnote::app::AccessibleControls;
 using ghostnote::app::KeyMap;
+using ghostnote::app::testing::settle;
 
 QStringList& heardWarnings() {
     static QStringList warnings;
@@ -70,16 +71,6 @@ struct WarningScope {
     }
     ~WarningScope() { qInstallMessageHandler(previousHandler()); }
 };
-
-template <typename Done>
-bool settle(Done done, int timeoutMs = 15000) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < timeoutMs) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-    return done();
-}
 
 QQuickItem* visualChild(QQuickItem* parent, const QString& objectName) {
     if (parent == nullptr) {

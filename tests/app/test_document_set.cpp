@@ -9,10 +9,9 @@
 #include "document_set.hpp"
 #include "recovery_store.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include <QClipboard>
-#include <QCoreApplication>
 #include <QDir>
-#include <QElapsedTimer>
 #include <QFile>
 #include <QGuiApplication>
 #include <QList>
@@ -32,17 +31,8 @@ namespace {
 using ghostnote::app::DocumentSet;
 using ghostnote::app::RecoveryStore;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::settle;
 using Move = ScoreDocument::CaretMove;
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 QUrl corpus(const char* file) {
     return QUrl::fromLocalFile(QStringLiteral(GHOSTNOTE_CORPUS_DIR "/gp/") +

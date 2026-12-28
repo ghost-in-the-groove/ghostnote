@@ -6,6 +6,7 @@
 #include <ghostnote/notation/pdf.hpp>
 #include <ghostnote/notation/smufl.hpp>
 
+#include "../common/bravura.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -24,7 +25,6 @@ using Catch::Matchers::WithinAbs;
 using ghostnote::notation::BeamItem;
 using ghostnote::notation::CurveItem;
 using ghostnote::notation::DisplayList;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::FontOutlines;
 using ghostnote::notation::Glyph;
 using ghostnote::notation::GlyphItem;
@@ -37,6 +37,7 @@ using ghostnote::notation::Role;
 using ghostnote::notation::TextAlign;
 using ghostnote::notation::TextFace;
 using ghostnote::notation::TextItem;
+using ghostnote::test::bravura;
 
 namespace {
 
@@ -44,16 +45,6 @@ const FontOutlines& outlines() {
     static const FontOutlines font = [] {
         auto loaded =
             FontOutlines::fromFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) / "Bravura.otf");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
         REQUIRE(loaded.has_value());
         return *std::move(loaded);
     }();

@@ -2,6 +2,7 @@
 #include "caret_editor.hpp"
 #include "score_document.hpp"
 #include "score_page.hpp"
+#include "settle.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QPointer>
@@ -17,18 +18,9 @@
 
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::ScorePage;
+using ghostnote::app::testing::settle;
 
 namespace {
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 // QML repeaters and loaders may own the objects separately from the visual
 // tree. Look for the staff actually attached to the view.

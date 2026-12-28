@@ -9,9 +9,9 @@
 #include "audio_controller.hpp"
 #include "played_measures.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QMetaObject>
 #include <QObject>
 #include <QQmlApplicationEngine>
@@ -40,6 +40,7 @@ namespace {
 
 using ghostnote::app::PlayedMeasures;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::audio::Sequence;
 using ghostnote::core::Song;
@@ -72,16 +73,6 @@ std::vector<double> numbers(const QVariantList& list) {
         out.push_back(item.toDouble());
     }
     return out;
-}
-
-template <typename Done>
-bool settle(Done done, int timeoutMs = 30000) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < timeoutMs) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-    return done();
 }
 
 QQuickItem* findItem(QQuickItem* root, const QString& objectName) {

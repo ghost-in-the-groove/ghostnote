@@ -9,6 +9,7 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
+#include "../common/bravura.hpp"
 #include "../common/song_edits.hpp"
 #include "shared_pages.hpp"
 #include <catch2/catch_test_macros.hpp>
@@ -42,7 +43,6 @@ using ghostnote::core::Tempo;
 using ghostnote::core::TempoChange;
 using ghostnote::core::Track;
 using ghostnote::notation::DisplayList;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::layoutPages;
 using ghostnote::notation::PageLayoutCache;
 using ghostnote::notation::PageLayoutOptions;
@@ -51,19 +51,10 @@ using ghostnote::notation::SharedPages;
 using ghostnote::notation::StaffSelection;
 using ghostnote::notation::TrackView;
 using ghostnote::notation::test::values;
+using ghostnote::test::bravura;
 using ghostnote::test::edit;
 
 namespace {
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 // A corpus file played through until it has at least `measures` measures, so
 // that its pages hold enough systems to reuse.

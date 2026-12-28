@@ -9,9 +9,8 @@
 #include "audio_controller.hpp"
 #include "chord_positions_model.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include <QAbstractItemModel>
-#include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QVariantList>
 #include <QVariantMap>
 #include <catch2/catch_test_macros.hpp>
@@ -25,16 +24,7 @@ namespace {
 
 using ghostnote::app::ChordPositionsModel;
 using ghostnote::app::ScoreDocument;
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-    return done();
-}
+using ghostnote::app::testing::settle;
 
 class NullDevice final : public ghostnote::audio::OutputDevice {
 public:

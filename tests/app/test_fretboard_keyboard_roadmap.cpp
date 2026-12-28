@@ -20,6 +20,7 @@
 #include "meter_hub.hpp"
 #include "panel_layout.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include "symbols_on.hpp"
 #include "window_state.hpp"
@@ -72,6 +73,7 @@ using ghostnote::app::ScoreDocument;
 using ghostnote::app::TimeAxis;
 using ghostnote::app::WindowState;
 using ghostnote::app::testing::putSymbol;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::app::testing::takeSymbol;
 
@@ -131,16 +133,6 @@ bool sendLeftPress(QQuickItem& item, const QPointF& pos) {
     QMouseEvent event(QEvent::MouseButtonPress, pos, pos, Qt::LeftButton, Qt::LeftButton,
                       Qt::NoModifier);
     return QCoreApplication::sendEvent(&item, &event);
-}
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
 }
 
 void pump(int ms) {

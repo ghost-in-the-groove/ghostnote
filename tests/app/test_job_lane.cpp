@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include <QCoreApplication>
-#include <QElapsedTimer>
+#include "settle.hpp"
 #include <QObject>
 #include <QThread>
 #include <QThreadPool>
@@ -15,20 +14,11 @@
 
 using ghostnote::app::JobLane;
 using ghostnote::app::LaneWork;
+using ghostnote::app::testing::settle;
 
 namespace {
 
 // Processes events until `done` holds or five seconds have gone by.
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
-
 // Holds the jobs that wait on it until open() is called.
 class Gate {
 public:

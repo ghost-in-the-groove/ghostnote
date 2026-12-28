@@ -33,10 +33,18 @@ def run(cli: pathlib.Path, *args: str) -> str:
     return done.stdout.decode("utf-8")
 
 
-def menu_items(main: str) -> tuple[set[str], int]:
+def panel_ids(names: str) -> dict[str, str]:
+    """The command of each panel, by the panel's name (PanelNames.command())."""
+    body = names[names.index("function command("):]
+    return dict(re.findall(r'case "([^"]+)":\s*return "([^"]+)"', body))
+
+
+def menu_items(main: str, panels: dict[str, str]) -> tuple[set[str], int]:
     """The `command:` ids of the menu items, and how many items have none. One
-    that only draws others is none of its own, as in the palette."""
-    ids: set[str] = set()
+    that only draws others is none of its own, as in the palette. A panel's row
+    has the command of its panel."""
+    ids = {panels[name] for name in
+           re.findall(r'\bPanelAct \{[^{}]*?\bpanel: "([^"]+)"', main)}
     unnamed = 0
     for match in re.finditer(r"\n( *)(?:\w+: )?(?:AppMenuItem|MenuAct) \{", main):
         indent = match.group(1)
@@ -106,7 +114,8 @@ PIANO_ROLL_WINDOW_COMMANDS = {
 def main() -> int:
     build, qml = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
     cli = cli_path(build)
-    menus, unnamed = menu_items((qml / "Main.qml").read_text(encoding="utf-8"))
+    menus, unnamed = menu_items((qml / "Main.qml").read_text(encoding="utf-8"),
+                                panel_ids((qml / "PanelNames.qml").read_text(encoding="utf-8")))
     palette = palette_ids((qml / "CommandPalette.qml").read_text(encoding="utf-8"))
     # What the palette lists as symbols is what the catalogue has.
     if "symbol.*" in palette:

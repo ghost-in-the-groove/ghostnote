@@ -110,9 +110,9 @@ struct ColumnInk {
     core::Fraction longest; // longest note starting here
     double left = 0.0;
     double right = 0.0;
-    MarkInk chord;     // the chord symbol above (ADR-0080)
-    MarkInk syllables; // under it, with the hyphens after them (ADR-0084)
-    MarkInk pedal;     // "Ped.", a change's notch or the end of its line (ADR-0092)
+    MarkInk chord{};     // the chord symbol above (ADR-0080)
+    MarkInk syllables{}; // under it, with the hyphens after them (ADR-0084)
+    MarkInk pedal{};     // "Ped.", a change's notch or the end of its line (ADR-0092)
     // Room before the column (ADR-0152), quarter staff spaces: see roomOf().
     std::int8_t room = 0;
 };

@@ -4,6 +4,7 @@
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/string_choice.hpp>
 #include <ghostnote/core/validation.hpp>
 
 #include <catch2/catch_test_macros.hpp>
@@ -383,6 +384,56 @@ TEST_CASE("Piano roll: removeRollNote turns last note to rest and clears tied ch
 
     doc.undo();
     CHECK(doc.song() == beforeRemove);
+}
+
+TEST_CASE("Piano roll: a note goes to the string the staff would write it on",
+          "[core][piano-roll][strings]") {
+    const auto fretted = [](int string, int fret) {
+        return Note{.pitch = Pitch::fromMidi(
+                        Tuning::standardGuitar().openString(string).midiNumber() + fret),
+                    .position = FretPosition{.string = static_cast<std::int8_t>(string),
+                                             .fret = static_cast<std::int8_t>(fret)}};
+    };
+    const auto placeOf = [](const Document& doc, std::size_t measure, std::size_t beat) {
+        return *doc.song()
+                    .track(0)
+                    .staff(0)
+                    .measure(measure)
+                    .voices[0]
+                    .beats.at(beat)
+                    .notes.front()
+                    .position;
+    };
+
+    SECTION("not on the one another voice sounds on") {
+        Song song = makeSong("electric-guitar", 1);
+        song.track(0).staff(0).measure(0).voices[1].beats = {
+            Beat{.duration = kWhole, .notes = {fretted(1, 5)}}};
+        Document doc(std::move(song));
+        applyEntry(doc, addRollNote(doc.song(), RollPlace{}, 67, kQuarter)); // G4
+        CHECK(placeOf(doc, 0, 0) == FretPosition{.string = 2, .fret = 8});
+    }
+    SECTION("where the hand was left") {
+        Song song = makeSong("electric-guitar", 1);
+        song.track(0).staff(0).measure(0).voices[0].beats = {
+            Beat{.duration = kQuarter, .notes = {fretted(3, 9)}}};
+        Document doc(std::move(song));
+        applyEntry(
+            doc, addRollNote(doc.song(), RollPlace{.offset = Fraction(1, 4)}, 62, kQuarter)); // D4
+        CHECK(placeOf(doc, 0, 1) == FretPosition{.string = 3, .fret = 7});
+        const StringPlan staff = planString(doc.song(), {.beat = 2}, Pitch::fromMidi(62), false);
+        CHECK(staff.position == FretPosition{.string = 3, .fret = 7});
+    }
+    SECTION("where the hand goes next, with nothing before") {
+        Song song = makeSong("electric-guitar", 2);
+        song.track(0).staff(0).measure(1).voices[0].beats = {
+            Beat{.duration = kQuarter, .notes = {fretted(3, 9)}}};
+        Document doc(std::move(song));
+        applyEntry(doc, addRollNote(doc.song(), RollPlace{}, 62, kQuarter));
+        CHECK(placeOf(doc, 0, 0) == FretPosition{.string = 3, .fret = 7});
+        CHECK(planString(doc.song(), {}, Pitch::fromMidi(62), false).position ==
+              FretPosition{.string = 3, .fret = 7});
+    }
 }
 
 TEST_CASE("Piano roll: shiftNoteString moves note and ties across strings and handles refusals",

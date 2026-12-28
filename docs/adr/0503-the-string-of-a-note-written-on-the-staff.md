@@ -84,8 +84,11 @@ is missing and fills it. With two voices or more the badge stays.
   (`tests/core/test_string_choice.cpp`).
 - `StaffCaret` holds what is not written yet: the note, the string asked for and the
   part of the neck. The document still holds the beat, the voice and the edit.
-- The proposal looks at the notes before and after, up to the reach of ADR-0196, not
-  at the whole song: a passage entered from its middle may want `optimize fretting`
+- Since 2026-12-28 a note put or moved on the piano roll takes its string by the
+  same measure: the hand as the notes before left it, the effort from there, and
+  no string another voice sounds on while there is another.
+- The proposal looks at the notes before (at the next ones when there are none),
+  up to the reach of ADR-0196, not at the whole song: a passage entered from its middle may want `optimize fretting`
   later.
 - Changes the string rule of ADR-0200 on the notation, and a digit on the staff and
   the break by a drag of ADR-0491.

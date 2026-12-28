@@ -31,6 +31,7 @@
 #include <QString>
 #include <QStringList>
 #include <QVariant>
+#include <QWheelEvent>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -214,6 +215,20 @@ struct StripHarness {
 };
 
 } // namespace
+
+TEST_CASE("Rig strip: a swipe that is mostly down scrolls by all of it", "[app][rig][qml]") {
+    StripHarness h;
+    h.strip->setWidth(320.0);
+    QQuickItem* const cards = findItem(h.strip, QStringLiteral("rigCards"));
+    REQUIRE(cards != nullptr);
+    REQUIRE(settle([&] { return cards->property("contentWidth").toReal() > 420.0; }));
+    REQUIRE(cards->property("contentX").toReal() == 0.0);
+    const QPointF edge = cards->mapToScene(QPointF(3, 3)); // beside the cards, on no knob
+    QWheelEvent wheel(edge, edge, QPoint(), QPoint(-8, -120), Qt::NoButton, Qt::NoModifier,
+                      Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(&h.window, &wheel);
+    CHECK(cards->property("contentX").toReal() == 60.0);
+}
 
 TEST_CASE("Rig paths card: shows parallel path costs when made and hides when unwanted or bypassed",
           "[app][rig][costs][qml]") {

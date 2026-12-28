@@ -2,6 +2,7 @@
 // Written tempo map opened from the transport BPM readout (SE-22, SE-23, SE-24).
 #include <ghostnote/audio/output_device.hpp>
 #include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tempo_map.hpp>
@@ -1172,4 +1173,15 @@ TEST_CASE("Tempo map: inline transitions, zoom, undo and the shared play button"
     REQUIRE(QMetaObject::invokeMethod(popover, "close"));
     REQUIRE(settle([&] { return !popover->property("opened").toBool(); }));
     checkNoWarnings();
+}
+
+TEST_CASE("tempo map: the measure popup draws the beat a tempo counts, a 64th too",
+          "[app][tempo]") {
+    ScoreDocument document;
+    document.newSong(QStringLiteral("electric-guitar"));
+    REQUIRE(document.executeEdit(
+        std::make_unique<ghostnote::core::SetStartTempo>(ghostnote::core::Tempo(
+            90.0, ghostnote::core::Duration(ghostnote::core::NoteValue::SixtyFourth)))));
+    CHECK(document.caretTempo().value(QStringLiteral("symbol")).toString() ==
+          QStringLiteral("\uECAD"));
 }

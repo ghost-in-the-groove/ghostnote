@@ -59,6 +59,7 @@
 #include "score_common.hpp"
 #include "score_style.hpp"
 #include "score_style_settings.hpp"
+#include "tempo_map_model.hpp"
 #include "track_draft.hpp"
 #include "track_icons.hpp"
 #include "translations.hpp"
@@ -3327,6 +3328,8 @@ QVariantMap ScoreDocument::tempoAt(int measure) const {
     tempo.insert(QStringLiteral("bpm"), inForce.bpm());
     tempo.insert(QStringLiteral("beat"), denominatorOf(inForce.beatUnit().value()));
     tempo.insert(QStringLiteral("dotted"), inForce.beatUnit().dots() > 0);
+    tempo.insert(QStringLiteral("symbol"), beatUnitSymbol(denominatorOf(inForce.beatUnit().value()),
+                                                          inForce.beatUnit().dots() > 0));
     tempo.insert(QStringLiteral("own"), std::ranges::any_of(song.measureHeader(m).tempoChanges,
                                                             [](const core::TempoChange& change) {
                                                                 return change.offset ==

@@ -152,14 +152,8 @@ Item {
 
     // The wheel scrolls the sections when they do not fit; presses go through
     // to the cards. Declared under them, so a knob takes the wheel first.
-    MouseArea {
-        anchors.fill: scroller
-        acceptedButtons: Qt.NoButton
-        onWheel: wheel => {
-            const delta = wheel.angleDelta.x !== 0 ? wheel.angleDelta.x : wheel.angleDelta.y;
-            const most = Math.max(0, scroller.contentWidth - scroller.width);
-            scroller.contentX = Math.max(0, Math.min(most, scroller.contentX - delta / 2));
-        }
+    SidewaysWheel {
+        view: scroller
     }
 
     Flickable {

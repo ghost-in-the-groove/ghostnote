@@ -32,6 +32,7 @@
 #include <QVariant>
 #include <QVariantList>
 #include <QVariantMap>
+#include <QWheelEvent>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <lower_panel.hpp>
@@ -43,7 +44,9 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 using Catch::Approx;
@@ -1193,6 +1196,89 @@ TEST_CASE("Lower panel: at any width the header shows its tabs, its tools and it
     // the words are wide.
     alone.panel->setWidth(3000);
     CHECK(head->property("level").toInt() == 0);
+}
+
+TEST_CASE("Lower panel: the instrument's tab is as wide for every instrument", "[app][lower]") {
+    PanelAlone alone;
+    auto& score = alone.edited.score;
+    for (const char* preset : {"voice", "drum-kit", "piano", "trumpet"}) {
+        score.addTrack(QString::fromLatin1(preset));
+        REQUIRE(alone.edited.laidOut());
+    }
+    const QQuickItem* tab = alone.item("lowerTabInstrument");
+    REQUIRE(tab != nullptr);
+    QStringList names;
+    std::set<double> widths;
+    for (int track = 0; track < 5; ++track) {
+        score.focusTrack(track);
+        QCoreApplication::processEvents();
+        names.append(tab->property("text").toString());
+        widths.insert(tab->property("wide").toDouble());
+    }
+    INFO(names.join(QLatin1Char(' ')).toStdString());
+    names.removeDuplicates();
+    CHECK(names.size() == 5);
+    CHECK(widths.size() == 1);
+}
+
+TEST_CASE("Lower panel: what is as wide as its names is measured again in another size",
+          "[app][lower]") {
+    PanelAlone alone;
+    auto* theme = alone.engine.singletonInstance<QObject*>("Ghostnote.App", "Theme");
+    REQUIRE(theme != nullptr);
+    theme->setProperty("interfaceScale", 150);
+    QCoreApplication::processEvents();
+    QQuickItem* chip = alone.item("lowerTrack");
+    while (chip != nullptr && !chip->property("nameRoom").isValid()) {
+        chip = chip->parentItem();
+    }
+    REQUIRE(chip != nullptr);
+    const std::pair<QQuickItem*, const char*> measured[] = {
+        {alone.item("lowerTabInstrument"), "texts"}, {chip, "names"}};
+    for (const auto& [item, names] : measured) {
+        INFO(names);
+        const double wide = item->property("wide").toDouble();
+        // The same names with an empty one, to have it work its width out again.
+        QVariantList again = item->property(names).value<QJSValue>().toVariant().toList();
+        again.append(QString());
+        item->setProperty(names, again);
+        CHECK(item->property("wide").toDouble() == wide);
+    }
+}
+
+TEST_CASE("Lower panel: the instrument's keys are let go with the song they edit", "[app][lower]") {
+    ghostnote::app::testing::SongToEdit other{"new"};
+    const PanelAlone alone;
+    alone.panel->setProperty("activeTab", QStringLiteral("instrument"));
+    auto* pane = alone.panel->property("instrumentPane").value<QQuickItem*>();
+    REQUIRE(pane != nullptr);
+    pane->setProperty("editing", true);
+    alone.panel->setProperty("document", QVariant::fromValue(&other.score));
+    CHECK_FALSE(pane->property("editing").toBool());
+}
+
+TEST_CASE("Lower panel: over the ruler the wheel scrolls the time whichever way it turns",
+          "[app][lower]") {
+    PanelAlone alone;
+    auto* axis = alone.made->findChild<TimeAxis*>(QStringLiteral("lowerAxis"));
+    REQUIRE(axis != nullptr);
+    axis->zoomAround(4.0, 0.0); // room to scroll
+    alone.arrange();
+    const QQuickItem* ruler = alone.item("lowerRuler");
+    REQUIRE(ruler->height() > 0);
+    const QPointF at = ruler->mapToScene(QPointF(ruler->width() / 2.0, ruler->height() / 2.0));
+    const auto scrolled = [&](QPoint turn, Qt::KeyboardModifiers keys = Qt::NoModifier) {
+        axis->scrollBy(-axis->duration());
+        QWheelEvent wheel(at, at, QPoint(), turn, Qt::NoButton, keys, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(&alone.window, &wheel);
+        return axis->start();
+    };
+    const double notch = scrolled({0, -120});
+    CHECK(notch > 0.0);
+    CHECK(scrolled({-120, 0}) == notch);
+    CHECK(scrolled({0, -120}, Qt::ShiftModifier) == notch);
+    // A touchpad's swipe is seldom straight.
+    CHECK(scrolled({-8, -120}) == notch);
 }
 
 TEST_CASE("Lower panel: a hand folds it to its tabs and brings it back", "[app][lower]") {

@@ -1291,9 +1291,10 @@ int runRigs(bool json, const RigsOptions& options) {
     const auto extrasFor = [&](const core::Track& track, std::size_t t, std::size_t r) {
         RigExtras extras = extrasOf(song, t, r, options.rate, store ? &*store : nullptr, &choices);
         // The probe is of the track's instrument: each rig it plays takes
-        // that level (ADR-0432).
+        // that level (ADR-0432), but one with no block, which has none to feed.
         const std::vector<std::size_t> plays = core::usedRigs(track.rigs(), track.rigChanges());
-        if (levels[t] && std::ranges::find(plays, r) != plays.end()) {
+        if (levels[t] && !track.rigs()[r].blocks.empty() &&
+            std::ranges::find(plays, r) != plays.end()) {
             extras.level = levels[t];
         }
         for (const audio::OfflineRenderer::RigCosts& each : timed) {

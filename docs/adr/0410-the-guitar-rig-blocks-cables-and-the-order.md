@@ -713,7 +713,8 @@ named for what is heard. No maker's name, model's name or look is used.
     and a change (the player's trim moving) glides over the next block. The
     player's trim is `core::Rig::trim`, in dB within 24 either way, kept in
     `song.json` as `"trim"` when not 0, set by `trimRig()` ("Trim rig") and
-    `rig-trim`; the gain is the probe's times the trim's.
+    `rig-trim`; the gain is the probe's times the trim's. A rig with no
+    block has nothing to feed and takes the trim alone (ADR-0435).
   - **Clips.** The rig counts the samples above full scale after its input
     gain, and before each capture block (after the capture's own input),
     with relaxed atomics added once per block; `Rig::inputClips()` and

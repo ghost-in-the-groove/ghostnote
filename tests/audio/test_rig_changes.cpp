@@ -295,7 +295,7 @@ TEST_CASE("rig changes: the rig before rings on, then sleeps", "[audio][rig][cha
 TEST_CASE("rig changes: rigs late by other frames are put in step", "[audio][rig][changes]") {
     // From a rig late by a lookahead to one that is not, and back.
     Song with = organ(3);
-    with.setRigs(0, {rigOf(1, {lookingAhead(3.0)}), rigOf(2, {})});
+    with.setRigs(0, {rigOf(1, {lookingAhead(3.0)}), rigOf(2, {gain(0.0)})});
     const Song alone = with;
     with.setRigChanges(0, {RigChange{.measure = 1, .offset = Fraction(1, 2), .rig = 2},
                            RigChange{.measure = 2, .rig = 1}});
@@ -441,10 +441,12 @@ TEST_CASE("rig changes: the same samples each time round a loop across a change"
 TEST_CASE("rig changes: each rig takes the probe's level and its own trim, and counts its clips",
           "[audio][rig][changes]") {
     Song s = organ(3);
-    CoreRig quieter = rigOf(2, {});
+    CoreRig quieter = rigOf(2, {gain(0.0)});
     quieter.trim = -6.0;
-    s.setRigs(0, {rigOf(1, {}), quieter});
-    s.setRigChanges(0, {RigChange{.measure = 1, .rig = 2}});
+    CoreRig plain = rigOf(3, {});
+    plain.trim = -6.0;
+    s.setRigs(0, {rigOf(1, {gain(0.0)}), quieter, plain});
+    s.setRigChanges(0, {RigChange{.measure = 1, .rig = 2}, RigChange{.measure = 2, .rig = 3}});
     const Sequence sequence(s);
     detail::EngineTracks made = detail::makeTracks(
         s, sequence,
@@ -458,9 +460,11 @@ TEST_CASE("rig changes: each rig takes the probe's level and its own trim, and c
         });
     REQUIRE(made.tracks.size() == 1);
     detail::TrackRigs& rigs = *made.tracks[0].rigs;
-    REQUIRE(rigs.rigs().size() == 2);
+    REQUIRE(rigs.rigs().size() == 3);
     CHECK(rigs.rigs()[0].rig->inputGain() == Catch::Approx(0.5));
     CHECK(rigs.rigs()[1].rig->inputGain() == Catch::Approx(0.5 * std::pow(10.0, -6.0 / 20.0)));
+    // One with no block has nothing to feed: the sound as it comes.
+    CHECK(rigs.rigs()[2].rig->inputGain() == Catch::Approx(std::pow(10.0, -6.0 / 20.0)));
 
     // A sound twice full scale through the probe's 0.5 and no trim reaches
     // the first rig at full scale, clipping nowhere; the second, 6 dB down,
@@ -480,7 +484,7 @@ TEST_CASE("rig changes: each rig takes the probe's level and its own trim, and c
     }
     std::vector<audio::RigClips> told;
     detail::TrackRigs::clips(rigs.rigs(), 0, told);
-    REQUIRE(told.size() == 2);
+    REQUIRE(told.size() == 3);
     CHECK(told[0].rig == 1);
     CHECK(told[1].rig == 2);
     const std::uint64_t clips = told[0].input + told[1].input;

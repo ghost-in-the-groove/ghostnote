@@ -4,12 +4,20 @@
 // its menu open.
 #include "command_line.hpp"
 #include "document_set.hpp"
+#include "key_map.hpp"
 #include "menu_picture.hpp"
+#include "panel_layout.hpp"
 #include "score_document.hpp"
 #include "settle.hpp"
+#include <QColor>
 #include <QCoreApplication>
+#include <QGuiApplication>
+#include <QImage>
+#include <QJSValue>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QMetaObject>
+#include <QPainter>
 #include <QQmlApplicationEngine>
 #include <QQmlError>
 #include <QQuickItem>
@@ -18,8 +26,10 @@
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QVariant>
+#include <QWindow>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <string>
@@ -27,6 +37,8 @@
 namespace {
 
 using ghostnote::app::drawableSvg;
+using ghostnote::app::KeyMap;
+using ghostnote::app::PanelLayout;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::testing::settle;
 
@@ -187,6 +199,254 @@ TEST_CASE("Menu bar: with no song a row says why it cannot run", "[app][menu]") 
     CHECK_FALSE(row->isEnabled());
     CHECK_FALSE(drawnIn(menu, "menuPaneReason")->property("text").toString().isEmpty());
     CHECK(app.warnings.join('\n').toStdString() == std::string());
+}
+
+TEST_CASE("Menu bar: a tile that cannot be chosen says why", "[app][menu]") {
+    App app;
+    app.newSong();
+    REQUIRE(app.score->caretMeasure() == 0);
+    QObject* menu = app.open(QStringLiteral("layout"));
+    QObject* tiles = app.named(QStringLiteral("breakTiles"));
+    REQUIRE(tiles != nullptr);
+    for (int index = 0; index < menu->property("count").toInt(); ++index) {
+        if (rowOf(menu, index) == tiles) {
+            menu->setProperty("currentIndex", index);
+        }
+    }
+    const auto reason = [&] {
+        return drawnIn(menu, "menuPaneReason")->property("text").toString();
+    };
+    tiles->setProperty("at", 1); // a system, which the first measure starts already
+    CHECK_FALSE(reason().isEmpty());
+    app.score->caretToMeasure(1);
+    CHECK(reason().isEmpty());
+}
+
+TEST_CASE("Menu bar: past the ends of a row of tiles the arrows go on in the menu", "[app][menu]") {
+    App app;
+    app.newSong();
+    const auto press = [&](Qt::Key key) {
+        QKeyEvent event(QEvent::KeyPress, key, Qt::NoModifier);
+        QCoreApplication::sendEvent(app.window, &event);
+        QCoreApplication::processEvents();
+    };
+    QObject* view = app.open(QStringLiteral("view"));
+    QQuickItem* tiles = nullptr;
+    for (int index = 0; index < view->property("count").toInt(); ++index) {
+        QQuickItem* row = rowOf(view, index);
+        if (row->isEnabled() && row->property("tiles").toList().size() > 1) {
+            tiles = row;
+            view->setProperty("currentIndex", index);
+            break;
+        }
+    }
+    REQUIRE(tiles != nullptr);
+    tiles->forceActiveFocus();
+    const int last = static_cast<int>(tiles->property("tiles").toList().size()) - 1;
+    tiles->setProperty("at", last - 1);
+    press(Qt::Key_Right);
+    CHECK(tiles->property("at").toInt() == last);
+    CHECK(view->property("opened").toBool());
+    press(Qt::Key_Right);
+    CHECK(
+        settle([&] { return app.named(QStringLiteral("noteMenu"))->property("opened").toBool(); }));
+}
+
+TEST_CASE("Menu bar: a panel in a window of its own is empty while no song is open",
+          "[app][menu]") {
+    App app;
+    auto* layout = app.window->findChild<ghostnote::app::PanelLayout*>();
+    REQUIRE(layout != nullptr);
+    layout->detach(QStringLiteral("song"));
+    const auto slot = [] {
+        for (const QWindow* window : QGuiApplication::allWindows()) {
+            if (auto* found = window->findChild<QQuickItem*>(QStringLiteral("panelWindowSlot"))) {
+                return found;
+            }
+        }
+        return static_cast<QQuickItem*>(nullptr);
+    };
+    REQUIRE(settle([&] { return slot() != nullptr; }));
+    CHECK_FALSE(slot()->isVisible());
+    app.newSong();
+    CHECK(slot()->isVisible());
+}
+
+TEST_CASE("Menu bar: no key of the program opens a menu", "[app][menu]") {
+    const App app;
+    for (const QString& name : ghostnote::app::menuNames()) {
+        const QString title =
+            app.named(name + QStringLiteral("Menu"))->property("title").toString();
+        const QString letter = QKeySequence::mnemonic(title).toString(QKeySequence::PortableText);
+        INFO(title.toStdString() << " " << letter.toStdString());
+        for (const QString& preset : KeyMap::presets()) {
+            for (const QString& command : KeyMap::defaultCommands()) {
+                CHECK((letter.isEmpty() || !KeyMap::defaultKeys(command, preset).contains(letter)));
+            }
+        }
+    }
+}
+
+TEST_CASE("Menu bar: with several tracks in sight the Track menu is the caret's", "[app][menu]") {
+    App app;
+    app.newSong();
+    app.score->addTrack(QStringLiteral("electric-bass"));
+    REQUIRE(settle([&] { return app.score->tracks().size() == 2 && !app.score->busy(); }));
+    app.score->showAllTracks();
+    REQUIRE(app.score->caretTrack() == 1);
+    const auto muted = [&](int track) {
+        return app.score->tracks().at(track).toMap().value(QStringLiteral("mute")).toBool();
+    };
+    REQUIRE(QMetaObject::invokeMethod(app.named(QStringLiteral("muteTrackItem")), "triggered"));
+    CHECK(muted(1));
+    CHECK_FALSE(muted(0));
+    const QString kept = app.score->trackNames().front();
+    REQUIRE(QMetaObject::invokeMethod(app.named(QStringLiteral("removeTrackItem")), "triggered"));
+    CHECK(app.score->trackNames() == QStringList{kept});
+}
+
+TEST_CASE("Menu bar: Rename the track takes the keyboard to its name in a closed panel",
+          "[app][menu]") {
+    App app;
+    app.newSong();
+    // Made and not shown yet, as it is ahead of its first opening.
+    auto* loader = app.window->findChild<QQuickItem*>(QStringLiteral("trackPaneLoader"));
+    REQUIRE(loader != nullptr);
+    loader->setProperty("active", true);
+    REQUIRE(settle([&] { return loader->property("item").value<QQuickItem*>() != nullptr; }));
+    const auto* pane = loader->property("item").value<QQuickItem*>();
+    REQUIRE_FALSE(pane->isVisible());
+    // From its menu, which gives the keyboard back to the score as it closes.
+    QObject* menu = app.open(QStringLiteral("track"));
+    auto* row = app.window->findChild<QQuickItem*>(QStringLiteral("renameTrackItem"));
+    REQUIRE(row != nullptr);
+    for (int index = 0; index < menu->property("count").toInt(); ++index) {
+        if (rowOf(menu, index) == row) {
+            menu->setProperty("currentIndex", index);
+        }
+    }
+    row->forceActiveFocus();
+    QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+    QCoreApplication::sendEvent(app.window, &enter);
+    QKeyEvent released(QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier);
+    QCoreApplication::sendEvent(app.window, &released);
+    REQUIRE(settle([&] { return !menu->property("visible").toBool() && pane->isVisible(); }));
+    CHECK(settle([&] {
+        const auto* holder = app.window->activeFocusItem();
+        return holder != nullptr && holder->objectName() == QStringLiteral("trackNameField");
+    }));
+}
+
+TEST_CASE("Menu bar: the palette takes a panel to each of its places", "[app][menu][palette]") {
+    App app;
+    app.newSong();
+    QObject* palette = app.named(QStringLiteral("commandPalette"));
+    REQUIRE(palette != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(palette, "gather"));
+    const QVariantList commands =
+        palette->property("commands").value<QJSValue>().toVariant().toList();
+    const auto* layout = app.window->findChild<PanelLayout*>(QStringLiteral("panelLayout"));
+    REQUIRE(layout != nullptr);
+    for (const QString& panel : layout->names()) {
+        for (const char* place : {"left", "right", "bottom", "window"}) {
+            const QString id = QStringLiteral("/%1/%2").arg(panel, QString::fromLatin1(place));
+            INFO(id.toStdString());
+            CHECK(std::ranges::count_if(commands, [&](const QVariant& command) {
+                      return command.toMap().value(QStringLiteral("id")).toString().endsWith(id);
+                  }) == 1);
+        }
+    }
+}
+
+TEST_CASE("Menu bar: the drawings name the song's file and count its tracks", "[app][menu]") {
+    App app;
+    app.newSong();
+    REQUIRE_FALSE(app.score->modified());
+    QObject* menu = app.open(QStringLiteral("file"));
+    const auto text = [&](const char* name) {
+        const QObject* drawn = drawnIn(menu, name);
+        REQUIRE(drawn != nullptr);
+        return drawn->property("text").toString().toStdString();
+    };
+    CHECK(text("menuPaneDetail").starts_with("1 tracks") == false);
+    CHECK(text("menuPaneDetail").starts_with("1 track"));
+    QObject* exports = app.named(QStringLiteral("exportMenu"));
+    REQUIRE(QMetaObject::invokeMethod(exports, "open"));
+    REQUIRE(settle([&] { return exports->property("opened").toBool(); }));
+    menu = exports;
+    for (int index = 0; index < menu->property("count").toInt(); ++index) {
+        if (rowOf(menu, index)->property("command").toString() ==
+            QStringLiteral("file.exportAudioNow")) {
+            menu->setProperty("currentIndex", index);
+        }
+    }
+    CHECK(text("menuPaneTitle").ends_with(".wav"));
+}
+
+TEST_CASE("Menu bar: a measure's number is over what is written over its staff", "[app][menu]") {
+    ScoreDocument score;
+    score.newSong(QStringLiteral("electric-guitar"));
+    score.caretToMeasure(0);
+    ghostnote::app::MeasurePeek peek;
+    peek.setSize({290, 140});
+    peek.setProperty("ink", QColor(Qt::blue));
+    peek.setProperty("staff", QColor(Qt::red));
+    peek.setDocument(&score);
+    peek.setScene({{QStringLiteral("first"), 0},
+                   {QStringLiteral("count"), 1},
+                   {QStringLiteral("steps"), QStringList{QStringLiteral("chord C#m7")}}});
+    REQUIRE(peek.measures() == 1);
+    QImage image(290, 140, QImage::Format_RGB32);
+    QPainter painter(&image);
+    peek.paint(&painter);
+    painter.end();
+    // The rows with something of a colour: the number and the staff are red.
+    const auto has = [&](int y, bool red) {
+        for (int x = 0; x < image.width(); ++x) {
+            const QColor at = image.pixelColor(x, y);
+            if ((red ? at.blue() : at.red()) < 128) {
+                return true;
+            }
+        }
+        return false;
+    };
+    int y = 0;
+    while (y < image.height() && !has(y, true) && !has(y, false)) {
+        ++y;
+    }
+    REQUIRE(has(y, true));
+    int rows = 0;
+    for (; has(y, true); ++y, ++rows) {
+        CHECK_FALSE(has(y, false));
+    }
+    CHECK(rows >= 4);
+    CHECK_FALSE(has(y, false));
+}
+
+TEST_CASE("Menu bar: a group of choices is headed by what they choose now", "[app][menu]") {
+    App app;
+    app.newSong();
+    auto* themes = app.engine.singletonInstance<QObject*>("Ghostnote.App", "Themes");
+    REQUIRE(themes != nullptr);
+    const QVariant was = themes->property("appearance");
+    themes->setProperty("appearance", QStringLiteral("dark"));
+    REQUIRE(app.open(QStringLiteral("view")) != nullptr);
+    QObject* menu = app.named(QStringLiteral("appearanceMenu"));
+    REQUIRE(menu != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(menu, "open"));
+    REQUIRE(settle([&] { return menu->property("opened").toBool(); }));
+    const auto headings = [&] {
+        QStringList titles;
+        for (int index = 0; index < menu->property("count").toInt(); ++index) {
+            titles.append(rowOf(menu, index)->property("title").toString());
+        }
+        return titles;
+    };
+    CHECK(headings().contains(QStringLiteral("Page in dark themes")));
+    themes->setProperty("appearance", QStringLiteral("light"));
+    CHECK(headings().contains(QStringLiteral("Page in light themes")));
+    CHECK_FALSE(headings().contains(QStringLiteral("Page in dark themes")));
+    themes->setProperty("appearance", was);
 }
 
 TEST_CASE("Menu bar: a submenu opens over the drawing of its row", "[app][menu]") {

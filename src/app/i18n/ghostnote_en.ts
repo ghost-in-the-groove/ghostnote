@@ -151,6 +151,23 @@
     </message>
 </context>
 <context>
+    <name>MenuPreviews</name>
+    <message numerus="yes">
+        <source>%n track(s)</source>
+        <translation>
+            <numerusform>%n track</numerusform>
+            <numerusform>%n tracks</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n measure(s)</source>
+        <translation>
+            <numerusform>%n measure</numerusform>
+            <numerusform>%n measures</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>PercussionMixer</name>
     <message numerus="yes">
         <source>%n hit(s)</source>

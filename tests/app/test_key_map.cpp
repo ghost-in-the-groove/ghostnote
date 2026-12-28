@@ -136,8 +136,10 @@ TEST_CASE("key map: Ctrl and Alt with a character are AltGr on many keyboards") 
 }
 
 TEST_CASE("key map: the keys that open the menus are theirs, in the language shown") {
-    const QStringList english{"&File", "&Edit", "&View", "&Layout", "&Sound", "&Help"};
-    const QStringList spanish{"&Archivo", "&Edición", "&Ver", "&Formato", "&Sonido", "A&yuda"};
+    const QStringList english{"&File",  "&Edit",   "&View",  "&Note", "&Measure",
+                              "Trac&k", "&Layout", "&Sound", "&Help"};
+    const QStringList spanish{"&Archivo", "&Edición", "&Ver",    "&Nota", "&Compás",
+                              "&Pista",   "&Formato", "&Sonido", "A&yuda"};
     // macOS opens no menu with a letter and Alt.
     const bool letters = !QKeySequence::mnemonic(QStringLiteral("&File")).isEmpty();
     const auto refused = [letters](const KeyMap& keys, const char* key) {
@@ -146,7 +148,8 @@ TEST_CASE("key map: the keys that open the menus are theirs, in the language sho
     KeyMap keys;
     CHECK(keys.refusal(QStringLiteral("Alt+F")).isEmpty());
     keys.setMenuTitles(english);
-    for (const char* key : {"Alt+F", "Alt+E", "Alt+V", "Alt+L", "Alt+S", "Alt+H"}) {
+    for (const char* key :
+         {"Alt+F", "Alt+E", "Alt+V", "Alt+N", "Alt+M", "Alt+K", "Alt+L", "Alt+S", "Alt+H"}) {
         INFO(key);
         CHECK(refused(keys, key));
     }

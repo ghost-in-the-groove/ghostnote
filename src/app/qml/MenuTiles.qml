@@ -76,8 +76,8 @@ MenuAct {
             at = cells ? 0 : Math.max(0, current);
     }
     onTurned: pick(at)
-    Keys.onLeftPressed: go(-1)
-    Keys.onRightPressed: go(1)
+    Keys.onLeftPressed: event => event.accepted = go(-1)
+    Keys.onRightPressed: event => event.accepted = go(1)
     Keys.onUpPressed: event => event.accepted = cells && go(-2)
     Keys.onDownPressed: event => event.accepted = cells && go(2)
 

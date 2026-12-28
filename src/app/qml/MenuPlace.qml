@@ -45,8 +45,15 @@ MenuAct {
             at = current;
     }
     onTurned: put(at)
-    Keys.onLeftPressed: at = Math.max(0, at - 1)
-    Keys.onRightPressed: at = Math.min(3, at + 1)
+    // At its ends the menu goes on.
+    Keys.onLeftPressed: event => {
+        event.accepted = at > 0;
+        at = Math.max(0, at - 1);
+    }
+    Keys.onRightPressed: event => {
+        event.accepted = at < 3;
+        at = Math.min(3, at + 1);
+    }
 
     contentItem: Item {
         HoverHandler { id: pointer }

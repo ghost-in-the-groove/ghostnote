@@ -500,6 +500,7 @@ void StaffCaret::refresh() {
 }
 
 void StaffCaret::leave() {
+    last_.reset();
     if (active_) {
         said_.reset();
         set(false, written_);
@@ -625,7 +626,16 @@ void StaffCaret::put(int written, Way way, bool addToChord) {
     }
     const core::PitchMode mode = addToChord ? core::PitchMode::AddToChord : modeFor(way);
     const std::vector<core::RollNoteRef> chord = notes();
-    const bool there = noteOn(written).has_value();
+    const core::Song& song = *document_->editedSong();
+    const std::optional<core::RollNoteRef> same = noteOn(written);
+    // A letter takes the place of what is there: a note on its line with another
+    // accidental too. Inserting, it goes before whatever there is.
+    const bool replaces =
+        mode == core::PitchMode::Replace &&
+        (chord.size() > 1 ||
+         (same && way == Way::Letter &&
+          (document_->session().typing() == core::TypingMode::Insert ||
+           heldNote(song, *same).pitch != core::pitchWritten(song, document_->caret(), written))));
     const bool strings = stringCount() > 0;
     if (written != written_ && asked_ != 0) {
         // The string asked for stays with another note while it has it.
@@ -635,7 +645,7 @@ void StaffCaret::put(int written, Way way, bool addToChord) {
         }
         written_ = marked;
     }
-    if (!there || (mode == core::PitchMode::Replace && chord.size() > 1)) {
+    if (!same || replaces) {
         const core::StringPlan found = strings ? plan(written, mode) : core::StringPlan{};
         if (strings && !found.possible()) {
             said_ = refusal(found, written);
@@ -682,7 +692,9 @@ QString StaffCaret::tookMessage(const core::StringPlan& found, core::PitchMode m
     const std::vector<core::RollNoteRef> chord = notes();
     const core::Song& song = *document_->editedSong();
     if (mode == core::PitchMode::Replace && chord.size() > 1) {
-        return tr("Chord changed to %1").arg(nameOf(written));
+        return document_->session().typing() == core::TypingMode::Insert
+                   ? QString()
+                   : tr("Chord changed to %1").arg(nameOf(written));
     }
     QStringList names;
     int to = 0;

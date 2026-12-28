@@ -178,6 +178,31 @@ struct TupletSpan {
     core::Tuplet tuplet;
 };
 
+/// Whether the number of `span` stands alone on a beam, without a bracket: one
+/// beam carries all of it and nothing but tuplets. `groupOf(i)` is the group in
+/// `groups` of item i, negative without one, and `inTuplet(i)` whether it is in
+/// a tuplet.
+template <class GroupOf, class InTuplet>
+[[nodiscard]] bool numberOnBeam(const TupletSpan& span, std::span<const BeamGroup> groups,
+                                const GroupOf& groupOf, const InTuplet& inTuplet) {
+    const int beam = groupOf(span.first);
+    if (beam < 0) {
+        return false;
+    }
+    for (std::size_t i = span.first; i <= span.last; ++i) {
+        if (groupOf(i) != beam) {
+            return false;
+        }
+    }
+    const BeamGroup& group = groups[static_cast<std::size_t>(beam)];
+    for (std::size_t i = group.first; i <= group.last; ++i) {
+        if (!inTuplet(i)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /// The tuplets of one voice: consecutive items with the same ratio, a group
 /// closing once its written length is `actual` times a note value no shorter
 /// than any of its items (three eighths, or a quarter and an eighth, under a 3).
@@ -781,6 +806,39 @@ protected:
                                        .voice = voice_,
                                        .measure = static_cast<std::uint32_t>(measure_)});
         markVoice(voice_);
+    }
+
+    /// The beams over the stems of `group`, the primary one first, as
+    /// `draw(level, left, right)`: each joins the notes that take that many, and
+    /// one note alone gets a short beam towards its group. `count(i)` says how
+    /// many note i takes and `stemX(i)` where its stem is.
+    template <class Count, class StemX, class Draw>
+    void groupBeams(const BeamGroup& group, const Count& count, const StemX& stemX,
+                    const Draw& draw) const {
+        const double half = defaults_.stemThickness / 2;
+        int levels = 1;
+        for (std::size_t i = group.first; i <= group.last; ++i) {
+            levels = std::max(levels, count(i));
+        }
+        for (int level = 1; level <= levels; ++level) {
+            for (std::size_t i = group.first; i <= group.last; ++i) {
+                if (count(i) < level) {
+                    continue;
+                }
+                const std::size_t start = i;
+                while (i < group.last && count(i + 1) >= level) {
+                    ++i;
+                }
+                double left = stemX(start) - half;
+                double right = stemX(i) + half;
+                if (i == start && start == group.first) {
+                    right = left + kBeamletLength;
+                } else if (i == start) {
+                    left = right - kBeamletLength;
+                }
+                draw(level, left, right);
+            }
+        }
     }
 
     /// Draws `which` with the left of its box at `x`; returns the right of the box.

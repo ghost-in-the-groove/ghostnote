@@ -2977,34 +2977,14 @@ private:
             chord.inkBottom = std::max(chord.inkBottom, tip);
             tremolo(chord, chord.stemX, tip + (up ? zone(chord) : -zone(chord)));
         }
-        for (int level = 1; level <= levels; ++level) {
-            const double offset = (up ? 1.0 : -1.0) * (thickness / 2 + (level - 1) * step);
-            const auto add = [&](double left, double right) {
+        groupBeams(
+            group, [this](std::size_t c) { return beamCount(chords_[c].duration.value()); },
+            [this](std::size_t c) { return chords_[c].stemX; },
+            [&](int level, double left, double right) {
+                const double offset = (up ? 1.0 : -1.0) * (thickness / 2 + (level - 1) * step);
                 StaffWriter::beam({left, edgeAt(left) + offset}, {right, edgeAt(right) + offset},
                                   thickness);
-            };
-            std::size_t i = group.first;
-            while (i <= group.last) {
-                if (beamCount(chords_[i].duration.value()) < level) {
-                    ++i;
-                    continue;
-                }
-                std::size_t j = i;
-                while (j < group.last && beamCount(chords_[j + 1].duration.value()) >= level) {
-                    ++j;
-                }
-                const double leftStem = chords_[i].stemX;
-                const double rightStem = chords_[j].stemX;
-                if (j > i) {
-                    add(leftStem - stemWidth / 2, rightStem + stemWidth / 2);
-                } else if (i == group.first) {
-                    add(leftStem - stemWidth / 2, leftStem - stemWidth / 2 + kBeamletLength);
-                } else {
-                    add(rightStem + stemWidth / 2 - kBeamletLength, rightStem + stemWidth / 2);
-                }
-                i = j + 1;
-            }
-        }
+            });
         return beamLine;
     }
 
@@ -3017,16 +2997,9 @@ private:
         const Chord& first = chords_[group.first];
         const Chord& last = chords_[group.last];
         const int beamGroup = first.beamGroup;
-        bool beamed = beamGroup >= 0;
-        for (std::size_t c = group.first; beamed && c <= group.last; ++c) {
-            beamed = chords_[c].beamGroup == beamGroup;
-        }
-        if (beamed) {
-            const BeamGroup& notes = beamGroups_[static_cast<std::size_t>(beamGroup)];
-            for (std::size_t c = notes.first; beamed && c <= notes.last; ++c) {
-                beamed = !chords_[c].duration.tuplet().isNone();
-            }
-        }
+        const bool beamed = numberOnBeam(
+            group, beamGroups_, [this](std::size_t c) { return chords_[c].beamGroup; },
+            [this](std::size_t c) { return !chords_[c].duration.tuplet().isNone(); });
         const TupletNumber number = tupletNumber(group.tuplet.actual());
         const auto taken = [&](const TupletBox& box) {
             for (std::size_t c = group.first; c <= group.last; ++c) {

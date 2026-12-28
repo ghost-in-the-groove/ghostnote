@@ -1149,17 +1149,9 @@ private:
             rhythmBeams(group, end);
         }
         for (const TupletSpan& span : tupletSpans(rhythm_)) {
-            const int g = groupOf_[span.first];
-            bool beamed = g >= 0;
-            for (std::size_t i = span.first; beamed && i <= span.last; ++i) {
-                beamed = groupOf_[i] == g;
-            }
-            if (beamed) {
-                const BeamGroup& group = groups_[static_cast<std::size_t>(g)];
-                for (std::size_t i = group.first; beamed && i <= group.last; ++i) {
-                    beamed = !rhythm_[i].duration.tuplet().isNone();
-                }
-            }
+            const bool beamed = numberOnBeam(
+                span, groups_, [this](std::size_t i) { return groupOf_[i]; },
+                [this](std::size_t i) { return !rhythm_[i].duration.tuplet().isNone(); });
             const TupletNumber number = tupletNumber(span.tuplet.actual());
             const double from = rhythmX_[span.first];
             const double to = rhythmX_[span.last];
@@ -1175,42 +1167,14 @@ private:
     // others above it; a lone shorter note gets a short beam towards its group.
     void rhythmBeams(const BeamGroup& group, double end) {
         const double thickness = defaults_.beamThickness;
-        const double stemWidth = defaults_.stemThickness;
         const double step = thickness + defaults_.beamSpacing;
-        int levels = 1;
-        const auto count = [&](std::size_t i) {
-            return beamCount(rhythm_[i].duration.value());
-        };
-        for (std::size_t i = group.first; i <= group.last; ++i) {
-            levels = std::max(levels, count(i));
-        }
-        for (int level = 1; level <= levels; ++level) {
-            const double y = end - thickness / 2 - (level - 1) * step;
-            const auto add = [&](double left, double right) {
+        groupBeams(
+            group, [this](std::size_t i) { return beamCount(rhythm_[i].duration.value()); },
+            [this](std::size_t i) { return rhythmX_[i]; },
+            [&](int level, double left, double right) {
+                const double y = end - thickness / 2 - (level - 1) * step;
                 StaffWriter::beam({left, y}, {right, y}, thickness);
-            };
-            std::size_t k = group.first;
-            while (k <= group.last) {
-                if (count(k) < level) {
-                    ++k;
-                    continue;
-                }
-                std::size_t j = k;
-                while (j < group.last && count(j + 1) >= level) {
-                    ++j;
-                }
-                const double leftStem = rhythmX_[k];
-                const double rightStem = rhythmX_[j];
-                if (j > k) {
-                    add(leftStem - stemWidth / 2, rightStem + stemWidth / 2);
-                } else if (k == group.first) {
-                    add(leftStem - stemWidth / 2, leftStem - stemWidth / 2 + kBeamletLength);
-                } else {
-                    add(rightStem + stemWidth / 2 - kBeamletLength, rightStem + stemWidth / 2);
-                }
-                k = j + 1;
-            }
-        }
+            });
     }
 
     // Where fret numbers go from the column's x: under the centre of the

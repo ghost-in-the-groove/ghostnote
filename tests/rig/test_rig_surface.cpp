@@ -230,6 +230,29 @@ TEST_CASE_METHOD(RigSurface, "Free rig restores its view and exposes named icon 
     auto* surface = item->findChild<QQuickItem*>(QStringLiteral("rigSurface"));
     REQUIRE(surface);
     CHECK(surface->property("zoom").toDouble() > 0);
+
+    // The blocks to add: what is typed finds others, from the first one.
+    auto* blocks = item->findChild<QObject*>(QStringLiteral("rigBlocks"));
+    REQUIRE(blocks);
+    REQUIRE(QMetaObject::invokeMethod(blocks, "open"));
+    REQUIRE(settle([&] { return blocks->property("opened").toBool(); }));
+    const auto* room = blocks->property("contentItem").value<QQuickItem*>();
+    REQUIRE(room);
+    QQuickItem* search = nullptr;
+    QQuickItem* list = nullptr;
+    for (auto* child : room->childItems()) {
+        search = child->inherits("QQuickTextInput") || child->inherits("QQuickTextField") ? child
+                                                                                          : search;
+        list = child->inherits("QQuickListView") ? child : list;
+    }
+    REQUIRE(search);
+    REQUIRE(list);
+    const double top = list->property("contentY").toDouble();
+    list->setProperty("contentY", 200.0);
+    search->setProperty("text", QStringLiteral("e"));
+    CHECK(settle([&] { return list->property("contentY").toDouble() == top; }));
+    REQUIRE(QMetaObject::invokeMethod(blocks, "close"));
+    REQUIRE(settle([&] { return !blocks->property("visible").toBool(); }));
     const int amp = editor.surfaceTarget(QStringLiteral("amp"));
     auto* head = visualChild(*surface, QStringLiteral("rigDevice%1").arg(amp));
     REQUIRE(head);

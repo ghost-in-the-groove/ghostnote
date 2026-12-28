@@ -529,8 +529,6 @@ public:
     /// stopped (ADR-0478): rendered on a worker, then handed to the player. One
     /// asked for meanwhile takes its place. Opens the device when it is not.
     void playPhrase(ghostnote::app::Phrase phrase);
-    /// How phrases were rendered, for tests.
-    [[nodiscard]] ghostnote::app::LaneWork phraseWork() const { return phrases_.work(); }
 
 signals:
     void documentChanged();

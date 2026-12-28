@@ -296,7 +296,6 @@ void RigFiles::onDescribed(const BlockReading& reading) {
     described_ = reading;
     describedKey_ = describeKey_;
     describing_ = false;
-    lastDescribeMicros_ = reading.micros;
     emit loadingChanged();
     refresh();
 }
@@ -728,7 +727,6 @@ void RigFiles::onRead(const FileReading& reading) {
     Ask what = *ask_;
     what.track = trackNow(what.number);
     setAsk(std::nullopt);
-    lastLoadMicros_ = reading.micros;
     if (!reading.asset) {
         setNotice(reading.problem);
         return;

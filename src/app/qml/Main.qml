@@ -1487,13 +1487,6 @@ ApplicationWindow {
             openLyrics();
     }
 
-    /// "m:ss" for a number of seconds.
-    function clock(seconds: real): string {
-        const whole = Math.max(0, Math.floor(seconds));
-        const rest = whole % 60;
-        return Math.floor(whole / 60) + ":" + (rest < 10 ? "0" : "") + rest;
-    }
-
     Connections {
         target: score
         enabled: window.showMeasure || window.showLyrics || window.showEffects

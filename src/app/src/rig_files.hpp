@@ -162,9 +162,6 @@ public:
 
     /// The loader, for the tests that wait for it.
     [[nodiscard]] AssetLoader* loader() const noexcept { return loader_.get(); }
-    /// The last facts the worker gave for the open block, and how long.
-    [[nodiscard]] std::int64_t lastDescribeMicros() const noexcept { return lastDescribeMicros_; }
-    [[nodiscard]] std::int64_t lastLoadMicros() const noexcept { return lastLoadMicros_; }
 
 signals:
     /// Another block or song, or none, is about to take the place of the one
@@ -288,8 +285,6 @@ private:
     mutable std::pair<QString, QString> sizeShown_;
     QString describedKey_;
     BlockReading described_;
-    std::int64_t lastDescribeMicros_ = 0;
-    std::int64_t lastLoadMicros_ = 0;
 };
 
 } // namespace ghostnote::app

@@ -10,6 +10,7 @@
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/measure.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/string_choice.hpp>
 #include <ghostnote/core/voice_dynamic.hpp>
 
 #include "failure_text.hpp"
@@ -57,38 +58,27 @@ static_assert(std::ranges::none_of(kEffects,
                                    [](const EffectKey& effect) { return effect.name == nullptr; }),
               "every core::NoteEffect needs a name and a key here");
 
-/// Where the neck at the caret has the note `midi` of a key: where it is written,
-/// else on the first string that reaches it and has none.
+/// Where the note `midi` of a key goes on the neck at the caret: where the beat
+/// has it already, else where a note written there would (ADR-0503).
 std::optional<core::FretPosition> neckPlace(const core::Song& song, const core::Caret& where,
                                             int midi) {
     const core::Caret caret = core::clampCaret(song, where);
     const core::Staff& staff = song.track(caret.track).staff(caret.staff);
-    const core::Tuning* tuning = staff.tuningAt(caret.measure);
-    if (!staff.isFretted() || tuning == nullptr || !core::isMidi(midi)) {
-        return std::nullopt;
-    }
-    const std::vector<core::FretPosition> places =
-        tuning->positionsFor(core::Pitch::fromMidi(midi), staff.capo());
-    if (places.empty()) {
+    if (!staff.isFretted() || !core::isMidi(midi)) {
         return std::nullopt;
     }
     const std::vector<core::Beat>& beats =
         staff.measure(caret.measure).voices.at(caret.voice).beats;
-    if (caret.beat >= beats.size()) {
-        return places.front();
-    }
-    const std::vector<core::Note>& notes = beats[caret.beat].notes;
-    for (const core::Note& note : notes) {
-        if (note.position && std::ranges::contains(places, *note.position)) {
-            return note.position;
+    if (caret.beat < beats.size()) {
+        for (const core::Note& note : beats[caret.beat].notes) {
+            if (note.position && note.pitch.midiNumber() == midi) {
+                return note.position;
+            }
         }
     }
-    const auto free = std::ranges::find_if(places, [&](const core::FretPosition& place) {
-        return std::ranges::none_of(notes, [&](const core::Note& note) {
-            return note.position && note.position->string == place.string;
-        });
-    });
-    return free != places.end() ? *free : places.front();
+    const core::StringPlan plan = core::planString(song, caret, core::Pitch::fromMidi(midi), true,
+                                                   {.taken = core::TakenString::Replace});
+    return plan.possible() ? std::optional(plan.position) : std::nullopt;
 }
 
 } // namespace

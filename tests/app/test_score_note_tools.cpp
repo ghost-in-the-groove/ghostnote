@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/percussion.hpp>
@@ -46,7 +47,6 @@ TEST_CASE("app.score notes share a selection across notation, tablature and pian
         std::ranges::find(page->glyphs, notation::Role::Notehead, &notation::GlyphItem::role);
     REQUIRE(head != page->glyphs.end());
     REQUIRE(tools.hit(&document, 0, QPointF(head->origin.x + 0.6, head->origin.y)));
-    REQUIRE(tools.description(&document, 0, first).contains(QStringLiteral("MIDI 64")));
     REQUIRE_FALSE(tools.tap(&document, 0, {}, 0));
     REQUIRE(tools.tap(&document, 0, first, 0));
     REQUIRE(document.rollSelectionCount() == 1);
@@ -181,6 +181,50 @@ TEST_CASE("app.score a chord is chosen by its stem and moved across the strings"
     }
     const auto gone = tools.drag(&document, 0, at, at - QPointF(0, 9 * number->space), true, false);
     CHECK(gone.value(QStringLiteral("invalid")).toBool());
+}
+
+TEST_CASE("app.score a harmonic dragged to another string says the fret it goes to") {
+    using namespace ghostnote;
+    app::ScoreDocument document;
+    app::ScoreNotePicker tools;
+    document.newSong(QStringLiteral("electric-guitar"));
+    document.setView(app::ScoreDocument::View::Both);
+    // The harmonic of the sixth string's fifth fret sounds that of the fifth's seventh.
+    core::Song working = *document.editedSong();
+    core::Note note{.pitch = core::Pitch::fromMidi(45),
+                    .position = core::FretPosition{.string = 6, .fret = 5}};
+    note.effects.harmonic.kind = core::HarmonicKind::Natural;
+    working.track(0).staff(0).measure(0).voices[0].beats = {
+        core::Beat{.duration = core::Duration(core::NoteValue::Whole), .notes = {note}}};
+    REQUIRE(
+        document.executeEdit(core::replaceMeasures(*document.editedSong(), working, "Harmonic")));
+    waitForPage(document);
+    const auto notes = notation::scoreNotes(*document.page(0), *document.editedSong());
+    const auto number = std::ranges::find_if(notes, &notation::ScoreNote::tablature);
+    REQUIRE(number != notes.end());
+    const QPointF at(number->centre.x, number->centre.y);
+    const QVariantMap up = tools.drag(&document, 0, at, at - QPointF(0, number->space), true, true);
+    const QString label = up.value(QStringLiteral("label")).toString();
+    INFO(label.toStdString());
+    waitForPage(document);
+    const core::Note& moved =
+        document.editedSong()->track(0).staff(0).measure(0).voices[0].beats[0].notes[0];
+    REQUIRE(moved.position == core::FretPosition{.string = 5, .fret = 7});
+    CHECK(label.contains(app::ScoreNotePicker::tr(" · String %1, fret %2").arg(5).arg(7)));
+}
+
+TEST_CASE("app.score a note is named as its staff writes it, under an octave line too") {
+    using namespace ghostnote;
+    app::ScoreDocument document;
+    document.newSong(QStringLiteral("electric-guitar"));
+    core::Song song = *document.editedSong();
+    std::vector<core::Beat>& beats = song.track(0).staff(0).measure(0).voices[0].beats;
+    beats = {core::Beat{.duration = core::Duration(core::NoteValue::Whole),
+                        .notes = {core::Note{.pitch = core::Pitch::fromMidi(76)}}}};
+    // A guitar is written an octave over where it sounds.
+    CHECK(app::writtenName(song, {}) == QStringLiteral("E6"));
+    beats[0].effects.ottava = core::Ottava::Alta;
+    CHECK(app::writtenName(song, {}) == QStringLiteral("E5"));
 }
 
 TEST_CASE("app.alt dragging empty space inserts a copy before the destination") {

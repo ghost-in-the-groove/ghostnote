@@ -8,6 +8,7 @@
 #include <ghostnote/core/tuning.hpp>
 
 #include "failure_text.hpp"
+#include "instrument_catalogue.hpp"
 #include "score_common.hpp"
 #include "translations.hpp"
 #include "when_done.hpp"
@@ -181,18 +182,16 @@ void TunerController::showTuning(const QString& notes, const QString& track) {
     if (!tuning) {
         return;
     }
-    const auto names = Tuning::presetNames();
-    for (std::size_t i = 0; i < names.size(); ++i) {
-        if (Tuning::preset(names[i]) == tuning) {
-            setTuning(static_cast<int>(i) + 1);
-            // The track's own entry goes with the tuning it stood for.
-            if (trackTuning_) {
-                trackTuning_.reset();
-                trackName_.clear();
-                emit tuningLabelsChanged();
-            }
-            return;
+    if (const std::string preset = tuningId(*tuning).toStdString(); !preset.empty()) {
+        const auto names = Tuning::presetNames();
+        setTuning(static_cast<int>(std::ranges::find(names, preset) - names.begin()) + 1);
+        // The track's own entry goes with the tuning it stood for.
+        if (trackTuning_) {
+            trackTuning_.reset();
+            trackName_.clear();
+            emit tuningLabelsChanged();
         }
+        return;
     }
     if (trackTuning_ != tuning || trackName_ != track) {
         trackTuning_ = tuning;

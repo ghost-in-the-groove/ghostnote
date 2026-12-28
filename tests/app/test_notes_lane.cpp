@@ -2463,7 +2463,9 @@ TEST_CASE("Notes lane by strings: a click writes on the string pointed at, by th
     // Beside a short note, in the room it leaves of its own beat: that note is
     // there already, and no other is written.
     view.lane.setProperty("gridDenominator", 4);
-    view.doc.setRollNoteTiming(0, 0, 0, 0, 0, 0, 0, 240);
+    const std::pair shorter{ghostnote::core::RollNoteRef{},
+                            ghostnote::core::NoteTiming{.playedLength = 240}};
+    view.doc.applyRollTimings({&shorter, 1}, QStringLiteral("Change note timing"));
     view.follow();
     REQUIRE(view.lane.bars().size() == 1);
     const NoteBar bar = view.lane.bars().front();

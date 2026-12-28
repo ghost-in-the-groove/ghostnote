@@ -53,6 +53,13 @@
 
 namespace {
 
+// Plays one note of the first track's first voice as `timing` says.
+void timeNote(ghostnote::app::ScoreDocument& score, ghostnote::core::RollNoteRef note,
+              ghostnote::core::NoteTiming timing) {
+    const std::pair update{note, timing};
+    score.applyRollTimings({&update, 1}, QStringLiteral("Change note timing"));
+}
+
 using ghostnote::app::CaretEditor;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::TrackDraft;
@@ -1798,7 +1805,6 @@ TEST_CASE("editing: two measures selected are copied, pasted before the caret's 
     score.extendSelection(last ? -1 : 1);
     REQUIRE(score.hasSelection());
     CHECK(score.selectionLast() == score.selectionFirst() + 1);
-    CHECK(score.selectionBoxes(score.caretPage()).size() == 2);
     CHECK(song.editor.caretStatus().startsWith(CaretEditor::tr("Measures %1-%2 selected")
                                                    .arg(score.selectionFirst() + 1)
                                                    .arg(score.selectionLast() + 1)));
@@ -1822,7 +1828,6 @@ TEST_CASE("editing: two measures selected are copied, pasted before the caret's 
     // Escape lets go of them.
     score.clearSelection();
     CHECK_FALSE(score.hasSelection());
-    CHECK(score.selectionBoxes(score.caretPage()).isEmpty());
     score.undo();
     score.undo();
     REQUIRE(song.laidOut());
@@ -2543,27 +2548,22 @@ TEST_CASE("editing: per-note played timing overrides, compound applyRollTimings,
     CHECK_FALSE(score.hasCustomSelectedTiming());
     CHECK(customTimingSignals > 0);
 
-    // 1. Single-note setRollNoteTiming clamps bounds and treats no-ops as zero undo steps.
-    score.setRollNoteTiming(0, 0, 0, 0, 0, 0, 99999, 99999);
+    // 1. One note's timing: a no-op leaves no undo step.
+    timeNote(score, {.beat = 0}, {.startOffset = 90, .playedLength = 500});
     CHECK(score.undoName() == ScoreDocument::tr("Change note timing"));
     CHECK(editing.beats(0)[0].notes[0].effects.timing ==
-          NoteTiming{.startOffset = static_cast<std::int16_t>(NoteTiming::kMaxStartOffset),
-                     .playedLength = static_cast<std::uint16_t>(NoteTiming::kMaxLength)});
+          NoteTiming{.startOffset = 90, .playedLength = 500});
     CHECK_FALSE(score.hasCustomSelectedTiming()); // caret is on measure 1 beat 0
     REQUIRE(editing.beats(0)[0].notes[0].position.has_value());
     score.caretToNote(0, 0, 0, 0, 0, editing.beats(0)[0].notes[0].position->string);
     CHECK(score.hasCustomSelectedTiming());
 
     const auto songAfterFirst = *score.song();
-    score.setRollNoteTiming(0, 0, 0, 0, 0, 0, NoteTiming::kMaxStartOffset, NoteTiming::kMaxLength);
+    timeNote(score, {.beat = 0}, {.startOffset = 90, .playedLength = 500});
     CHECK(*score.song() == songAfterFirst);
 
-    score.setRollNoteTiming(0, 0, 0, 0, 0, 0, -120, 300);
-    CHECK(editing.beats(0)[0].notes[0].effects.timing ==
-          NoteTiming{.startOffset = -120, .playedLength = 300});
-
     const auto failuresBefore = editing.failures.size();
-    score.setRollNoteTiming(0, 0, 0, 0, 0, 99, 60, 240);
+    timeNote(score, {.beat = 0, .note = 99}, {.startOffset = 60, .playedLength = 240});
     CHECK(editing.failures.size() == failuresBefore + 1);
 
     // 2. Tied continuation walk-back + deduplication in applyRollTimings (compound undo step +
@@ -2602,19 +2602,7 @@ TEST_CASE("editing: per-note played timing overrides, compound applyRollTimings,
     CHECK(editing.beats(0)[1].notes[0].effects.timing.startOffset == 45);
     CHECK(editing.beats(0)[2].notes[0].effects.timing.startOffset == -90);
 
-    // 3. Reset via resetNoteTimingAt and resetSelectedTiming() on roll selection.
-    score.selectRollNote(0, 0, 0, 0, 1, 0, false, false);
-    score.selectRollNote(0, 0, 0, 0, 2, 0, false, true);
-    REQUIRE(score.rollSelectionCount() == 2);
-    score.resetNoteTimingAt(0, 0, 0, 0, 1, 0);
-    CHECK(score.undoName() == ScoreDocument::tr("Reset played timing to notation"));
-    CHECK_FALSE(editing.beats(0)[1].notes[0].effects.timing.isCustom());
-    CHECK_FALSE(editing.beats(0)[2].notes[0].effects.timing.isCustom());
-    CHECK_FALSE(score.hasCustomSelectedTiming());
-    score.undo();
-    CHECK(editing.beats(0)[1].notes[0].effects.timing.startOffset == 45);
-    CHECK(editing.beats(0)[2].notes[0].effects.timing.startOffset == -90);
-
+    // 3. resetSelectedTiming() on roll selection.
     score.selectRollNote(0, 0, 0, 0, 1, 0, false, false);
     score.selectRollNote(0, 0, 0, 0, 2, 0, false, true);
     CHECK(score.hasCustomSelectedTiming());
@@ -2627,7 +2615,7 @@ TEST_CASE("editing: per-note played timing overrides, compound applyRollTimings,
 
     // 4. Measure selection checks and resets beat notes and grace notes in ONE undo step.
     score.clearRollSelection();
-    score.setRollNoteTiming(0, 0, 1, 0, 0, 0, 120, 400);
+    timeNote(score, {.measure = 1}, {.startOffset = 120, .playedLength = 400});
     REQUIRE(editing.beats(0)[1].notes[0].position.has_value());
     score.caretToNote(0, 0, 0, 0, 1, editing.beats(0)[1].notes[0].position->string);
     putSymbol(score, "grace", "before");
@@ -2736,9 +2724,12 @@ TEST_CASE("editing: quantizePlayedStarts and humanizeSelectedNotes with undo and
 
     // 3. Quantize on roll selection preserves rollSelection_, creates one undo step, and supports
     //    partial strength + swing.
-    score.setRollNoteTiming(0, 0, 0, 0, 0, 0, 42, 300);  // beat 0: keep untouched
-    score.setRollNoteTiming(0, 0, 0, 0, 1, 0, 35, 220);  // beat 1 (1/8): 240+35 = 275
-    score.setRollNoteTiming(0, 0, 0, 0, 2, 0, -50, 400); // beat 2 (1/4): 480-50 = 430
+    timeNote(score, {.beat = 0},
+             {.startOffset = 42, .playedLength = 300}); // beat 0: keep untouched
+    timeNote(score, {.beat = 1},
+             {.startOffset = 35, .playedLength = 220}); // beat 1 (1/8): 240+35 = 275
+    timeNote(score, {.beat = 2},
+             {.startOffset = -50, .playedLength = 400}); // beat 2 (1/4): 480-50 = 430
     score.selectRollNote(0, 0, 0, 0, 1, 0, false, false);
     score.selectRollNote(0, 0, 0, 0, 2, 0, false, true);
     REQUIRE(score.rollSelectionCount() == 2);

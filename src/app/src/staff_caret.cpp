@@ -8,6 +8,7 @@
 #include <ghostnote/notation/score_notes.hpp>
 
 #include "score_common.hpp"
+#include "score_note_tools.hpp"
 #include <QStringList>
 
 #include <algorithm>
@@ -154,13 +155,6 @@ QString StaffCaret::nameOf(int written) const {
     return pitchText(core::Pitch(step, key.alterFor(step), octave));
 }
 
-QString StaffCaret::nameOf(const core::Note& note) const {
-    const core::Track& track = document_->editedSong()->track(document_->caret().track);
-    return pitchText(
-        core::transposed(note.pitch, core::writtenInterval(track.instrument().writtenOffset))
-            .value_or(note.pitch));
-}
-
 core::PitchMode StaffCaret::modeFor(Way way) const {
     const bool joins = aids_.chord == QLatin1StringView("join") ||
                        (aids_.chord == QLatin1StringView("point") && way == Way::Point);
@@ -218,8 +212,7 @@ StaffCaret::Notice StaffCaret::remark(const core::StringPlan& plan, core::PitchM
                                static_cast<int>(chord.size())),
                     .level = warning};
         }
-        return {.text =
-                    tr("Changes %1 to %2").arg(nameOf(heldNote(song, chord[0])), nameOf(written)),
+        return {.text = tr("Changes %1 to %2").arg(writtenName(song, chord[0]), nameOf(written)),
                 .level = warning,
                 .important = false};
     }
@@ -228,9 +221,8 @@ StaffCaret::Notice StaffCaret::remark(const core::StringPlan& plan, core::PitchM
         QStringList moved;
         int to = 0;
         for (std::size_t n = 0; n < plan.others.size(); ++n) {
-            const core::Note& note = heldNote(song, chord[n]);
-            if (note.position != plan.others[n]) {
-                moved.append(nameOf(note));
+            if (heldNote(song, chord[n]).position != plan.others[n]) {
+                moved.append(writtenName(song, chord[n]));
                 to = plan.others[n].string;
             }
         }
@@ -245,12 +237,11 @@ StaffCaret::Notice StaffCaret::remark(const core::StringPlan& plan, core::PitchM
             const auto& position = heldNote(song, ref).position;
             return position && position->string == plan.position.string;
         });
-        return {
-            .text =
-                there == chord.end()
-                    ? QString()
-                    : tr("Changes %1 to %2").arg(nameOf(heldNote(song, *there)), nameOf(written)),
-            .level = warning};
+        return {.text =
+                    there == chord.end()
+                        ? QString()
+                        : tr("Changes %1 to %2").arg(writtenName(song, *there), nameOf(written)),
+                .level = warning};
     }
     case core::StringFit::Stretched:
         return {.text = tr("A stretch of %1 frets").arg(plan.stretch),
@@ -689,19 +680,20 @@ void StaffCaret::put(int written, Way way, bool addToChord) {
 QString StaffCaret::tookMessage(const core::StringPlan& found, core::PitchMode mode,
                                 int written) const {
     const std::vector<core::RollNoteRef> chord = notes();
+    const core::Song& song = *document_->editedSong();
     if (mode == core::PitchMode::Replace && chord.size() > 1) {
         return tr("Chord changed to %1").arg(nameOf(written));
     }
     QStringList names;
     int to = 0;
     for (std::size_t n = 0; n < chord.size(); ++n) {
-        const core::Note& note = heldNote(*document_->editedSong(), chord[n]);
+        const core::Note& note = heldNote(song, chord[n]);
         if (found.fit == core::StringFit::Regrouped && note.position != found.others[n]) {
-            names.append(nameOf(note));
+            names.append(writtenName(song, chord[n]));
             to = found.others[n].string;
         } else if (found.fit == core::StringFit::Replaces && note.position &&
                    note.position->string == found.position.string) {
-            return tr("%1 changed to %2").arg(nameOf(note), nameOf(written));
+            return tr("%1 changed to %2").arg(writtenName(song, chord[n]), nameOf(written));
         }
     }
     return names.size() == 1 ? tr("%1 moved to string %2").arg(names.front()).arg(to)

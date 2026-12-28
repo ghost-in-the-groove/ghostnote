@@ -1199,9 +1199,6 @@ public:
     [[nodiscard]] int selectionLast() const;
     /// Changes whenever the selection or its place on the pages does.
     [[nodiscard]] int selectionRevision() const { return selectionRevision_; }
-    /// Where the selected measures are on page `index`, in staff spaces from the
-    /// page's top-left corner: one rectangle per measure, across its system.
-    Q_INVOKABLE QVariantList selectionBoxes(int index) const;
     /// Just the measures an action changed (ADR-0452), separate from the
     /// player's selection. Ranges are inclusive, sorted and disjoint.
     using Highlights = std::vector<steps::MeasureSpan>;
@@ -1209,8 +1206,9 @@ public:
     [[nodiscard]] bool hasHighlights() const { return highlights_ && !highlights_->empty(); }
     Q_INVOKABLE QVariantList highlightBoxes(int index) const;
     Q_INVOKABLE void clearHighlights();
-    /// Where measure `measure` (from 0) is on page `index`, as selectionBoxes()
-    /// gives it; an empty rectangle when the page does not show it.
+    /// Where measure `measure` (from 0) is on page `index`, across its system,
+    /// in staff spaces from the page's top-left corner; an empty rectangle when
+    /// the page does not show it.
     Q_INVOKABLE [[nodiscard]] QRectF measureBox(int index, int measure) const;
     /// Where measures `first` to `last` (from 0) are on page `index`: one
     /// rectangle per system, from the first of them on it to the last, as
@@ -1299,13 +1297,9 @@ public:
     /// that goes up by `rise`: the score gets its hairpin in the same undo
     /// step, or loses those there when the line is level (ADR-0487).
     void drawVelocityLine(std::span<const std::pair<core::RollNoteRef, int>> updates, int rise);
-    Q_INVOKABLE void setRollNoteTiming(int track, int staff, int measure, int voice, int beat,
-                                       int noteIndex, int startOffset, int playedLength);
     void applyRollTimings(std::span<const std::pair<core::RollNoteRef, core::NoteTiming>> updates,
                           const QString& editName);
     Q_INVOKABLE void resetSelectedTiming();
-    Q_INVOKABLE void resetNoteTimingAt(int track, int staff, int measure, int voice, int beat,
-                                       int noteIndex);
     Q_INVOKABLE void quantizePlayedStarts(int gridNum, int gridDen, double strength, double swing);
     Q_INVOKABLE void humanizeSelectedNotes(double amount, quint64 seed = 0);
     Q_INVOKABLE void shiftRollString(bool up);

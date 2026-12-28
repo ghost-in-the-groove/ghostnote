@@ -103,15 +103,22 @@ QRectF headBox(const ScoreNote& note) {
     return {note.centre.x - w / 2, note.centre.y - h / 2, w, h};
 }
 
-QString writtenName(const core::Song& song, const core::RollNoteRef& ref) {
+// How far the staff writes the beat of `ref` from where it sounds.
+core::Interval toWritten(const core::Song& song, const core::RollNoteRef& ref) {
     const core::Track& track = song.track(ref.track);
-    const core::Note& note = *core::noteAt(song, ref);
-    return pitchText(
-        core::transposed(note.pitch, core::writtenInterval(track.instrument().writtenOffset))
-            .value_or(note.pitch));
+    const core::Beat& beat =
+        track.staff(ref.staff).measure(ref.measure).voices[ref.voice].beats[ref.beat];
+    return core::writtenInterval(track.instrument().writtenOffset -
+                                 core::kSemitonesPerOctave *
+                                     core::ottavaOctaves(beat.effects.ottava));
 }
 
 } // namespace
+
+QString writtenName(const core::Song& song, const core::RollNoteRef& ref) {
+    const core::Note& note = *core::noteAt(song, ref);
+    return pitchText(core::transposed(note.pitch, toWritten(song, ref)).value_or(note.pitch));
+}
 
 bool ScoreNotePicker::drags(ScoreDocument* document, int page, QPointF point, bool any) const {
     const auto note = pick(document, page, point);
@@ -297,27 +304,6 @@ QVariantList ScoreNotePicker::boxes(ScoreDocument* document, int page) const {
     return result;
 }
 
-QString ScoreNotePicker::description(ScoreDocument* document, int page, QPointF point) const {
-    const auto picked = pick(document, page, point);
-    if (!picked) {
-        return {};
-    }
-    const auto& ref = picked->ref;
-    const auto& beat = document->editedSong()
-                           ->track(ref.track)
-                           .staff(ref.staff)
-                           .measure(ref.measure)
-                           .voices[ref.voice]
-                           .beats[ref.beat];
-    const auto& note = beat.notes[ref.note];
-    const auto length = beat.duration.length();
-    return QStringLiteral("%1   %2/%3   MIDI %4")
-        .arg(pitchText(note.pitch))
-        .arg(length.numerator())
-        .arg(length.denominator())
-        .arg(picked->key);
-}
-
 QVariantMap ScoreNotePicker::copyMeasure(ScoreDocument* document, int page, QPointF from,
                                          QPointF to, bool apply) const {
     const auto list = document ? document->page(page) : nullptr;
@@ -480,12 +466,14 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
             return reject(ScoreDocument::refusalText(*edit.refused));
         }
         const int string = edit.notes.front().string;
-        const core::Interval toWritten = core::writtenInterval(
-            track.instrument().writtenOffset - 12 * core::ottavaOctaves(beat.effects.ottava));
-        const int written = key + toWritten.semitones;
+        if (!drums) {
+            key = edit.notes.front().key; // a harmonic sounds another on another string
+        }
+        const core::Interval up = toWritten(song, ref);
+        const int written = key + up.semitones;
         const core::KeySignature& sounding = song.measureHeader(measure).keySignature;
         QString label =
-            pitchText(core::isMidi(written) ? core::transposed(sounding, toWritten).spell(written)
+            pitchText(core::isMidi(written) ? core::transposed(sounding, up).spell(written)
                                             : sounding.spell(key));
         if (drums) {
             label = QStringLiteral("MIDI %1").arg(key);

@@ -13,8 +13,8 @@ writes songs.
 
 ### Interface
 
-- Typing in a filter without accents finds every command, effect, sound and drum: some
-  boxes asked for the accent.
+- Typing in a filter without accents finds every command, effect, rig, sound and drum:
+  some boxes asked for the accent.
 - With no song open, View ▸ Panels no longer ticks panels that cannot be shown.
 - Settings ▸ Score ▸ Strokes of the playing style shows them: its switch did nothing.
 - A block opened from the rig's quick view or pedalboard has the theme's colours.
@@ -1089,6 +1089,11 @@ writes songs.
 
 - A note written or moved in the piano roll takes the string the score would choose, near
   the hand and never one another voice is sounding on.
+- A PDF draws the strokes of the playing style faint, as the screen and an SVG do.
+- `chord --search --min-fret` looks up the neck past the preset's highest fret, and
+  `chord` refuses `--tuning` and `--capo` where it would not have used them.
+- A sideways wheel turns a rig's knob, and an effect's list, both ways.
+- The rig's catalog draws each effect as the board does.
 - The piano roll of a drum track lists the whole kit, so any piece can be written after
   the first; its button folds it to the sounds in use.
 - Changing how loud or how long a tied note plays starts from what it plays, whichever

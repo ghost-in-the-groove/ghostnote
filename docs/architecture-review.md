@@ -2284,7 +2284,11 @@ copies, one of them wrong.
 | The recording of a Guitar Pro score | A second reader in its controller, with a worker and rules of its own, that only tests called | The importer |
 | The beams of a group, and a tuplet's number on them | Once a staff | `StaffWriter::groupBeams()`, `numberOnBeam()` |
 | The window of a rig's block | Once a view, one without the theme's colours | `RigDetails.qml` |
+| The ink of a symbol on paper | SVG knew the strokes nobody wrote are faint; PDF printed them black | `SymbolColours::onPaper()` |
+| The options of `chord` | Two structures and three ways to open the song, one deaf to `--min-fret` and one to `--capo` | `ChordOptions`, `openChordSong()` |
+| The picture of a rig's block | Two maps that disagreed on nine kinds; the circuits' names, four times | `RigIcons.skin()` |
 | The wait of the app's tests, and their music font | 61 and 51 copies | `tests/app/settle.hpp`, `tests/common/bravura.hpp` |
+| The window of the app's tests | An item by its name 16 times, a key eight, QML's warnings seven | `tests/app/window.hpp` |
 
 The conformance suite binds every kind a song holds down to a rig's block and
 a drum's level, and a test holds the layout cache to each part of a track the
@@ -2300,3 +2304,5 @@ staves read.
   there.
 - Steps for quantize and humanize: a feature, not a deepening.
 - "m:ss", written seven times: a line or two each, and they agree.
+- The window's own seven settings, listed when read and when kept: they agree,
+  and the test of the window's state holds them.

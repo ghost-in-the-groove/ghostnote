@@ -841,8 +841,10 @@ void registerChordCommands(CLI::App& app, Context& context) {
             "Search backwards from a capo-relative fretboard shape from low to high string "
             "(e.g. x32010)");
         chordCommand->add_option("--tuning", options->tuning,
-                                 "Tuning preset or low-to-high string pitches for --shape");
-        chordCommand->add_option("--capo", options->capo, "Capo fret for --shape (default 0)");
+                                 "Tuning preset or low-to-high string pitches for --shape or "
+                                 "--search");
+        chordCommand->add_option("--capo", options->capo,
+                                 "Capo fret for --shape or --search (default 0)");
         chordCommand->add_option(
             "--keys", options->keys,
             "Search backwards from keyboard pitches or MIDI numbers (e.g. C4 E4 G4 or 60 64 67)");

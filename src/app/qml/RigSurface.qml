@@ -221,7 +221,7 @@ FocusScope {
         if (!points[item.block])
             return;
         item.select();
-        root.forceActiveFocus();
+        item.forceActiveFocus();
         start = p;
         dragged = false;
         const at = points[item.block];
@@ -321,9 +321,12 @@ FocusScope {
     Accessible.role: Accessible.Pane
     Accessible.name: qsTr("Free rig")
     // While there is a move of its own to undo or redo, the keys are the
-    // view's; else they are the window's, which undoes in the song.
-    Keys.onShortcutOverride: event => event.accepted = (event.matches(StandardKey.Undo) && undoLayout.length > 0)
-                                                       || (event.matches(StandardKey.Redo) && redoLayout.length > 0)
+    // view's; else they are the window's, which undoes in the song. Only the
+    // item with the keyboard is asked, so a block asks here.
+    function claims(event): bool {
+        return (event.matches(StandardKey.Undo) && undoLayout.length > 0) || (event.matches(StandardKey.Redo) && redoLayout.length > 0);
+    }
+    Keys.onShortcutOverride: event => event.accepted = claims(event)
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Escape) {
             workspace.expanded = false;

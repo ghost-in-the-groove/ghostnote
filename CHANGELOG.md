@@ -1488,6 +1488,8 @@ block says why it is greyed. A hidden Rig tab reads nothing.
   one written last, and F on an F sharp writes F.
 - On a drum staff the pointer names the piece it is on, and dragging a hit names the piece
   and shows the place it goes to. They told a pitch and a number.
+- In the free view of a rig, a block pressed takes the keyboard, so Delete removes it, and
+  undo after moving a block with the arrows puts it back instead of undoing in the song.
 - An empty effects chain offers what suits the instrument the track has now.
 - Piano music pasted on a guitar or a bass finds strings, and is edited there as any other.
   The tablature showed its frets, but nothing could be done with them.

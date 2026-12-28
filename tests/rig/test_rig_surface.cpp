@@ -528,6 +528,60 @@ TEST_CASE_METHOD(RigSurface, "Free rig takes undo only while it has a move of it
     CHECK_FALSE(claims());
 }
 
+TEST_CASE_METHOD(RigSurface, "Free rig gives the keyboard to the block pressed", "[rig][surface]") {
+    editor.setView(QStringLiteral("free:0"));
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.resize(1440, 610);
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "RigPane");
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> pane(component.createWithInitialProperties(
+        {{QStringLiteral("parent"), QVariant::fromValue(window.contentItem())},
+         {QStringLiteral("editor"), QVariant::fromValue(&editor)},
+         {QStringLiteral("width"), 1440},
+         {QStringLiteral("height"), 610}}));
+    REQUIRE(pane);
+    window.show();
+    QCoreApplication::processEvents();
+    auto* surface = pane->findChild<QQuickItem*>(QStringLiteral("rigSurface"));
+    REQUIRE(surface);
+    const int amp = editor.surfaceTarget(QStringLiteral("amp"));
+    auto* head = visualChild(*surface, QStringLiteral("rigDevice%1").arg(amp));
+    REQUIRE(head);
+    REQUIRE(QMetaObject::invokeMethod(surface, "beginMove",
+                                      Q_ARG(QVariant, QVariant::fromValue(head)),
+                                      Q_ARG(QPointF, QPointF(10, 10))));
+    REQUIRE(QMetaObject::invokeMethod(surface, "endMove"));
+    REQUIRE(window.activeFocusItem() == head);
+
+    const auto press = [&](int key, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+        QKeyEvent event(QEvent::KeyPress, key, modifiers);
+        QCoreApplication::sendEvent(&window, &event);
+        QCoreApplication::processEvents();
+    };
+    // As the window asks before it undoes in the song.
+    const auto claims = [&] {
+        QKeyEvent event(QEvent::ShortcutOverride, Qt::Key_Z, Qt::ControlModifier);
+        event.ignore();
+        QCoreApplication::sendEvent(window.focusObject(), &event);
+        return event.isAccepted();
+    };
+    const double left = head->x();
+    CHECK_FALSE(claims());
+    press(Qt::Key_Right);
+    CHECK(head->x() > left);
+    CHECK(claims());
+    press(Qt::Key_Z, Qt::ControlModifier);
+    CHECK(head->x() == left);
+    CHECK_FALSE(claims());
+
+    const int count = editor.count();
+    press(Qt::Key_Delete);
+    CHECK(editor.count() == count - 1);
+}
+
 TEST_CASE_METHOD(RigSurface, "A rig file's card puts its fields one under another",
                  "[rig][surface]") {
     QQmlEngine engine;

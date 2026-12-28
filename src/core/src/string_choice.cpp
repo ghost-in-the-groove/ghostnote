@@ -150,7 +150,9 @@ HandWindow handAt(const std::function<const Measure&(std::size_t)>& measureAt, s
         if (start > offset) {
             break;
         }
-        before += start < offset ? 1 : 0;
+        if (start < offset) {
+            ++before;
+        }
         ++after;
         start += beat.duration.length();
     }

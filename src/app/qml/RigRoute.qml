@@ -185,24 +185,9 @@ Rectangle {
             }
         }
     }
-    Popup {
+    RigDetails {
         id: details
-        enter: null
-        exit: null
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(1080, (parent?.width ?? 1080) - 36)
-        height: Math.min(570, (parent?.height ?? 570) - 36)
-        modal: true
-        focus: true
-        contentItem: Loader {
-            active: details.visible && root.editor.openId > 0
-            sourceComponent: EffectView {
-                objectName: "rigView"
-                editor: root.editor
-                files: root.editor.files
-                meters: root.meters
-            }
-        }
+        editor: root.editor
+        meters: root.meters
     }
 }

@@ -408,6 +408,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/RigSurface.qml
     qml/RigHardware.qml
     qml/RigLook.qml
+    qml/RigDetails.qml
     qml/RigRoute.qml
     qml/RigInspector.qml
     qml/RigInspectorBar.qml

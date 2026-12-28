@@ -580,6 +580,29 @@ TEST_CASE("A meter edit invalidates the second half of a two-measure simile",
     check();
 }
 
+TEST_CASE("An edit of the music a run of measure repeats plays lays out the tie after them again",
+          "[notation][pages][incremental]") {
+    using namespace ghostnote::core;
+    Song song = quarters(12);
+    Staff& staff = song.track(0).staff(0);
+    for (std::size_t m = 2; m < 8; ++m) {
+        staff.measure(m) = Measure{.repeat = MeasureRepeat::One};
+    }
+    Note& tied = staff.measure(8).voices[0].beats.front().notes.front();
+    tied.pitch = Pitch::fromMidi(63); // the last note of measure 1
+    tied.effects.tiedFromPrevious = true;
+    const auto staves = everyStaff(song);
+    const PageLayoutOptions options{.measuresPerSystem = 1, .credits = false};
+    PageLayoutCache cache;
+    for (const int played : {63, 65, 63}) {
+        CAPTURE(played);
+        staff.measure(1).voices[0].beats.back().notes.front().pitch = Pitch::fromMidi(played);
+        CHECK(values(cache.layout(std::make_shared<const Song>(song), staves, bravura(),
+                                  options)) == layoutPages(song, staves, bravura(), options));
+    }
+    CHECK(cache.lastReuse().measured < song.measureCount());
+}
+
 TEST_CASE("An edit to a tuning change relabels the next one on every view",
           "[notation][pages][incremental]") {
     // ADR-0201: a tuning change is labelled with the strings it tunes to other

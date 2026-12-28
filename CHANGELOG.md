@@ -671,7 +671,8 @@ writes songs.
 ### Notation
 
 - A tie that continues no note, as after a measure left short, is drawn as it is played: a
-  note struck, with its fret number and no arc.
+  note struck, with its fret number and no arc. One that continues what a measure repeat
+  plays shows its arc on the staff too.
 - Laying out the score is faster, most of all on processors with many cores.
 - On standard notation the caret's frame reaches the notes written over and under the
   staff.

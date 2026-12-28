@@ -700,6 +700,7 @@ private:
 
     void drawMeasure(std::span<const ColumnPosition> positions, double start, double barline) {
         measure_ = measureIndex_;
+        measureStart_ = start;
         for (Column& column : columns_) {
             column.x = columnX(positions, column.start);
             for (const std::size_t c : column.chords) {
@@ -984,7 +985,7 @@ private:
             const auto& beats = measure.voices[v].beats;
             Fraction at;
             const std::size_t voiceStart = chords_.size();
-            const core::TieChains chains(song_, staff_, v);
+            const core::TieChains chains(song_, staff_, v, core::TieReading::Sounding);
             for (std::size_t b = 0; b < beats.size(); ++b) {
                 const Beat& beat = beats[b];
                 Chord chord;
@@ -3068,8 +3069,8 @@ private:
     }
 
     // Ties the tied noteheads of `chord` to the same notes of the previous chord
-    // of its voice (or to the start of the line when the line before holds it), then
-    // remembers its noteheads for the next chord.
+    // of its voice (or to the start of its measure, when the line before or a repeat
+    // sign holds it), then remembers its noteheads for the next chord.
     void ties(const Chord& chord) {
         std::vector<TieStart>& previous = tieStarts_[chord.voice];
         const std::size_t count = chord.heads.size();
@@ -3079,8 +3080,9 @@ private:
                 continue;
             }
             const auto from = tiedFrom(previous, *head.note);
-            const bool incoming = from == previous.end(); // from the line before
-            const double left = incoming ? lineStart_ : from->right;
+            // From the line before, or from the music a repeat sign plays.
+            const bool incoming = from == previous.end();
+            const double left = incoming ? std::max(lineStart_, measureStart_) : from->right;
             const double right = chord.x + head.dx + metrics(head.glyph).box.southWest.x -
                                  (head.ghost ? chord.ghostPad : 0.0);
             tie(incoming ? head.step : from->step, head.step, tieAbove(chord, i), left + kTieGap,
@@ -3136,7 +3138,7 @@ private:
                 continue;
             }
             const ScopedVoice scopedVoice(*this, static_cast<std::uint8_t>(v + 1));
-            const core::TieChains chains(song_, staff_, v);
+            const core::TieChains chains(song_, staff_, v, core::TieReading::Sounding);
             const std::vector<core::Note>& notes = beats.front().notes;
             for (std::size_t n = 0; n < notes.size(); ++n) {
                 if (!chains.previous({.measure = next, .beat = 0, .note = n})) {
@@ -4008,6 +4010,7 @@ private:
     std::array<bool, core::Measure::kMaxVoices> slurOpen_{};
     std::array<bool, core::Measure::kMaxVoices> slurIncoming_{};
     double lineStart_ = 0.0;              // where the header ends
+    double measureStart_ = 0.0;           // the barline before the measure drawn
     std::vector<OctaveSpan> octaveSpans_; // of the measure being drawn
     std::vector<OctaveRun> octaveRuns_;   // of the line
     std::vector<PedalRun> pedalRuns_;     // of the line (ADR-0092)

@@ -159,3 +159,37 @@ TEST_CASE("Measure repeat: a sign with nothing to repeat leaves a measure rest",
     CHECK(glyphs(list, Glyph::Repeat1Bar).empty());
     CHECK(glyphs(list, Glyph::RestWhole).size() == 1);
 }
+
+TEST_CASE("Measure repeat: a tie after the sign continues what the sign plays",
+          "[notation][layout][repeat]") {
+    Song song = guitarWith({MeasureRepeat::One, MeasureRepeat::One, MeasureRepeat::None});
+    Staff& staff = song.track(0).staff(0);
+    auto held = staff.frettedNote(5, 3);
+    held.effects.tiedFromPrevious = true;
+    staff.measure(4).voices[0].beats = {
+        Beat{.duration = Duration(NoteValue::Whole), .notes = {held}}};
+    const auto ties = [&song](StaffView view) {
+        const DisplayList list =
+            layoutSystem(song, std::array{StaffSelection{.view = view}}, bravura());
+        std::vector<ghostnote::notation::CurveItem> found;
+        std::ranges::copy_if(list.curves, std::back_inserter(found),
+                             [](const auto& curve) { return curve.role == Role::Tie; });
+        return std::pair(found, barlines(list));
+    };
+    for (const StaffView view : {StaffView::Standard, StaffView::Tablature}) {
+        CAPTURE(static_cast<int>(view));
+        CHECK(ties(view).first.size() == 1);
+    }
+    // On the staff it starts at the barline after the last sign.
+    const auto [arcs, bars] = ties(StaffView::Standard);
+    REQUIRE(arcs.size() == 1);
+    REQUIRE(bars.size() >= 4);
+    CHECK(arcs.front().from.x > bars[3]);
+
+    // The signs play another note: the tied one is struck, as it sounds.
+    staff.measure(1).voices[0].beats.front().notes = {staff.frettedNote(5, 2)};
+    for (const StaffView view : {StaffView::Standard, StaffView::Tablature}) {
+        CAPTURE(static_cast<int>(view));
+        CHECK(ties(view).first.empty());
+    }
+}

@@ -1242,8 +1242,8 @@ private:
     }
 
     // Whether the tie on `note`, of `beat` in voice v of measure m, continues
-    // a note, or the music a repeat sign before it stands for. A note whose tie
-    // does not is struck (ADR-0394) and written as any other.
+    // a note as it sounds, a repeat sign's music included. A note whose tie does
+    // not is struck (ADR-0394) and written as any other.
     [[nodiscard]] bool isTied(std::size_t m, std::size_t v, const core::Beat& beat,
                               const core::Note& note) const {
         if (!note.effects.tiedFromPrevious) {
@@ -1251,8 +1251,9 @@ private:
         }
         const auto b = static_cast<std::size_t>(&beat - staff_.measure(m).voices[v].beats.data());
         const auto n = static_cast<std::size_t>(&note - beat.notes.data());
-        return (b == 0 && m > 0 && staff_.measure(m - 1).repeat != core::MeasureRepeat::None) ||
-               core::TieChains(song_, staff_, v).previous({.measure = m, .beat = b, .note = n});
+        return core::TieChains(song_, staff_, v, core::TieReading::Sounding)
+            .previous({.measure = m, .beat = b, .note = n})
+            .has_value();
     }
 
     // Where the note is played (its position, or the lowest fret that sounds

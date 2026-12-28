@@ -5523,8 +5523,8 @@ bool ScoreDocument::fillAndAdvance(bool append) {
         !core::onFreeSlot(document_->song(), c)) {
         return false;
     }
-    auto plan = core::planDeliberateAdvanceFill(document_->song(), c.track, c.staff, c.measure,
-                                                c.voice, true, true, append);
+    auto plan =
+        core::planVoiceGapFill(document_->song(), c.track, c.staff, c.measure, c.voice, append);
     endTyping();
     if (!execute(std::move(plan.command))) {
         return false;

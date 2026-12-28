@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Single-voice rest completion on gap markers and opt-in Write advance
+// Single-voice rest completion on gap markers and Write advance
 // (Milestone 9C, SE-15).
 #pragma once
 
@@ -12,7 +12,7 @@
 #include <array>
 #include <cstddef>
 #include <memory>
-#include <string>
+#include <string_view>
 #include <vector>
 
 namespace ghostnote::core {
@@ -44,15 +44,10 @@ static_assert(namesEnd(VoiceGapFillStatus::OutOfRange));
 /// trailing measure on the final bar) will do.
 struct VoiceGapFillPreview {
     VoiceGapFillStatus status = VoiceGapFillStatus::OutOfRange;
-    std::size_t track = 0;
-    std::size_t staff = 0;
-    std::size_t measure = 0;
-    std::size_t voice = 0;
     bool isFinalMeasure = false;
     Fraction gap{0};
     std::vector<Duration> rests{};
     bool willAppendMeasure = false;
-    std::string summary{};
 
     friend bool operator==(const VoiceGapFillPreview&, const VoiceGapFillPreview&) = default;
 };
@@ -79,13 +74,5 @@ struct VoiceGapFillPlan {
                                                 std::size_t staff, std::size_t measure,
                                                 std::size_t voice,
                                                 bool appendNextMeasureOnFinal = false);
-
-/// Opt-in completion on deliberate advance in Write mode. Plain navigation
-/// (`writeMode == false`) or disabled opt-in returns a null command and never
-/// modifies the song.
-[[nodiscard]] VoiceGapFillPlan
-planDeliberateAdvanceFill(const Song& song, std::size_t track, std::size_t staff,
-                          std::size_t measure, std::size_t voice, bool autoFillOnWriteAdvance,
-                          bool writeMode, bool appendOnFinalMeasure = false);
 
 } // namespace ghostnote::core

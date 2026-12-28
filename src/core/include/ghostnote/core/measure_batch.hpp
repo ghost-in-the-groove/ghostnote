@@ -60,10 +60,7 @@ struct MeasureBatchPreview {
     MeasureBatchStatus status = MeasureBatchStatus::OutOfRange;
     std::size_t insertAt = 0;
     std::size_t addedMeasures = 0;
-    std::size_t currentMeasureCount = 0;
     std::size_t resultingMeasureCount = 0;
-    bool isPhysicalCopy = false;
-    std::string summary{};
 
     friend bool operator==(const MeasureBatchPreview&, const MeasureBatchPreview&) = default;
 };

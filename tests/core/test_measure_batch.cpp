@@ -149,7 +149,6 @@ TEST_CASE("Measure batch insert, duplicate last and repeat selection handle all 
         // Copy measures 0..1 twice (4 added measures inserted at 2 -> total 8).
         MeasureBatchPlan plan = planRepeatSelectionMeasures(doc.song(), 0, 1, 2);
         REQUIRE(plan.preview.status == MeasureBatchStatus::Ready);
-        REQUIRE(plan.preview.isPhysicalCopy);
         REQUIRE(plan.preview.insertAt == 2);
         REQUIRE(plan.preview.addedMeasures == 4);
         REQUIRE(plan.preview.resultingMeasureCount == 8);
@@ -195,7 +194,6 @@ TEST_CASE("Measure batch insert, duplicate last and repeat selection handle all 
 
         MeasureBatchPlan dup = planDuplicateLastMeasure(doc.song(), 2);
         REQUIRE(dup.preview.status == MeasureBatchStatus::Ready);
-        REQUIRE(dup.preview.isPhysicalCopy);
         REQUIRE(dup.preview.resultingMeasureCount == 6);
         doc.execute(std::move(dup.command));
         REQUIRE(doc.song().measureCount() == 6);

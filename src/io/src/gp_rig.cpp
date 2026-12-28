@@ -80,9 +80,12 @@ std::optional<EffectKind> kindOf(std::string_view id) {
         {"eq", EffectKind::Equalizer},
     });
     const std::string name = nameOf(id);
-    const auto* const row =
-        std::ranges::find_if(kByName, [&](const auto& entry) { return has(name, entry.first); });
-    return row != kByName.end() ? std::optional(row->second) : std::nullopt;
+    for (const auto& [part, kind] : kByName) {
+        if (has(name, part)) {
+            return kind;
+        }
+    }
+    return std::nullopt;
 }
 
 /// Space-separated decimals, those that read.
@@ -221,7 +224,7 @@ std::vector<Effect> top30(std::span<const double> values) {
 }
 
 /// The effects that `kind`, which `id` names, reads as, with the settings Guitar
-/// Pro's values give them (ADR-0433); none for an equaliser at rest or unknown.
+/// Pro's values give them (ADR-0433); none for an equaliser at rest or one unknown.
 std::vector<Effect> effectsOf(EffectKind kind, std::string_view id,
                               const std::vector<double>& values) {
     switch (kind) {

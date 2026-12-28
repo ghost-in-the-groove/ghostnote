@@ -215,7 +215,7 @@ TEST_CASE("Saturation splits: the wheel and the keys settle into one step",
     const double expected = was * std::pow(2.0, 1.9 / 12.0);
     CHECK(view.highSplit() == Approx(expected).epsilon(0.01));
     CHECK(rig.score.undoName() == before);
-    REQUIRE(SaturationRig::settle([&] { return view.held() < 0; }));
+    REQUIRE(settle([&] { return view.held() < 0; }));
     CHECK(rig.values()[P::kHighSplit] == Approx(expected).epsilon(0.01));
     CHECK(rig.score.undoName() == ScoreDocument::tr("Change effect"));
     rig.score.undo(); // the three moves were one step
@@ -290,7 +290,7 @@ TEST_CASE(
     SaturationSplitEditor view;
     view.setEditor(&editor);
     REQUIRE(view.active());
-    REQUIRE(SaturationRig::settle([&] { return view.bands() == 3; }));
+    REQUIRE(settle([&] { return view.bands() == 3; }));
     // The spectrum under the splits is that of the block's own points.
     CHECK(editor.meterPoint(QStringLiteral("track:0"), QStringLiteral("before")) ==
           QStringLiteral("track:0:rig:%1:before:%2").arg(editor.rigId()).arg(editor.openId()));

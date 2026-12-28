@@ -64,6 +64,7 @@ using ghostnote::notation::TextAlign;
 using ghostnote::notation::TextItem;
 using ghostnote::notation::TrackView;
 using ghostnote::notation::test::values;
+using ghostnote::test::bravura;
 
 namespace {
 
@@ -451,7 +452,6 @@ using ghostnote::core::Grace;
 using ghostnote::core::HarmonicKind;
 using ghostnote::core::Tuning;
 using ghostnote::notation::StaffView;
-using ghostnote::test::bravura;
 
 // A whole note of each of `names`, as a chord.
 Beat whole(std::initializer_list<std::string_view> names) {

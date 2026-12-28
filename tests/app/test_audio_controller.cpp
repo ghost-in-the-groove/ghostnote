@@ -66,6 +66,7 @@ namespace {
 
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::testing::kSongsToEdit;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::audio::OutputDeviceChoice;
 using ghostnote::audio::OutputDeviceInfo;
@@ -2454,7 +2455,6 @@ namespace gcore = ghostnote::core;
 using ghostnote::app::RigCosts;
 using ghostnote::app::RigEditor;
 using ghostnote::app::RigLoad;
-using ghostnote::app::testing::settle;
 
 // A song with a note whose track plays `held`, an editor showing it, and the
 // transport open: playing, once plays() is called. The editor asks for nothing

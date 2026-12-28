@@ -186,6 +186,28 @@ public:
         return {from.data(), static_cast<std::size_t>(last.data() + last.size() - from.data())};
     }
 
+    /// Whether its words name a file, as its declaration says (StepFile).
+    [[nodiscard]] bool namesFile() const { return namesFile_; }
+    void declareFile(std::size_t word, bool named) {
+        fileWord_ = word;
+        namesFile_ = named;
+    }
+
+    /// The file named. A step opens no other: whoever runs it was told of this
+    /// one (stepAccess()), and may have asked the player.
+    [[nodiscard]] std::filesystem::path file() const {
+        const std::string path = rawRest(fileWord_); // a missing word is told as any other
+        if (!namesFile_) {
+            throw std::logic_error(std::format("{}: opens a file it does not declare", verb()));
+        }
+        return ghostnote::files::pathFromUtf8(path);
+    }
+
+    /// The words from `i` to the end, not counted as read.
+    [[nodiscard]] std::span<const std::string_view> peek(std::size_t i) const {
+        return std::span(words_).subspan(std::min(i, words_.size()));
+    }
+
     /// A note name from C to B.
     [[nodiscard]] core::Step noteName(std::size_t i) const {
         static constexpr std::string_view kNames = "CDEFGAB";
@@ -227,6 +249,8 @@ public:
 private:
     std::vector<std::string_view> words_;
     std::vector<std::string>* warnings_;
+    std::size_t fileWord_ = 0;
+    bool namesFile_ = false;
     mutable std::size_t read_ = 1; // the verb, and the words up to the last one read
 };
 
@@ -751,18 +775,9 @@ std::unique_ptr<Command> effectSetStep(const Song& song, const Step& step) {
     return setEffectParameter(song, place, index, parameter, value);
 }
 
-// Whether the words from `first` on name a preset file (ADR-0457).
-bool namesPresetFile(const Step& step, std::size_t first) {
-    std::string rest(step.rawRest(first));
-    std::ranges::transform(rest, rest.begin(), [](char c) {
-        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-    });
-    return rest.ends_with(core::kPresetFileExtension);
-}
-
-// The preset of the file the words from `first` on name, its warnings told.
-core::PresetFile presetFileOf(const Step& step, std::size_t first) {
-    const std::filesystem::path path = ghostnote::files::pathFromUtf8(step.rawRest(first));
+// The preset of the file the step names, its warnings told.
+core::PresetFile presetFileOf(const Step& step) {
+    const std::filesystem::path path = step.file();
     auto read = ghostnote::io::openPresetFile(path);
     if (!read) {
         throw std::runtime_error(
@@ -781,8 +796,8 @@ std::unique_ptr<Command> effectPresetStep(const Song& song, const Step& step) {
     const ChainPlace place = chainOf(step, 1);
     const std::size_t index = step.index(2);
     const EffectKind kind = effectAt(song, place, index).kind;
-    if (namesPresetFile(step, 3)) {
-        return applyEffectPreset(song, place, index, presetFileOf(step, 3));
+    if (step.namesFile()) {
+        return applyEffectPreset(song, place, index, presetFileOf(step));
     }
     const std::string_view name = step.word(3);
     if (step.has(4)) {
@@ -813,8 +828,8 @@ std::unique_ptr<Command> effectPresetStep(const Song& song, const Step& step) {
 // replaced by a chain preset's effects, one step.
 std::unique_ptr<Command> chainPresetStep(const Song& song, const Step& step) {
     const ChainPlace place = chainOf(step, 1);
-    if (namesPresetFile(step, 2)) {
-        return applyChainPreset(song, place, presetFileOf(step, 2));
+    if (step.namesFile()) {
+        return applyChainPreset(song, place, presetFileOf(step));
     }
     const std::string_view name = step.word(2);
     if (step.has(3)) {
@@ -1638,7 +1653,7 @@ std::shared_ptr<const Asset> assetAt(const std::filesystem::path& path, AssetKin
 // song that misses it, known by its hash. Another file is refused, with what
 // the song misses: block-file gives it to a block on purpose.
 std::unique_ptr<Command> fileFindStep(const Song& song, const Step& step) {
-    const std::filesystem::path path = ghostnote::files::pathFromUtf8(step.rawRest(1));
+    const std::filesystem::path path = step.file();
     const std::vector<core::MissingFile> missing = core::missingFiles(song);
     if (missing.empty()) {
         return nullptr;
@@ -1708,10 +1723,10 @@ std::unique_ptr<Command> blockFileStep(const Song& song, const Step& step) {
         throw StepSyntaxError(std::format("block-file: {} blocks play files 1 to {}, not {}",
                                           nameOf(kind), plays.most, place));
     }
-    if (step.word(5) == "none" && !step.has(6)) {
+    if (!step.namesFile() && step.word(5) == "none") {
         return setRigBlockFile(song, track, rig, block, place - 1, nullptr);
     }
-    if (step.word(5).starts_with("builtin:") && !step.has(6)) {
+    if (!step.namesFile()) {
         // A cabinet that comes with the program, named and not carried (ADR-0436).
         const std::string_view name = step.word(5).substr(std::string_view("builtin:").size());
         const std::optional<std::size_t> cabinet = core::findBuiltinCabinet(name);
@@ -1727,8 +1742,7 @@ std::unique_ptr<Command> blockFileStep(const Song& song, const Step& step) {
         return setRigBlockFile(song, track, rig, block, place - 1,
                                core::builtinCabinetAsset(*cabinet));
     }
-    return setRigBlockFile(song, track, rig, block, place - 1,
-                           assetAt(ghostnote::files::pathFromUtf8(step.rawRest(5)), plays.kind));
+    return setRigBlockFile(song, track, rig, block, place - 1, assetAt(step.file(), plays.kind));
 }
 
 // The rig that words `first` on name: one that comes with the program
@@ -1736,7 +1750,7 @@ std::unique_ptr<Command> blockFileStep(const Song& song, const Step& step) {
 // not be read missing from it (ADR-0447). `form` is the step as written, for
 // the messages.
 core::Rig rigNamedBy(const Step& step, std::size_t first, std::string_view form) {
-    if (step.word(first).starts_with("builtin:") && !step.has(first + 1)) {
+    if (step.word(first).starts_with("builtin:") && !step.namesFile()) {
         // A rig that comes with the program (ADR-0437): copied into the track.
         const std::string_view name = step.word(first).substr(std::string_view("builtin:").size());
         const std::optional<std::size_t> found = core::findBuiltinRig(name);
@@ -1750,7 +1764,7 @@ core::Rig rigNamedBy(const Step& step, std::size_t first, std::string_view form)
         }
         return core::builtinRigs()[*found].rig;
     }
-    const std::filesystem::path path = ghostnote::files::pathFromUtf8(step.rawRest(first));
+    const std::filesystem::path path = step.file();
     auto read = ghostnote::io::openRigFile(path);
     if (!read) {
         throw std::runtime_error(
@@ -3648,13 +3662,37 @@ constexpr std::array<SectionText, 10> kSectionTexts{{
          "write 0 0 4 6:0/pm 8 5:2/h 5:0 4 3:2/b=bend:200[cresc] r"},
 }};
 
+// The file a step opens: the words from `word` on, unless `named` says they
+// name none.
+struct StepFile {
+    std::size_t word = 0;
+    bool (*named)(std::span<const std::string_view> words) = nullptr;
+};
+
+bool notBuiltin(std::span<const std::string_view> words) {
+    return words.size() > 1 || !words.front().starts_with("builtin:");
+}
+
+bool notBuiltinNorNone(std::span<const std::string_view> words) {
+    return words.size() > 1 || (notBuiltin(words) && words.front() != "none");
+}
+
+// A preset is told from a preset file (ADR-0457) by its ending.
+bool presetFileNamed(std::span<const std::string_view> words) {
+    std::string end(words.back());
+    std::ranges::transform(end, end.begin(), [](char c) {
+        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    });
+    return end.ends_with(core::kPresetFileExtension);
+}
+
 // One step, declared once: its verb, the section of the help it is in, the
-// forms of it the help lists (the second empty when it has one form) and the
-// function that reads its words and runs it.
+// file it opens, the forms of it the help lists (the second empty when it has
+// one form) and the function that reads its words and runs it.
 struct StepDeclaration {
     std::string_view verb;
     Section section = Section::None;
-    std::size_t pathWord = 0;
+    StepFile file{};
     StepEffect effect = StepEffect::Edit;
     std::array<std::string_view, 6> forms{};
     std::variant<ReadsSong, ReadsRun, ReadsCaret, ChangesSession, ChangesHistory> run;
@@ -3745,10 +3783,12 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .run = &effectSetStep},
     {.verb = "effect-preset",
      .section = Section::Effects,
+     .file = {.word = 3, .named = &presetFileNamed},
      .forms = {"effect-preset <track|reverb|delay|master> <n> <preset>"},
      .run = &effectPresetStep},
     {.verb = "chain-preset",
      .section = Section::Effects,
+     .file = {.word = 2, .named = &presetFileNamed},
      .forms = {"chain-preset <track|reverb|delay|master> <preset>"},
      .run = &chainPresetStep},
     {.verb = "effect-reset",
@@ -3905,12 +3945,12 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .run = &blockBypassStep},
     {.verb = "block-file",
      .section = Section::Rigs,
-     .pathWord = 5,
+     .file = {.word = 5, .named = &notBuiltinNorNone},
      .forms = {"block-file <track> <rig> <block> 1|2 <path>|builtin:<name>|none"},
      .run = &blockFileStep},
     {.verb = "file-find",
      .section = Section::Rigs,
-     .pathWord = 1,
+     .file = {.word = 1},
      .forms = {"file-find <path>"},
      .run = &fileFindStep},
     {.verb = "file-about",
@@ -3919,12 +3959,12 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .run = &fileAboutStep},
     {.verb = "rig-load",
      .section = Section::Rigs,
-     .pathWord = 2,
+     .file = {.word = 2, .named = &notBuiltin},
      .forms = {"rig-load <track> <path>|builtin:<name>"},
      .run = &rigLoadStep},
     {.verb = "rig-replace",
      .section = Section::Rigs,
-     .pathWord = 3,
+     .file = {.word = 3, .named = &notBuiltin},
      .forms = {"rig-replace <track> <rig> <path>|builtin:<name>"},
      .run = &rigReplaceStep},
     {.verb = "rig-order",
@@ -4488,6 +4528,14 @@ struct RunDeclared {
     }
 };
 
+// Tells `step` the file its words name.
+void declareFile(Step& step, const StepDeclaration& declared) {
+    const std::span<const std::string_view> words = step.peek(declared.file.word);
+    step.declareFile(declared.file.word,
+                     declared.file.word > 0 && !words.empty() &&
+                         (declared.file.named == nullptr || declared.file.named(words)));
+}
+
 } // namespace
 
 std::span<const std::string_view> stepForms() noexcept {
@@ -4525,20 +4573,15 @@ const std::vector<StepSection>& stepSections() {
 }
 
 StepAccess stepAccess(std::string_view text) {
-    const Step step(text);
+    Step step(text);
     const auto it = std::ranges::find(kSteps, step.verb(), &StepDeclaration::verb);
     if (it == kSteps.end()) {
         return {};
     }
     StepAccess access{.effect = it->effect};
-    const auto i = it->pathWord;
-    if (i && step.has(i)) {
-        const bool single = !step.has(i + 1);
-        const bool builtin = step.verb() != "file-find" && step.word(i).starts_with("builtin:");
-        const bool remove = step.verb() == "block-file" && step.word(i) == "none";
-        if (!single || (!builtin && !remove)) {
-            access.path = step.rawRest(i);
-        }
+    declareFile(step, *it);
+    if (step.namesFile()) {
+        access.path = step.rawRest(it->file.word);
     }
     if (step.verb() == "insert-measures" || step.verb() == "append-measures") {
         const std::size_t count = step.verb() == "insert-measures" ? 2 : 1;
@@ -4556,13 +4599,14 @@ StepAccess stepAccess(std::string_view text) {
 }
 
 void runStep(core::Document& doc, std::string_view text, StepState& state) {
-    const Step step(text, &state.warnings);
+    Step step(text, &state.warnings);
     const auto declared = std::ranges::find(kSteps, step.verb(), &StepDeclaration::verb);
     if (declared == kSteps.end()) {
         throw StepSyntaxError(std::format("unknown step: {}", step.verb()),
                               nearestNames(step.verb(), kStepVerbs),
                               "ghostnote-cli edit --help lists the steps");
     }
+    declareFile(step, *declared);
     try {
         std::visit(RunDeclared{.doc = doc, .step = step, .state = state}, declared->run);
     } catch (StepSyntaxError& error) {

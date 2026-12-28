@@ -15,6 +15,12 @@ TEST_CASE("cli.step access distinguishes history, builtins and user paths") {
     CHECK(stepAccess("block-file 0 2 3 1 none other").path == "none other");
     CHECK(stepAccess("file-find builtin:file").path == "builtin:file");
     CHECK(stepAccess("copy 0 1 from 1").usesSources);
+    // A preset is told from a preset file by its ending (ADR-0457).
+    CHECK(stepAccess("effect-preset 0 1 warm plate").path.empty());
+    CHECK(stepAccess("effect-preset 0 1 C:/my presets/x.GhostPreset").path ==
+          "C:/my presets/x.GhostPreset");
+    CHECK(stepAccess("chain-preset master mastering").path.empty());
+    CHECK(stepAccess("chain-preset master x.ghostpreset").path == "x.ghostpreset");
 }
 TEST_CASE("cli.shared replies use the same measures and changes as the command line") {
     ghostnote::core::Document doc;

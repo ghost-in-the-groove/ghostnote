@@ -8468,7 +8468,7 @@
         <translation>Compases que cuadran</translation>
     </message>
     <message>
-        <source>&amp;Track</source>
+        <source>Trac&amp;k</source>
         <translation>&amp;Pista</translation>
     </message>
     <message>
@@ -9536,9 +9536,47 @@
         <source>With changes not saved.</source>
         <translation>Con cambios sin guardar.</translation>
     </message>
+    <message numerus="yes">
+        <source>%n track(s)</source>
+        <translation>
+            <numerusform>%n pista</numerusform>
+            <numerusform>%n pistas</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n measure(s)</source>
+        <translation>
+            <numerusform>%n compás</numerusform>
+            <numerusform>%n compases</numerusform>
+        </translation>
+    </message>
     <message>
-        <source>%1 tracks, %2 measures, %3.</source>
-        <translation>%1 pistas, %2 compases, %3.</translation>
+        <source>Vibrato</source>
+        <translation>Vibrato</translation>
+    </message>
+    <message>
+        <source>Bend</source>
+        <translation>Bend</translation>
+    </message>
+    <message>
+        <source>Slide</source>
+        <translation>Slide</translation>
+    </message>
+    <message>
+        <source>Whammy</source>
+        <translation>Palanca</translation>
+    </message>
+    <message>
+        <source>Staccato</source>
+        <translation>Staccato</translation>
+    </message>
+    <message>
+        <source>Accent</source>
+        <translation>Acento</translation>
+    </message>
+    <message>
+        <source>Harmonic</source>
+        <translation>Armónico</translation>
     </message>
     <message>
         <source>No song open</source>
@@ -13693,8 +13731,8 @@
         <translation>Ayuda al escribir</translation>
     </message>
     <message>
-        <source>How much the score shows and asks before a note is written on the staff. Each one sets all the options under it at once.</source>
-        <translation>Cuánto enseña y avisa la partitura antes de escribir una nota en el pentagrama. Cada modo cambia de golpe las opciones de abajo.</translation>
+        <source>How much the score shows and asks before a note is written on the staff. Each one sets at once what shows, what is said and how notes are dragged and replaced.</source>
+        <translation>Cuánto enseña y avisa la partitura antes de escribir una nota en el pentagrama. Cada modo cambia de golpe qué se enseña, qué se avisa y cómo se arrastran y sustituyen las notas.</translation>
     </message>
     <message>
         <source>Guided</source>
@@ -24714,12 +24752,12 @@
         <translation>notas en una quinta voz de un pentagrama descartadas</translation>
     </message>
     <message>
-        <source>notes of different dynamics at the same time written with one dynamic</source>
-        <translation>notas con dinámicas distintas a la vez escritas con una sola dinámica</translation>
+        <source>notes no free string can play left without a fret</source>
+        <translation>notas que ninguna cuerda libre puede dar, dejadas sin traste</translation>
     </message>
     <message>
-        <source>notes off the neck of their strings left without a fret</source>
-        <translation>notas fuera del mástil de sus cuerdas dejadas sin traste</translation>
+        <source>notes of different dynamics at the same time written with one dynamic</source>
+        <translation>notas con dinámicas distintas a la vez escritas con una sola dinámica</translation>
     </message>
     <message>
         <source>notes outside the MIDI range dropped</source>
@@ -28940,8 +28978,12 @@
         </translation>
     </message>
     <message>
-        <source>Tuning unchanged. Switch between Pitches and Fret positions or adjust the open strings.</source>
-        <translation>La afinación no ha cambiado. Alterna entre Alturas y Trastes o ajusta las cuerdas al aire.</translation>
+        <source>Tuning unchanged. Keep the notes instead, or adjust the open strings.</source>
+        <translation>La afinación no ha cambiado. Conserva las notas en su lugar o ajusta las cuerdas al aire.</translation>
+    </message>
+    <message>
+        <source>Tuning unchanged. Keep the frets instead, or adjust the open strings.</source>
+        <translation>La afinación no ha cambiado. Conserva los trastes en su lugar o ajusta las cuerdas al aire.</translation>
     </message>
     <message>
         <source>Measure %1: no free string can play %2.</source>

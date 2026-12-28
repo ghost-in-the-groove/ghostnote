@@ -443,6 +443,41 @@ TEST_CASE("Fretting leaves a held note off the string a note under it needs", "[
     CHECK(validate(doc.song()).empty());
 }
 
+TEST_CASE("Notes without a string are given one and the others stay", "[core][fretting]") {
+    using ghostnote::core::giveStrings;
+    using ghostnote::core::Pitch;
+    Song song = guitar(4);
+    Staff& staff = staffOf(song);
+    const auto whole = [&](std::size_t measure, std::size_t voice, std::vector<Note> notes) {
+        staff.measure(measure).voices[voice].beats = {
+            Beat{.duration = Duration(NoteValue::Whole), .notes = std::move(notes)}};
+    };
+    const auto placeIn = [&](std::size_t measure, std::size_t voice = 0) {
+        return std::as_const(staff).measure(measure).voices[voice].beats[0].notes[0].position;
+    };
+    // B3 on the G string, held into a measure that tells no string of it.
+    whole(0, 0, {staff.frettedNote(3, 4)});
+    Note held{.pitch = *Pitch::parse("B3")};
+    held.effects.tiedFromPrevious = true;
+    whole(1, 0, {held});
+    // Two voices at once share no string; a B1 is under all of them.
+    whole(2, 0, {staff.frettedNote(1, 0)});
+    whole(2, 1, {Note{.pitch = *Pitch::parse("E4")}});
+    whole(3, 0, {Note{.pitch = *Pitch::parse("B1")}});
+
+    const auto left = giveStrings(song);
+    CHECK(placeIn(0) == at(3, 4));
+    CHECK(placeIn(1) == at(3, 4));
+    CHECK(placeIn(2) == at(1, 0));
+    CHECK(placeIn(2, 1) == at(2, 5));
+    CHECK_FALSE(placeIn(3).has_value());
+    REQUIRE(left.size() == 1);
+    CHECK(left[0].track == 0);
+    CHECK(left[0].measure == 3);
+    CHECK(left[0].count == 1);
+    CHECK(validate(song).empty());
+}
+
 TEST_CASE("Fretting refuses a missing track or measure", "[core][fretting]") {
     const Song song = guitar(2);
     CHECK_THROWS_AS(chooseFrets(song, {.tracks = {2}}), std::out_of_range);

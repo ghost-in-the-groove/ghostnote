@@ -168,10 +168,12 @@ private:
 
 enum class Mark : std::uint8_t { None, Guide, Other, Next, Now, Struck };
 
-[[nodiscard]] Mark markOf(const InstrumentScene& scene, int midi, int string) {
+/// What stands at a key, or on `string` at `fret`: there a note is where it is
+/// held, whatever it sounds like (a harmonic) and however the string is tuned then.
+[[nodiscard]] Mark markOf(const InstrumentScene& scene, int midi, int string, int fret = -1) {
     const auto here = [&](const std::vector<InstrumentNote>& notes) {
         return std::ranges::any_of(notes, [&](const InstrumentNote& note) {
-            return note.midi == midi && (string == 0 || note.string == string);
+            return string == 0 ? note.midi == midi : note.string == string && note.fret == fret;
         });
     };
     if (scene.struck && scene.struck->midi == midi &&
@@ -451,7 +453,7 @@ void lightNeck(Pencil& pencil, const InstrumentScene& scene) {
             if (!core::isMidi(midi)) {
                 continue;
             }
-            const Mark mark = markOf(scene, midi, string);
+            const Mark mark = markOf(scene, midi, string, slot.fret);
             if (mark != Mark::None) {
                 const InstrumentNote* note = fingerAt(string, slot.fret);
                 QString name = labelOf(scene, midi);

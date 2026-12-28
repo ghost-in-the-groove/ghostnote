@@ -146,6 +146,11 @@ RowLayout {
             target: root.document
             function onSequenceChanged() { ++countInButton.sequenceRevision; }
         }
+        // Once it has the song shown now, whose sequence was made before.
+        Connections {
+            target: root.playback
+            function onDocumentChanged() { ++countInButton.sequenceRevision; }
+        }
         Label {
             objectName: "countInClicks"
             anchors.centerIn: parent

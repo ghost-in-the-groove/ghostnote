@@ -188,7 +188,15 @@ AppDialog {
                     text: [entry.description, entry.tip ?? "", entry.on ?? "", entry.off ?? ""].join(" ")
                 })), PreferencesCatalog.elsewhere);
         found = Search.search(index, text);
+        if (!found)
+            listChanges();
         shown();
+    }
+
+    /// Among the changes, lists those there are now.
+    function listChanges() {
+        if (category === "changed")
+            changedShown = values.changes.slice();
     }
 
     // The list is another one: from its top, with its first option on the stage.
@@ -421,8 +429,10 @@ AppDialog {
     }
 
     onAboutToShow: {
-        if (wanted.length === 0)
+        if (wanted.length === 0) {
+            listChanges();
             shown();
+        }
     }
     onOpened: {
         if (wanted.length > 0)

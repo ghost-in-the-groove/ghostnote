@@ -498,6 +498,19 @@ TEST_CASE("effect presets: an empty chain is offered what was made for its instr
     const QStringList mine = titles(f.chain.startingPoints());
     CHECK(mine.front() == QStringLiteral("Mio"));
     CHECK_FALSE(mine.contains(QStringLiteral("Bajo mio")));
+
+    // The track's sound changed under it: what suits it now, told once.
+    int told = 0;
+    QObject::connect(&f.chain, &EffectChainEditor::familyChanged, [&told] { ++told; });
+    f.song.score.setTrackProgram(0, 27);
+    CHECK(told == 0);
+    f.song.score.setTrackProgram(0, 38); // a synth bass
+    CHECK(told == 1);
+    CHECK(f.chain.family() == QStringLiteral("bass"));
+    CHECK(titles(f.chain.startingPoints()).contains(QStringLiteral("Tight bass")));
+    f.song.score.undo();
+    CHECK(told == 2);
+    CHECK(f.chain.family() == QStringLiteral("guitar"));
 }
 
 TEST_CASE("effect presets: a chain preset leaves a return's fader where it is",

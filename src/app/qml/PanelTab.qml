@@ -24,8 +24,13 @@ AbstractButton {
     property string tip
     property bool draggable: false
 
+    /// The names it may come to show. It is as wide as the widest needs, so
+    /// that what is beside it stays where it is.
+    property var texts: []
+
     /// Its width with its name, with its icon, and squeezed.
-    readonly property real wide: Math.ceil(Theme.scaled(49) + ruler.advanceWidth)
+    readonly property real wide: Math.ceil(Theme.scaled(49) + [text, ...texts].reduce(
+        (widest, each) => Math.max(widest, ruler.advanceWidth(each)), 0))
     readonly property real slim: Theme.scaled(38)
     readonly property real least: Theme.scaled(30)
 
@@ -77,13 +82,12 @@ AbstractButton {
     }
 
     // The name in the weight of the open tab: choosing one moves no other.
-    TextMetrics {
+    FontMetrics {
         id: ruler
 
         font.family: label.font.family
         font.pixelSize: Theme.fontBody
         font.weight: Font.DemiBold
-        text: root.text
     }
 
     background: Item {

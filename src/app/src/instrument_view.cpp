@@ -245,6 +245,10 @@ struct WrittenNoteInfo {
         if (written.note != nullptr && written.note->position) {
             string = written.note->position->string;
             fret = written.note->position->fret;
+            // A trill's other note is fretted beside it; a harmonic only sounds higher.
+            if (written.note->effects.harmonic.kind == core::HarmonicKind::None) {
+                fret = std::max(-1, fret + played.key - written.note->pitch.midiNumber());
+            }
         } else if (played.string > 0) {
             string = played.string;
             const std::size_t tuningMeasure =
@@ -381,7 +385,9 @@ InstrumentBody instrumentBody(const core::Instrument& instrument, const core::Tu
         return InstrumentBody::Fretless;
     }
     if (tuning != nullptr) {
-        return among(32, 39)                ? InstrumentBody::Bass
+        // A bass may play through any sound: its strings say so too.
+        return among(32, 39) || core::frettedClef(*tuning) == core::Clef::Bass8vb
+                   ? InstrumentBody::Bass
                : tuning->stringCount() >= 6 ? InstrumentBody::Guitar
                                             : InstrumentBody::Folk;
     }
@@ -754,8 +760,9 @@ std::array<bool, 12> instrumentChordPitchClasses(std::string_view chordName) {
 
 namespace {
 
-/// What the measures around `measure` hold: how low, how high and how far up the
-/// neck they go, and the line of `voice` when `snap` is of one.
+/// What the measures around `measure` hold on `staff`, one of the track's: how low,
+/// how high and how far up the neck they go, and the line of `voice` when `snap` is of
+/// one.
 void readPassage(InstrumentSnapshot& snap, const core::Song& song, const core::Staff& staff,
                  std::size_t voice, int& highestFret) {
     const std::size_t from = snap.measure / kPassageMeasures * kPassageMeasures;
@@ -1043,6 +1050,14 @@ InstrumentSnapshot instrumentSnapshot(const core::Song& song, const audio::Seque
 
     int highestFret = 0;
     readPassage(snap, song, primaryStaff, caret.voice, highestFret);
+    if (snap.kind == InstrumentViewKind::Keyboard) {
+        // The other hand's too: what it plays is lit with the caret's.
+        for (std::size_t s = 0; s < trackObj.staffCount(); ++s) {
+            if (s != staffIdx) {
+                readPassage(snap, song, trackObj.staff(s), caret.voice, highestFret);
+            }
+        }
+    }
     if (!snap.passage.empty()) {
         const double at =
             static_cast<double>(activeMeasure % kPassageMeasures) +

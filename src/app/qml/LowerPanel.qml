@@ -231,13 +231,13 @@ Rectangle {
 
     function tabName(tab: string): string {
         return tab !== "instrument" ? PanelNames.title(tab)
-             : instrumentKind === "percussion" ? qsTr("Percussion")
-             : instrumentKind === "fretboard" ? qsTr("Fretboard")
-             : instrumentKind === "bars" ? qsTr("Bars")
-             : instrumentKind === "voice" ? qsTr("Range")
-             : instrumentKind === "trumpet" ? qsTr("Valves")
-             : instrumentKind === "keyboard" ? qsTr("Keyboard") : qsTr("Fingering");
+                                    : instrumentNames[instrumentKind] ?? instrumentNames.other;
     }
+    readonly property var instrumentNames: ({
+        "percussion": qsTr("Percussion"), "fretboard": qsTr("Fretboard"), "bars": qsTr("Bars"),
+        "voice": qsTr("Range"), "trumpet": qsTr("Valves"), "keyboard": qsTr("Keyboard"),
+        "other": qsTr("Fingering")
+    })
     /// What a tab is for, as its tip says it.
     function tabAbout(tab: string): string {
         switch (tab) {
@@ -344,7 +344,9 @@ Rectangle {
             const steps = (event.angleDelta.y || event.angleDelta.x) / 120;
             timeAxis.zoomAround(Math.pow(1.25, steps), event.x - rollHead);
         } else {
-            const delta = event.angleDelta.x !== 0 ? event.angleDelta.x : event.angleDelta.y;
+            // A swipe up or down on a touchpad turns a little to a side as well.
+            const turn = event.angleDelta;
+            const delta = Math.abs(turn.x) > Math.abs(turn.y) ? turn.x : turn.y;
             timeAxis.scrollBy(-delta / 120 * timeAxis.span / 8);
         }
     }
@@ -745,15 +747,11 @@ Rectangle {
         TimeCut {
             color: tabLine.color
         }
-        WheelHandler {
-            acceptedModifiers: Qt.ControlModifier
-            onWheel: event => root.wheel({ modifiers: Qt.ControlModifier,
-                                           angleDelta: event.angleDelta, x: event.x })
-        }
-        WheelHandler {
-            acceptedModifiers: Qt.NoModifier
-            onWheel: event => root.wheel({ modifiers: Qt.NoModifier,
-                                           angleDelta: event.angleDelta, x: event.x })
+        MouseArea { // the wheel both ways, with any key
+            anchors.fill: parent
+            z: -1
+            acceptedButtons: Qt.NoButton
+            onWheel: event => root.wheel(event)
         }
         Rectangle {
             visible: timeAxis.cursorShown
@@ -888,6 +886,7 @@ Rectangle {
                                    "effects": "lowerTabEffects" })[modelData] ?? ""
                     kind: modelData !== "instrument" ? modelData : root.instrumentKind
                     text: root.tabName(modelData)
+                    texts: modelData === "instrument" ? Object.values(root.instrumentNames) : []
                     look: root.tabLook
                     names: head.names
                     chosen: root.activeTab === modelData
@@ -2247,21 +2246,11 @@ Rectangle {
                 TimeCut {
                     color: rulerRow.color
                 }
-                WheelHandler {
-                    acceptedModifiers: Qt.ControlModifier
-                    onWheel: event => root.wheel({
-                        modifiers: Qt.ControlModifier,
-                        angleDelta: event.angleDelta,
-                        x: event.x
-                    })
-                }
-                WheelHandler {
-                    acceptedModifiers: Qt.NoModifier
-                    onWheel: event => root.wheel({
-                        modifiers: Qt.NoModifier,
-                        angleDelta: event.angleDelta,
-                        x: event.x
-                    })
+                MouseArea { // the wheel both ways, with any key
+                    anchors.fill: parent
+                    z: -1
+                    acceptedButtons: Qt.NoButton
+                    onWheel: event => root.wheel(event)
                 }
                 Rectangle {
                     x: root.rollHead - 1

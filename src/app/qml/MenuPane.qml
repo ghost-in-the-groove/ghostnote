@@ -14,8 +14,11 @@ Rectangle {
     property var scene: ({})
     property bool strip: false
     readonly property int air: strip ? 8 : 12
-    readonly property string why: row && !row.enabled ? row.disabledReason : ""
-    readonly property string keys: row?.rows?.[row.at]?.keys ?? row?.keys ?? ""
+    /// On a row of tiles, the one pointed at.
+    readonly property var told: row?.rows?.[row.at] ?? row
+    readonly property string why: !row ? "" : !row.enabled ? row.disabledReason
+                                  : told?.enabled === false ? told.disabledReason ?? "" : ""
+    readonly property string keys: told?.keys ?? row?.keys ?? ""
 
     color: Qt.tint(Theme.surface, Qt.alpha(Theme.bar, 0.45))
     radius: Theme.radiusCard - 1
@@ -79,6 +82,7 @@ Rectangle {
             color: Theme.ink
         }
         PlainLabel {
+            objectName: "menuPaneDetail"
             width: parent.width
             visible: text.length > 0 && !(root.strip && root.why.length > 0)
             text: root.scene.detail ?? ""

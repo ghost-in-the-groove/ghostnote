@@ -97,9 +97,12 @@ public:
     /// a song on any thread, as load() would, reading no more of the player.
     /// publish(), on the control thread, hands the result to the audio thread
     /// as load() does. A song prepared for a player at another sample rate is
-    /// not published: publish() returns false.
+    /// not published: publish() returns false. `at` is where in it playback is
+    /// from then on, in seconds, as after a seek(); without it, where it was. It
+    /// goes with the song: one shorter than where the last one was would end
+    /// before a seek() came.
     [[nodiscard]] std::function<PreparedSong(const core::Song&, const Sequence&)> preparer() const;
-    bool publish(PreparedSong song);
+    bool publish(PreparedSong song, std::optional<double> at = std::nullopt);
 
     /// Where the tracks of the next load() get their sound; the built-in
     /// synthesizer when null, as at first. A track keeps the sound it has

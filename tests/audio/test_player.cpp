@@ -845,6 +845,35 @@ TEST_CASE("Player: a song prepared on another thread plays as one loaded", "[aud
     CHECK(play(published, 1.0) == play(loaded, 1.0));
 }
 
+TEST_CASE("Player: a shorter song published goes on from where it is told", "[audio][player]") {
+    // At half the tempo 14 s is 7 s, and past the end.
+    const Song fast = song(4, 60);
+    Song slow = fast;
+    slow.setStartTempo(Tempo(60));
+    const Sequence before(slow);
+    const Sequence after(fast);
+    REQUIRE(before.duration() > 14.0);
+    REQUIRE(after.duration() < 14.0);
+    for (const bool told : {true, false}) {
+        INFO("told " << told);
+        Player player(kRate);
+        player.load(slow, before);
+        player.seek(14.0);
+        player.play();
+        play(player, 0.01);
+        CHECK(player.publish(player.preparer()(fast, after),
+                             told ? std::optional(7.0) : std::nullopt));
+        if (told) {
+            CHECK(player.position() == 7.0);
+        }
+        play(player, 0.5);
+        CHECK(player.isPlaying() == told); // else it has ended
+        if (told) {
+            CHECK(std::abs(player.position() - 7.5) < 1e-3);
+        }
+    }
+}
+
 TEST_CASE("Player: a song prepared for another sample rate is not published", "[audio][player]") {
     const Song played = song(1, 60);
     const Sequence sequence(played);

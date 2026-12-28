@@ -642,7 +642,6 @@ TEST_CASE("Rig engine: a track with a rig plays its sound without the bank's dri
     Song driven = duo(30);
     Song rigged = driven;
     rigged.setRigs(1, {rigOf({})}); // passes its sound on as it comes
-    unlevel(rigged, 1, *bank);
     const std::vector<float> clean = rendered(duo(25), bank);
     CHECK(near(rendered(rigged, bank), clean));
     CHECK(rendered(driven, bank) != clean);

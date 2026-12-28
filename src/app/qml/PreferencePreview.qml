@@ -353,9 +353,12 @@ Loader {
 
             readonly property bool spanish: root.value === "es" || (root.value === "system" && Qt.locale().name.startsWith("es"))
             // As each language writes it, whichever the window is in.
+            readonly property var titles: spanish
+                ? ["Archivo", "Edición", "Ver", "Nota", "Compás", "Pista", "Formato", "Sonido", "Ayuda"]
+                : ["File", "Edit", "View", "Note", "Measure", "Track", "Layout", "Sound", "Help"]
             readonly property var words: spanish
-                ? ["Archivo", "Edición", "Ver", "Formato", "Sonido", "Ayuda", "¿Guardar los cambios de «Marea baja»?", "No guardar", "Guardar"]
-                : ["File", "Edit", "View", "Format", "Sound", "Help", "Save the changes to “Marea baja”?", "Don't save", "Save"]
+                ? ["¿Guardar los cambios de «Marea baja»?", "No guardar", "Guardar"]
+                : ["Save the changes to “Marea baja”?", "Don't save", "Save"]
 
             Caption {
                 visible: root.value === "system"
@@ -377,7 +380,7 @@ Loader {
                     width: parent.width - 2 * x
                     spacing: 1.2 * root.em
                     Repeater {
-                        model: spoken.words.slice(0, 6)
+                        model: spoken.titles
                         Words {
                             required property string modelData
                             text: modelData
@@ -410,7 +413,7 @@ Loader {
                         spacing: root.em
                         Words {
                             width: parent.width
-                            text: spoken.words[6]
+                            text: spoken.words[0]
                             wrapMode: Text.Wrap
                             font.weight: Font.DemiBold
                         }
@@ -418,7 +421,7 @@ Loader {
                             anchors.right: parent.right
                             spacing: 0.5 * root.em
                             Repeater {
-                                model: [spoken.words[7], spoken.words[8]]
+                                model: spoken.words.slice(1)
                                 Rectangle {
                                     required property int index
                                     required property string modelData

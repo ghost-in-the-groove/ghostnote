@@ -69,9 +69,11 @@ sideways goes on to beats; Shift and the arrows add the next note. When its head
 are less than ten pixels apart, resting the pointer there offers them one under
 another. The two ends of a selection can be dragged.
 
-**One setting, three ways.** Guided, Discreet and Free set all of this at once, and
-each part can be changed below (`WritingAids`). None of them writes a note under the
-open string or two numbers on a string, and undo is always there.
+**One setting, three ways.** Guided, Discreet and Free set at once the preview, the
+keys on the status bar, the notices, what can be dragged and what a taken string does;
+each of them, and the other options of writing, can be changed below (`WritingAids`).
+None of them writes a note under the open string or two numbers on a string, and undo
+is always there.
 
 **A measure short of beats with a single voice has only its shade.** The badge says
 which voice it is, which one voice alone does not need. Pointing at it says how much

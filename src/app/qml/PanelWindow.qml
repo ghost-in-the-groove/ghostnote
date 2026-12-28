@@ -129,6 +129,8 @@ Window {
         id: slotItem
 
         objectName: "panelWindowSlot"
+        // Without a song, as empty as its edge would be.
+        visible: !root.entry?.needsSong || root.layout.hasSong
         anchors.top: header.bottom
         anchors.left: parent.left
         anchors.right: parent.right

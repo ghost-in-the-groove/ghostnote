@@ -15,6 +15,7 @@
 #include <ghostnote/core/validation.hpp>
 
 #include "caret_editor.hpp"
+#include "instrument_art.hpp"
 #include "instrument_view.hpp"
 #include "instrument_view_item.hpp"
 #include "lower_panel.hpp"
@@ -445,6 +446,43 @@ TEST_CASE("InstrumentView: playing, the notes under the cursor whatever speed ea
     CHECK(fretsPlayed() == std::vector<int>{5});
     axis.setSequence(doc.sequence(), doc.sequenceSong());
     CHECK(fretsPlayed() == std::vector<int>{7});
+}
+
+TEST_CASE("InstrumentView: a harmonic played lights the fret it is touched at",
+          "[app][instrument_view]") {
+    using namespace ghostnote;
+    // As the same fret of a plain note does, though it sounds an octave higher.
+    const auto playedAt7 = [](core::HarmonicKind kind) {
+        core::Song song;
+        song.addTrack(core::Track::fromPreset(*core::findInstrumentPreset("electric-guitar")));
+        song.appendMeasures(1);
+        core::Staff& staff = song.track(0).staff(0);
+        core::Note note = staff.frettedNoteAt(0, 3, 7);
+        note.effects.harmonic.kind = kind;
+        note.effects.harmonic.fretTenths = 70;
+        core::Beat beat;
+        beat.duration = core::Duration(core::NoteValue::Whole);
+        beat.notes = {note};
+        staff.measure(0).voices[0].beats = {beat};
+        const audio::Sequence sequence(song);
+        const app::InstrumentViewOptions options;
+        const app::InstrumentSnapshot shown = app::instrumentSnapshot(
+            song, &sequence, {.track = 0}, 0.1, options, app::maxNoteDuration(sequence));
+        REQUIRE(shown.active.size() == 1);
+        CHECK(shown.active.front().midi == (kind == core::HarmonicKind::None ? 62 : 74));
+        const app::FretboardGeometry neck = app::fretboardGeometry(shown, 900.0, 230.0);
+        QImage frame(900, 230, QImage::Format_ARGB32_Premultiplied);
+        frame.fill(Qt::black);
+        QPainter painter(&frame);
+        app::InstrumentArt().paint(painter, {.shown = shown,
+                                             .options = options,
+                                             .neck = neck,
+                                             .keys = {},
+                                             .palette = {},
+                                             .view = QSizeF(900.0, 230.0)});
+        return frame;
+    };
+    CHECK(playedAt7(core::HarmonicKind::Natural) == playedAt7(core::HarmonicKind::None));
 }
 
 TEST_CASE("InstrumentView: every instrument is painted at every size, and its notes are lit",

@@ -991,6 +991,30 @@ TEST_CASE("track view: a whole chain offered to an empty one is the one it says"
           desk.score.song()->track(0).effects().at(0).kind);
 }
 
+TEST_CASE("track view: an empty chain offers what suits the song and the sound it shows now",
+          "[app][effects]") {
+    Desk desk;
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    const auto offers = [&](const char* family) {
+        return settle([&] {
+            const auto* empty = shownItem(desk.console, QStringLiteral("effectsEmpty"));
+            return empty != nullptr && empty->property("start").toMap().value(
+                                           QStringLiteral("family")) == QString::fromUtf8(family);
+        });
+    };
+    REQUIRE(offers("guitar"));
+    desk.score.setTrackProgram(0, 33);
+    CHECK(offers("bass"));
+    // Another song in the same view, whose first track has no effects either,
+    // and back.
+    SongToEdit other("new");
+    desk.chain.setDocument(&other.score);
+    REQUIRE(QMetaObject::invokeMethod(desk.console, "changeMode", Q_ARG(int, 1)));
+    CHECK(offers("guitar"));
+    desk.chain.setDocument(&desk.score);
+    CHECK(offers("bass"));
+}
+
 TEST_CASE("track view: an empty return offers the effects most used on one, a click each",
           "[app][effects]") {
     Desk desk;

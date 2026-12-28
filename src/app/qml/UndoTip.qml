@@ -24,6 +24,9 @@ Rectangle {
         life.stop();
     }
 
+    // Another song: what it says was done to the last one.
+    onDocumentChanged: hide()
+
     visible: false
     implicitWidth: row.implicitWidth + 20
     implicitHeight: row.implicitHeight + 10

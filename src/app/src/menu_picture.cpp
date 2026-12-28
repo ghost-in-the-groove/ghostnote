@@ -143,6 +143,8 @@ void MeasurePeek::paint(QPainter* painter) {
         return QRectF(x + measure.x * scale, y + measure.y * scale - scale, measure.width * scale,
                       measure.height * scale + 2 * scale);
     };
+    // The numbers in the room left for them, over what is written over the staff.
+    const double numbers = y + list_->top * scale;
     QFont small = painter->font();
     small.setPixelSize(std::max(9, static_cast<int>(1.7 * scale)));
     for (std::size_t i = 0; i < list_->measures.size(); ++i) {
@@ -159,7 +161,7 @@ void MeasurePeek::paint(QPainter* painter) {
         }
         painter->setFont(small);
         painter->setPen(mark == QStringLiteral("new") ? accent_ : staff_.isValid() ? staff_ : ink_);
-        painter->drawText(QPointF(box.left() + 2.0, box.top() - 3.0),
+        painter->drawText(QPointF(box.left() + 2.0, std::min(box.top(), numbers) - 3.0),
                           QString::number(list_->measures[i].index + 1));
     }
     painter->save();

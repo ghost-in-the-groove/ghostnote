@@ -228,8 +228,8 @@ constexpr std::array<const char*, 128> kProgramIcons{
     "bass",
     "bass",
     "fretless-bass",
-    "fretless-bass",
-    "fretless-bass",
+    "bass",
+    "bass",
     "synth",
     "synth",
     // Strings (40..47)
@@ -412,7 +412,7 @@ QString instrumentIcon(core::InstrumentKind kind, int program, core::Clef clef, 
             if (stringCount == 5) {
                 return QStringLiteral("five-string-bass");
             }
-            if (program >= 35 && program <= 37) {
+            if (program == 35) {
                 return QStringLiteral("fretless-bass");
             }
             return QStringLiteral("bass");

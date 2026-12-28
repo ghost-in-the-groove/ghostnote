@@ -210,6 +210,7 @@ TEST_CASE("instrument_view: each track has the instrument its sound and its stri
     };
     CHECK(bodyOf(makeGuitarTrack()) == Guitar);
     CHECK(bodyOf(makeTrack(33, *Tuning::preset("bass"))) == Bass);
+    CHECK(bodyOf(makeTrack(30, *Tuning::preset("bass"))) == Bass); // through a distorted guitar
     CHECK(bodyOf(makeTrack(24, *Tuning::preset("ukulele"))) == Folk);
     CHECK(bodyOf(makeTrack(105, *Tuning::preset("banjo"))) == Folk);
     CHECK(bodyOf(makeTrack(35, *Tuning::preset("bass"))) == Fretless);
@@ -594,6 +595,46 @@ TEST_CASE("instrument_view: a played note without a written place is off the nec
     REQUIRE(snap.active.size() == 1);
     CHECK(snap.active[0].string == 1);
     CHECK(snap.active[0].fret == -1);
+}
+
+TEST_CASE("instrument_view: a played note is where the string is held, a trill's other beside it",
+          "[app][instrument_view]") {
+    Song song;
+    song.addTrack(makeGuitarTrack());
+    song.appendMeasures(1);
+    Staff& staff = song.track(0).staff(0);
+    Note harmonic = frettedNote(staff, 0, 3, 7);
+    harmonic.effects.harmonic = {.kind = ghostnote::core::HarmonicKind::Natural, .fretTenths = 70};
+    Note trill = frettedNote(staff, 0, 3, 5);
+    trill.effects.trill = {.semitones = 2, .speed = NoteValue::Sixteenth};
+    staff.measure(0).voices[0].beats = {makeBeat(NoteValue::Half, {harmonic}),
+                                        makeBeat(NoteValue::Half, {trill})};
+    const Sequence seq(song); // 120 a minute: a half note is a second
+    const auto at = [&](double seconds) {
+        const InstrumentSnapshot snap = instrumentSnapshot(song, &seq, CaretPlace{.track = 0},
+                                                           seconds, {}, maxNoteDuration(seq));
+        REQUIRE(snap.active.size() == 1);
+        return snap.active[0];
+    };
+    CHECK(at(0.1).fret == 7);
+    CHECK(at(0.1).midi == 74); // the octave over the fretted D
+    CHECK(at(1.05).fret == 5);
+    CHECK(at(1.18).fret == 7);
+}
+
+TEST_CASE("instrument_view: a keyboard holds what both hands play around the caret",
+          "[app][instrument_view]") {
+    Song song;
+    song.addTrack(makePianoTrack());
+    song.appendMeasures(1);
+    song.track(0).staff(0).measure(0).voices[0].beats = {makeBeat(NoteValue::Whole, {keyNote(84)})};
+    song.track(0).staff(1).measure(0).voices[0].beats = {makeBeat(NoteValue::Whole, {keyNote(33)})};
+    for (const std::size_t staff : {std::size_t{0}, std::size_t{1}}) {
+        const InstrumentSnapshot snap =
+            instrumentSnapshot(song, nullptr, {.track = 0, .staff = staff}, std::nullopt, {});
+        CHECK(snap.lowest == 33);
+        CHECK(snap.highest == 84);
+    }
 }
 
 TEST_CASE("instrument_view: labels and scale/chord overlays", "[app][instrument_view]") {

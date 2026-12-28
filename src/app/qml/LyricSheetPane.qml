@@ -190,6 +190,9 @@ FocusScope {
     Rectangle {
         id: bar
 
+        /// Too narrow for how words are split, which is then on the foot.
+        readonly property bool narrow: width <= 860
+
         anchors.top: parent.top
         width: parent.width
         height: Theme.tool + 16
@@ -236,17 +239,10 @@ FocusScope {
                     field.forceActiveFocus();
                 }
             }
-            SegmentedControl {
-                objectName: "lyricSyllables"
-                visible: bar.width > 860
-                labels: [qsTr("Spanish"), qsTr("Hyphens")]
-                hints: [qsTr("Split words by the rules of Spanish"),
-                        qsTr("Split words only where you write a hyphen")]
-                currentIndex: lines.spanish ? 0 : 1
-                onActivated: index => {
-                    lines.spanish = index === 0;
-                    field.forceActiveFocus();
-                }
+            Loader {
+                active: !bar.narrow
+                visible: active
+                sourceComponent: syllables
             }
             TextButton {
                 objectName: "lyricMark"
@@ -268,6 +264,22 @@ FocusScope {
                 kind: "main"
                 text: qsTr("Done")
                 onClicked: root.close()
+            }
+        }
+    }
+
+    Component {
+        id: syllables
+
+        SegmentedControl {
+            objectName: "lyricSyllables"
+            labels: [qsTr("Spanish"), qsTr("Hyphens")]
+            hints: [qsTr("Split words by the rules of Spanish"),
+                    qsTr("Split words only where you write a hyphen")]
+            currentIndex: lines.spanish ? 0 : 1
+            onActivated: index => {
+                lines.spanish = index === 0;
+                field.forceActiveFocus();
             }
         }
     }
@@ -616,6 +628,11 @@ FocusScope {
                 elide: Text.ElideRight
                 Accessible.role: Accessible.StatusBar
                 Accessible.name: text
+            }
+            Loader {
+                active: bar.narrow
+                visible: active
+                sourceComponent: syllables
             }
             TextButton {
                 objectName: "lyricSettle"

@@ -13,6 +13,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <vector>
 
@@ -373,10 +374,23 @@ TEST_CASE("app.a drum dragged up a line goes to the lane over that of its stroke
     REQUIRE_FALSE(notes.empty());
     const QPointF from(notes.front().centre.x, notes.front().centre.y);
     const QPointF up = from - QPointF(0, notes.front().space);
-    CHECK(tools.drag(&doc, 0, from, up, true, false).value(QStringLiteral("key")).toInt() ==
-          core::drumLaneKeyAt(1));
+    const double staffTop = doc.page(0)->staves.front().y;
+    const QVariantMap shown = tools.drag(&doc, 0, from, up, true, false);
+    CHECK(shown.value(QStringLiteral("key")).toInt() == core::drumLaneKeyAt(1));
+    // It is named by its piece, before and after, and drawn where it goes.
+    const auto nameOf = [](int id) {
+        return QString::fromUtf8(core::drumSound(id).name);
+    };
+    CHECK(tools.under(&doc, 0, from, 1.0).value(QStringLiteral("name")).toString() ==
+          nameOf(core::drumId(hit())));
+    CHECK(shown.value(QStringLiteral("label")).toString() == nameOf(core::drumLaneKeyAt(1)));
     tools.drag(&doc, 0, from, up, true, true);
     CHECK(core::drumLane(hit()) == 1);
+    waitForPage(doc);
+    const auto moved = notation::scoreNotes(*doc.page(0), *doc.editedSong());
+    // On its staff, which the page lets down for it.
+    CHECK(std::abs((moved.front().centre.y - doc.page(0)->staves.front().y) -
+                   (shown.value(QStringLiteral("at")).toPointF().y() - staffTop)) < 0.01);
 }
 
 TEST_CASE("app.a half-open hat dragged down a line is the open one of the lane under it") {

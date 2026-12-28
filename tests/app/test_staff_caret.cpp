@@ -141,6 +141,105 @@ TEST_CASE("app.staff caret goes on after writing, and Shift adds to the chord le
     CHECK(staff.neck(1).size() == 1);
 }
 
+TEST_CASE("app.staff caret: Shift adds to the chord of its beat once the staff was left") {
+    Staff staff;
+    staff.help([](WritingAids& aids) { aids.advance = true; });
+    REQUIRE(staff.press(Qt::Key_Up));
+    REQUIRE(staff.press(Qt::Key_A, QStringLiteral("a")));
+    REQUIRE(staff.score.caret().beat == 1);
+    const auto enter = [&](ScoreDocument& score) {
+        score.caretToNote(0, 0, 0, 0, 1, 1);
+        REQUIRE(staff.press(Qt::Key_Up));
+    };
+
+    SECTION("by going away and back") {
+        staff.caret.leave();
+        staff.score.caretToNote(0, 0, 1, 0, 0, 1);
+        enter(staff.score);
+        REQUIRE(staff.press(Qt::Key_C, QStringLiteral("C"), Qt::ShiftModifier));
+        CHECK(staff.neck(0).size() == 1);
+        CHECK(staff.neck(1).size() == 1);
+    }
+    SECTION("by going to another song") {
+        SongToEdit other("new");
+        other.score.setView(ScoreDocument::View::Both);
+        REQUIRE(other.laidOut());
+        // One note, to have a second beat.
+        other.score.caretToNote(0, 0, 0, 0, 0, 1);
+        other.score.typeDigit(3);
+        REQUIRE(other.laidOut());
+        staff.caret.setDocument(&other.score);
+        staff.caret.setProperty("editor", QVariant::fromValue(&other.editor));
+        enter(other.score);
+        REQUIRE(staff.press(Qt::Key_C, QStringLiteral("C"), Qt::ShiftModifier));
+        const auto& beats = other.score.song()->track(0).staff(0).measure(0).voices[0].beats;
+        CHECK(beats.at(0).notes.size() == 1);
+        REQUIRE(beats.size() > 1);
+        CHECK(beats.at(1).notes.size() == 1);
+    }
+}
+
+TEST_CASE("app.staff caret: a letter writes over a note of its line, and inserts before it") {
+    Staff staff;
+    REQUIRE(staff.press(Qt::Key_Up));
+    REQUIRE(staff.press(Qt::Key_F, QStringLiteral("f")));
+    REQUIRE(staff.keys() == std::vector{53});
+    staff.editor.shiftPitch(1); // F♯
+    REQUIRE(staff.laidOut());
+    REQUIRE(staff.keys() == std::vector{54});
+
+    SECTION("the key's own accidental comes back, in one step") {
+        REQUIRE(staff.press(Qt::Key_F, QStringLiteral("f")));
+        CHECK(staff.keys() == std::vector{53});
+        staff.score.undo();
+        CHECK(staff.keys() == std::vector{54});
+    }
+    SECTION("the note it is already changes nothing, and the caret goes on") {
+        REQUIRE(staff.press(Qt::Key_F, QStringLiteral("f")));
+        const QString last = staff.score.undoName();
+        staff.help([](WritingAids& aids) { aids.advance = true; });
+        REQUIRE(staff.press(Qt::Key_F, QStringLiteral("f")));
+        CHECK(staff.score.caret().beat == 1);
+        staff.score.undo();
+        CHECK(staff.neck(0) == std::vector{std::pair{4, 4}});
+        CHECK(last == staff.score.redoName());
+    }
+    SECTION("inserting, the same letter is one note more") {
+        staff.score.setInsertMode(true);
+        const auto beats = [&] {
+            return staff.score.song()->track(0).staff(0).measure(0).voices[0].beats.size();
+        };
+        const std::size_t before = beats();
+        REQUIRE(staff.press(Qt::Key_F, QStringLiteral("f")));
+        CHECK(beats() == before + 1);
+        CHECK(staff.neck(0).size() == 1);
+        CHECK(staff.neck(1) == std::vector{std::pair{4, 4}});
+    }
+}
+
+TEST_CASE("app.staff caret says a chord changed only when a letter takes its place") {
+    Staff staff;
+    QStringList said;
+    QObject::connect(&staff.caret, &StaffCaret::took, &staff.caret,
+                     [&](const QString& message) { said.append(message); });
+    REQUIRE(staff.press(Qt::Key_Up));
+    REQUIRE(staff.press(Qt::Key_E, QStringLiteral("e")));
+    REQUIRE(staff.press(Qt::Key_G, QStringLiteral("G"), Qt::ShiftModifier));
+    REQUIRE(staff.neck(0).size() == 2);
+    said.clear();
+
+    staff.score.setInsertMode(true);
+    REQUIRE(staff.press(Qt::Key_D, QStringLiteral("d")));
+    CHECK(staff.neck(1).size() == 2); // the chord, whole, after the new note
+    CHECK(said.isEmpty());
+
+    staff.score.setInsertMode(false);
+    staff.score.caretToNote(0, 0, 0, 0, 1, 1);
+    REQUIRE(staff.press(Qt::Key_D, QStringLiteral("d")));
+    CHECK(staff.neck(1).size() == 1);
+    CHECK(said.size() == 1);
+}
+
 TEST_CASE("app.staff caret shows the string before writing, and a digit picks it") {
     Staff staff;
     REQUIRE(staff.press(Qt::Key_Up)); // E4 on the staff, which sounds E3

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/fretting.hpp>
 #include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/song.hpp>
@@ -986,6 +987,8 @@ TEST_CASE("MIDI import gives back a song written the way the importer writes", "
         chordBeat(dottedQuarter, {k(3, 72)}), chordBeat(dottedQuarter, {k(3, 74)})};
 
     REQUIRE(exportMidi(song).warnings.empty());
+    // The guitar's notes come back on the strings tablature shows them on.
+    REQUIRE(ghostnote::core::giveStrings(song).empty());
     const ImportResult imported = reimport(song);
     CHECK(imported.warnings.empty());
     CHECK(imported.song.info() == song.info());
@@ -1441,6 +1444,44 @@ std::vector<Event> midiGuitar() {
     strike(events, 5, 2880, 480, 45); // string 6, fret 5
     strike(events, 5, 3360, 480, 40); // string 6, open
     return inOrder(std::move(events));
+}
+
+TEST_CASE("MIDI import gives a guitar's notes strings, in a tuning that holds them", "[io][midi]") {
+    const auto guitarOf = [](std::initializer_list<int> keys, int instrument) {
+        std::vector<Event> events{program(0, 0, instrument)};
+        std::int64_t tick = 0;
+        for (const int key : keys) {
+            strike(events, 0, tick, 480, key);
+            tick += 480;
+        }
+        auto read = importMidi(bytesOf(smf(1, 480, {inOrder(std::move(events))})));
+        REQUIRE(read.has_value());
+        return *std::move(read);
+    };
+    const auto tuningOf = [](const ImportResult& read) {
+        return read.song.track(0).staff(0).tuning();
+    };
+    using ghostnote::core::Tuning;
+    using Places = std::vector<std::tuple<int, int, int>>;
+    const ImportResult usual = guitarOf({40, 60, 64, 76}, 29);
+    CHECK(tuningOf(usual) == Tuning::standardGuitar());
+    CHECK(usual.warnings.empty());
+    CHECK(placesOf(usual.song.track(0).staff(0).measure(0).voices[0]) ==
+          Places{{40, 6, 0}, {60, 2, 1}, {64, 1, 0}, {76, 1, 12}});
+    // D2 is under a guitar's strings, B1 under a drop D's, B0 under a bass's.
+    CHECK(tuningOf(guitarOf({38, 50}, 29)) == Tuning::preset("guitar-drop-d"));
+    CHECK(tuningOf(guitarOf({35, 50}, 29)) == Tuning::preset("guitar-7"));
+    CHECK(tuningOf(guitarOf({23, 30}, 33)) == Tuning::preset("bass-5"));
+
+    // None holds a C1 for a guitar: it stays in the score, and that is said.
+    const ImportResult low = guitarOf({24, 50}, 29);
+    CHECK(tuningOf(low) == Tuning::standardGuitar());
+    const auto& beats = low.song.track(0).staff(0).measure(0).voices[0].beats;
+    CHECK_FALSE(beats[0].notes[0].position.has_value());
+    CHECK(beats[1].notes[0].position.has_value());
+    REQUIRE(low.warnings.size() == 1);
+    CHECK(low.warnings[0].what == "notes no free string can play left without a fret");
+    CHECK(low.warnings[0].count == 1);
 }
 
 TEST_CASE("MIDI import reads a guitar sent a channel a string as one track", "[io][midi]") {
@@ -2247,7 +2288,9 @@ TEST_CASE("MIDI import of random songs keeps every note, and a second pass chang
         const Song song = randomSong(seed);
         REQUIRE(exportMidi(song).warnings.empty());
         const ImportResult first = reimport(song);
-        CHECK(first.warnings.empty());
+        for (const auto& warning : first.warnings) { // its guitar plays chords of any keys
+            CHECK(warning.what == "notes no free string can play left without a fret");
+        }
         CHECK(played(first.song) == played(song));
         CHECK(first.song.measureCount() == song.measureCount());
         for (std::size_t m = 0; m < song.measureCount(); ++m) {

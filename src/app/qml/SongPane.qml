@@ -58,9 +58,18 @@ Rectangle {
     readonly property int trackIndex: document.multiTrack ? document.caretTrack : document.track
     /// That track's row of the document's list, empty for none.
     readonly property var info: trackMade ? infoOf(trackIndex, document.visibleTrackCount) : {}
-    /// Puts the cursor in the track's name, once its tab is there.
+    /// Puts the cursor in the track's name, once its tab is there and shows:
+    /// a pane being opened takes no keyboard yet.
+    property bool renaming: false
     function renameTrack() {
-        Qt.callLater(() => trackTab.item?.rename());
+        renaming = true;
+        Qt.callLater(rename);
+    }
+    function rename() {
+        if (!renaming || !visible || !trackTab.item)
+            return;
+        renaming = false;
+        trackTab.item.rename();
     }
     // Visibility can change without an edit or a move of the caret, so how many
     // tracks show is handed over: the row is read again with it.
@@ -120,7 +129,9 @@ Rectangle {
     }
     onDocumentChanged: finish()
     onVisibleChanged: {
-        if (!visible)
+        if (visible)
+            Qt.callLater(rename);
+        else
             finish();
     }
 

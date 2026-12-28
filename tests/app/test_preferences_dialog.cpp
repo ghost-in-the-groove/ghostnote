@@ -500,6 +500,16 @@ TEST_CASE("Settings: what was changed is together, and goes back at once if conf
     app.category(QStringLiteral("changed"));
     CHECK(app.rows() ==
           QStringList{QStringLiteral("secondDigit"), QStringLiteral("dimInactiveVoices")});
+    // Shown again, by opening Settings or after a search, it is what is changed then.
+    app.close();
+    state->setSecondDigit(700);
+    app.open();
+    CHECK(app.rows() == QStringList{QStringLiteral("dimInactiveVoices")});
+    REQUIRE(QMetaObject::invokeMethod(app.dialog, "find", Q_ARG(QString, QStringLiteral("a"))));
+    state->setSecondDigit(0);
+    REQUIRE(QMetaObject::invokeMethod(app.dialog, "find", Q_ARG(QString, QString())));
+    CHECK(app.rows() ==
+          QStringList{QStringLiteral("secondDigit"), QStringLiteral("dimInactiveVoices")});
     // A row put back by its arrow leaves the list.
     app.click(QStringLiteral("prefReset-secondDigit"));
     CHECK(app.rows() == QStringList{QStringLiteral("dimInactiveVoices")});
@@ -512,10 +522,22 @@ TEST_CASE("Settings: what was changed is together, and goes back at once if conf
     sendKey(app.window, Qt::Key_Escape); // refused: nothing changes
     CHECK_FALSE(app.dialog->property("asking").toBool());
     CHECK(app.rows().size() == 1);
+    // Also what cannot be changed while another option is as it is.
+    auto* values = app.dialog->property("values").value<QObject*>();
+    REQUIRE(values != nullptr);
+    const auto write = [&](const char* id, const QVariant& value) {
+        REQUIRE(QMetaObject::invokeMethod(values, "write", Q_ARG(QString, QString::fromLatin1(id)),
+                                          Q_ARG(QVariant, value)));
+    };
+    write("mixerFilled", false);
+    write("mixerHandle", 2);
     REQUIRE(
         QMetaObject::invokeMethod(app.dialog, "act", Q_ARG(QString, QStringLiteral("resetAll"))));
     app.click(QStringLiteral("prefResetAllConfirm"));
     CHECK(app.rows().isEmpty());
+    CHECK(
+        values->property("changes").value<QJSValue>().property(QStringLiteral("length")).toInt() ==
+        0);
     CHECK(state->dimInactiveVoices());
     CHECK_FALSE(score->modified());
     app.close();

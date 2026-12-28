@@ -100,6 +100,7 @@ Item {
     Accessible.role: Accessible.Grouping
     Accessible.name: name
     Accessible.description: docked ? name : qsTr("Drag to move. Press Enter to edit or Space to bypass.")
+    Keys.onShortcutOverride: event => event.accepted = !docked && surface.claims(event)
     Keys.onReturnPressed: docked ? detailsRequested() : edit()
     Keys.onSpacePressed: toggle()
     Keys.onMenuPressed: docked ? detailsRequested() : surface.options(root, width / 2, height / 2)

@@ -22,6 +22,8 @@ QtObject {
     required property AppMenuBar bar
     required property bool hasScore
     required property bool atCaret
+    /// The format audio is exported in, in words.
+    required property string formatName
 
     readonly property MenuArt art: MenuArt {}
     readonly property int here: Math.max(0, score.caretMeasure)
@@ -138,10 +140,10 @@ QtObject {
 
     function trackRows(change = {}): var {
         return score.tracks.map((track, i) => Object.assign({ name: track.name, colour: Theme.trackHue(i), mute: track.mute, solo: track.solo },
-                                                            i === score.track ? change : {}));
+                                                            i === bar.trackIndex ? change : {}));
     }
     function tracks(change = {}, gone = false): string {
-        return art.tracks(trackRows(change), score.track, gone);
+        return art.tracks(trackRows(change), bar.trackIndex, gone);
     }
     /// The names of the effects or blocks of `editor`.
     function namesOf(editor: EffectEditor): var {
@@ -194,7 +196,7 @@ QtObject {
     readonly property var scenes: ({
         // ---- File
         "fileMenu": () => hasScore ? [art.song(title, score.artist), title,
-                                      score.modified ? qsTr("With changes not saved.") : qsTr("%1 tracks, %2 measures, %3.").arg(score.trackNames.length).arg(score.measureCount).arg(minutes(score.duration))]
+                                      score.modified ? qsTr("With changes not saved.") : [qsTr("%n track(s)", "", score.trackNames.length), qsTr("%n measure(s)", "", score.measureCount), minutes(score.duration)].join(", ") + "."]
                                    : [art.sign(Icons.open), qsTr("No song open"), qsTr("Start a new one or open a file.")],
         "file.new": () => [art.song(qsTr("Untitled"), "", 2), qsTr("A new song"), qsTr("Empty, with one guitar. The songs open stay in their tabs.")],
         "file.newFromTemplate": () => [art.art(art.sheet(48, 22, 74, 96, { n: 3 }) + art.sheet(168, 22, 74, 96, { n: 3 }) + art.sheet(104, 10, 80, 114, { title: qsTr("Template"), n: 4 })),
@@ -219,8 +221,8 @@ QtObject {
         "midiStringsRow": item => [art.art([0, 1, 2, 3, 4, 5].map(i => art.path(`M20 ${22 + i * 17}H190`, item.chosen ? art.accentInk : art.soft, 1 + i * 0.3)
                                                                        + art.text(210, 26 + i * 17, qsTr("Channel %1").arg(item.chosen ? i + 1 : 1), 11, item.chosen ? art.accentInk : art.ink)).join("")),
                                    item.chosen ? qsTr("A channel a string") : qsTr("A channel a track"), qsTr("Each string with its own bends, as a MIDI guitar plays.")],
-        "file.exportAudioNow": () => [art.wave(minutes(score.duration)), fileName(playback.audioFormat || "wav"), qsTr("At once, with the settings used last.")],
-        "file.exportAudio": () => [dialog(qsTr("Export as audio"), [[qsTr("Format"), (playback.audioFormat || "wav").toUpperCase()], [qsTr("Range"), qsTr("The whole song")], [qsTr("Sample rate"), "48 kHz"]]),
+        "file.exportAudioNow": () => [art.wave(minutes(score.duration)), fileName(playback.audioFormat.replace(/^(wav|flac).*/, "$1")), qsTr("At once, with the settings used last.")],
+        "file.exportAudio": () => [dialog(qsTr("Export as audio"), [[qsTr("Format"), formatName], [qsTr("Range"), qsTr("The whole song")], [qsTr("Sample rate"), "48 kHz"]]),
                                    qsTr("Choose before exporting"), qsTr("Format, range and quality.")],
         "view.nextSong": () => tab(1),
         "view.previousSong": () => tab(-1),
@@ -281,7 +283,7 @@ QtObject {
         },
         "view.fitWidth": () => [art.art(art.box(24, 14, 240, 112, "none", art.line, 4) + art.sheet(34, 20, 220, 106, { title: title, n: 3, size: 12 }) + art.path("M38 118h212M44 112l-6 6 6 6M244 112l6 6-6 6", art.accentInk, 1.8)),
                                 qsTr("The page, from side to side"), ""],
-        "view.allTracks": item => [art.art(art.sheet(74, 6, 140, 122, { title: title, n: 0 }) + score.tracks.slice(0, 6).map((track, i) => item.chosen || i === score.track
+        "view.allTracks": item => [art.art(art.sheet(74, 6, 140, 122, { title: title, n: 0 }) + score.tracks.slice(0, 6).map((track, i) => item.chosen || i === bar.trackIndex
                                               ? art.staves(94, 30 + (item.chosen ? i : 0) * 15, 110, 1, 0) + art.box(84, 30 + (item.chosen ? i : 0) * 15, 3, 8, "" + Theme.trackHue(i), "", 1) : "").join("")),
                                    item.chosen ? qsTr("Every track together") : qsTr("Only the caret's track"), qsTr("As the score of a band.")],
         "view.allVoices": item => [art.art(art.box(24, 30, 240, 72, art.paper, art.line, 3) + art.staves(24, 62, 240, 1, 0)
@@ -337,8 +339,8 @@ QtObject {
 
         // ---- Note
         "noteMenu": () => [one(), span(here, here), qsTr("Beat and note at the caret.")],
-        "view.findSymbol": () => [art.pads([["P.M."], ["Vibrato", true], ["Bend"], ["H/P"], ["Slide"], ["Whammy"], ["Staccato"], ["Accent"], ["Harmonic"]]), qsTr("Every symbol"), qsTr("Write a part of its name.")],
-        "edit.symbol": () => [dialog("Bend", [[qsTr("Pitch"), "1"], [qsTr("Shape"), "↗ →"]]), qsTr("Change the symbol"), qsTr("Pitch, shape and length of the one it has.")],
+        "view.findSymbol": () => [art.pads([["P.M."], [qsTr("Vibrato"), true], [qsTr("Bend")], ["H/P"], [qsTr("Slide")], [qsTr("Whammy")], [qsTr("Staccato")], [qsTr("Accent")], [qsTr("Harmonic")]]), qsTr("Every symbol"), qsTr("Write a part of its name.")],
+        "edit.symbol": () => [dialog(qsTr("Bend"), [[qsTr("Pitch"), "1"], [qsTr("Shape"), "↗ →"]]), qsTr("Change the symbol"), qsTr("Pitch, shape and length of the one it has.")],
         "edit.chord": () => [one(["chord C#m7"]), qsTr("A chord over this beat"), qsTr("With the positions that fall best under the hand.")],
         "edit.text": () => [one(["text " + qsTr("calm")]), qsTr("A written direction"), qsTr("Over the staff, at this beat.")],
         "edit.lyrics": () => [one([], "standard"), qsTr("The sheet of the words"), qsTr("A syllable for each note, under the staff.")],
@@ -412,7 +414,7 @@ QtObject {
         "edit.measureIssues": () => [dialog(qsTr("Measures that do not add up"), [[qsTr("Measure %1").arg(12), "− 1/8"], [qsTr("Measure %1").arg(19), "+ 1/4"]]), qsTr("The list of them"), qsTr("What each lacks or has too much of. A click goes to it.")],
 
         // ---- Track
-        "trackMenu": () => hasScore ? [tracks(), bar.track.name, qsTr("Track %1 of %2.").arg(score.track + 1).arg(score.trackNames.length) + (bar.track.sound ? " " + bar.track.sound + "." : "")]
+        "trackMenu": () => hasScore ? [tracks(), bar.track.name, qsTr("Track %1 of %2.").arg(bar.trackIndex + 1).arg(score.trackNames.length) + (bar.track.sound ? " " + bar.track.sound + "." : "")]
                                     : [art.sign(Icons.timeline, "", art.soft), qsTr("No track"), ""],
         "edit.addTrack": () => [art.tracks([...trackRows(), { name: qsTr("New track"), colour: Theme.accent }], score.trackNames.length), qsTr("One track more"), qsTr("Its instrument, tuning and sound, before it is made.")],
         "renameTrackItem": () => [tracks({ name: bar.track.name + "|" }), qsTr("Another name"), qsTr("It shows in the panels and in the score.")],

@@ -520,6 +520,9 @@ std::string outlineRow(const core::OutlineRow& row, bool json) {
         }
         if (row.tempo) {
             out.field("tempo", row.tempo->bpm());
+            if (row.tempo->beatUnit() != core::Duration{}) {
+                out.field("beat", row.tempo->beatUnit().toString());
+            }
         }
         if (row.time) {
             out.field("time", row.time->toString());
@@ -536,6 +539,9 @@ std::string outlineRow(const core::OutlineRow& row, bool json) {
                                          row.section, row.measure, row.last);
     if (row.tempo) {
         text += std::format(" tempo {}", row.tempo->bpm());
+        if (row.tempo->beatUnit() != core::Duration{}) {
+            text += std::format(" beat {}", row.tempo->beatUnit().toString());
+        }
     }
     if (row.time) {
         text += std::format(" time {}", row.time->toString());

@@ -391,8 +391,11 @@ QtObject {
     readonly property var changes: PreferencesCatalog.entries.filter(entry => changed(entry.prefId)).map(entry => entry.prefId)
 
     function resetAll() {
-        for (const prefId of changes.slice())
-            reset(prefId);
+        // One that another kept from being changed counts once that one is reset.
+        for (let pass = 0; pass < 3 && changes.length > 0; ++pass) {
+            for (const prefId of changes.slice())
+                reset(prefId);
+        }
     }
 
     /// Why it cannot be changed now; empty when it can.

@@ -1241,6 +1241,55 @@ TEST_CASE("Keyboard: what is typed in a field goes into the song with a command 
     CHECK(settle([&] { return shown(app.named(QStringLiteral("unsavedDialog"))); }));
 }
 
+TEST_CASE("Keyboard: a number typed goes into its song before its card or its song goes",
+          "[app][keyboard]") {
+    const App app;
+    auto* documents = app.window->findChild<DocumentSet*>(QStringLiteral("documents"));
+    REQUIRE(documents != nullptr);
+    documents->newSong(QStringLiteral("electric-guitar"));
+    ScoreDocument* score = documents->current();
+    REQUIRE(score != app.score);
+    REQUIRE(settle([&] { return score->pageCount() > 0 && !score->busy(); }));
+    type(app.window, Qt::Key_I, Qt::ControlModifier);
+    const auto item = [&](const char* name) {
+        QQuickItem* found = nullptr;
+        INFO(name);
+        REQUIRE(settle([&] {
+            found = shownIn(app.window->contentItem(), QString::fromLatin1(name));
+            return found != nullptr;
+        }));
+        return found;
+    };
+    item("songTempoTile");
+    letPopupsFinish(); // the panel slides in
+    const auto typeTempo = [&](const char* number) {
+        press(app.window, item("songTempoTile"));
+        item("songTempo");
+        for (const char* digit = number; *digit != 0; ++digit) {
+            type(app.window, static_cast<Qt::Key>(*digit), Qt::NoModifier,
+                 QString(QLatin1Char(*digit)));
+        }
+    };
+    // Another tile, which changes the card, and its own, which closes it.
+    typeTempo("137");
+    press(app.window, item("songTimeTile"));
+    CHECK(score->tempo() == 137.0);
+    typeTempo("93");
+    press(app.window, item("songTempoTile"));
+    CHECK(shownIn(app.window->contentItem(), QStringLiteral("songTempo")) == nullptr);
+    CHECK(score->tempo() == 93.0);
+    // Escape gives it up.
+    typeTempo("150");
+    type(app.window, Qt::Key_Escape);
+    CHECK(score->tempo() == 93.0);
+    // The key of another song.
+    typeTempo("88");
+    type(app.window, Qt::Key_Tab, Qt::ControlModifier);
+    REQUIRE(documents->current() == app.score);
+    CHECK(score->tempo() == 88.0);
+    CHECK(app.score->tempo() == 120.0);
+}
+
 TEST_CASE("Keyboard: what is typed in a field is written before what is pressed beside it",
           "[app][keyboard]") {
     QQmlEngine engine;

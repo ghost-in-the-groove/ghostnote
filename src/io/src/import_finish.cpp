@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "import_finish.hpp"
 
+#include <ghostnote/core/fretting.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/well_formed.hpp>
 
@@ -223,6 +224,16 @@ void repairInvalidUtf8(core::Song& song, std::vector<Loss>& warnings) {
     }
     if (repaired) {
         warnings.push_back(lossOf("replaced invalid UTF-8 bytes in text"));
+    }
+}
+
+void giveMissingStrings(core::Song& song, std::vector<Loss>& warnings) {
+    constexpr LossPhrase kLeft = "notes no free string can play left without a fret";
+    for (const core::StringlessNotes& left : core::giveStrings(song)) {
+        warnings.push_back({.who = std::as_const(song).track(left.track).name(),
+                            .what = kLeft.text(),
+                            .first = LossPlace::atMeasure(left.measure),
+                            .count = left.count});
     }
 }
 

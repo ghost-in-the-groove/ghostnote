@@ -146,6 +146,8 @@ struct Player::Loaded {
     std::vector<float> right{};
     std::int64_t endFrame = 0;
     float headroom = 1.0f;
+    // The frame it is taken at (publish()), -1 to go on from where it was.
+    std::int64_t startsAt = -1;
     // The loop it plays when handed over with publishAtLoop(), as loop_.
     std::uint64_t loop = 0;
     // The buses the tracks send to and the master's chain (ADR-0340), shared
@@ -769,7 +771,7 @@ std::function<PreparedSong(const core::Song&, const Sequence&)> Player::preparer
     };
 }
 
-bool Player::publish(PreparedSong song) {
+bool Player::publish(PreparedSong song, std::optional<double> at) {
     if (!song.parts_ || song.parts_->sampleRate != sampleRate_) {
         return false;
     }
@@ -782,9 +784,15 @@ bool Player::publish(PreparedSong song) {
     latest_ = parts.loaded.get();
     measureIn(*latest_);
     holdAllIn(*latest_);
+    if (at) {
+        latest_->startsAt = frameAt(std::clamp(*at, 0.0, duration_));
+    }
     // A song the audio thread has not taken yet is replaced. The release
     // publishes the levels stored in the song with it.
     delete pending_.exchange(parts.loaded.release(), std::memory_order_acq_rel);
+    if (at) {
+        seek(*at); // so that position() tells it from now
+    }
     return true;
 }
 
@@ -1469,6 +1477,10 @@ void Player::render(std::span<float> left, std::span<float> right) noexcept {
         if (Loaded* next = pending_.exchange(nullptr, std::memory_order_acq_rel)) {
             retired_.store(current_, std::memory_order_release);
             current_ = next;
+            if (next->startsAt >= 0) {
+                frame_ = next->startsAt;
+                position_.store(frame_, std::memory_order_release);
+            }
             // Kept sounds still hold the notes of the song let go of; kept
             // rigs and chains ring on.
             current_->silenceSounds();

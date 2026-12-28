@@ -23,6 +23,7 @@
 #include <QPointF>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QQuickItem>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
@@ -241,6 +242,13 @@ TEST_CASE("lyric sheet: lines that did not fit wait in any part, not in another 
     REQUIRE_FALSE(song.sheet.unplaced().isEmpty());
     song.sheet.setDocument(&other.score);
     CHECK(song.sheet.unplaced().isEmpty());
+
+    // Undone, all of them are.
+    Sung undone;
+    undone.sheet.pour(text);
+    undone.score.undo();
+    CHECK(undone.sheet.empty());
+    CHECK(undone.sheet.unplaced().isEmpty());
 
     // Another track looked at: they are still to be placed.
     other.sheet.pour(text);
@@ -491,6 +499,39 @@ TEST_CASE("lyric sheet: an undo while the lyrics are marked by ear ends all of i
     CHECK_FALSE(lines->property("marking").toBool());
     CHECK_FALSE(playback.countIn());
     CHECK_FALSE(playback.playingSong());
+}
+
+TEST_CASE("lyric sheet: how words are split is chosen at any width", "[app][lyrics]") {
+    Sung song;
+    AudioController playback([] { return std::make_unique<NullDevice>(); });
+    playback.setDocument(&song.score);
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "LyricSheetPane");
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> pane(component.createWithInitialProperties(
+        {{QStringLiteral("document"), QVariant::fromValue(&song.score)},
+         {QStringLiteral("playback"), QVariant::fromValue(&playback)},
+         {QStringLiteral("height"), 600}}));
+    REQUIRE(pane != nullptr);
+    const auto* lines = pane->findChild<LyricSheetModel*>(QStringLiteral("lyricSheetModel"));
+    REQUIRE(lines != nullptr);
+    REQUIRE(QMetaObject::invokeMethod(pane.get(), "open"));
+    bool spanish = lines->property("spanish").toBool();
+    for (const int width : {1200, 640}) {
+        INFO(width);
+        pane->setProperty("width", width);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        const auto choices = pane->findChildren<QQuickItem*>(QStringLiteral("lyricSyllables"));
+        REQUIRE(choices.size() == 1);
+        CHECK(choices.front()->isVisible());
+        REQUIRE(
+            QMetaObject::invokeMethod(choices.front(), "activated", Q_ARG(int, spanish ? 1 : 0)));
+        spanish = !spanish;
+        CHECK(lines->property("spanish").toBool() == spanish);
+        CHECK(choices.front()->property("currentIndex").toInt() == (spanish ? 0 : 1));
+    }
 }
 
 TEST_CASE("lyric sheet: lines that did not fit show only where there is music", "[app][lyrics]") {

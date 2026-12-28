@@ -201,6 +201,53 @@ TEST_CASE("Pasted frets follow the target staff", "[core][clipboard]") {
     }
 }
 
+TEST_CASE("Pasting music of no strings finds some for it", "[core][clipboard]") {
+    // Piano: C4 E4 G4 C5 as a chord, its C5 held over the barline; then C2.
+    Song song;
+    song.addTrack(preset("piano"));
+    song.addTrack(preset("electric-guitar"));
+    song.appendMeasures(3);
+    const auto played = [](const char* pitch) {
+        return Note{.pitch = *Pitch::parse(pitch)};
+    };
+    Measure chord = wholeNote(played("C4"));
+    for (const char* pitch : {"E4", "G4", "C5"}) {
+        chord.voices[0].beats[0].notes.push_back(played(pitch));
+    }
+    Measure held = wholeNote(played("E5"));
+    held.voices[0].beats[0].notes.push_back(played("C5"));
+    held.voices[0].beats[0].notes[1].effects.tiedFromPrevious = true;
+    song.track(0).staff(0).measure(0) = chord;
+    song.track(0).staff(0).measure(1) = held;
+    song.track(0).staff(0).measure(2) = wholeNote(played("C2"));
+
+    Document doc{Song(song)};
+    doc.execute(makePaste(doc.song(), copyMeasures(song, 0, 2, 0, 1), 0, 1));
+    const auto places = [&](std::size_t measure) {
+        std::vector<std::optional<FretPosition>> found;
+        for (const Note& note :
+             doc.song().track(1).staff(0).measure(measure).voices[0].beats[0].notes) {
+            found.push_back(note.position);
+        }
+        return found;
+    };
+    CHECK(places(0) ==
+          std::vector<std::optional<FretPosition>>{at(4, 10), at(3, 9), at(2, 8), at(1, 8)});
+    // The C5 goes on where it is held, so the E5 goes under it.
+    CHECK(places(1) == std::vector<std::optional<FretPosition>>{at(2, 17), at(1, 8)});
+    CHECK(doc.song()
+              .track(1)
+              .staff(0)
+              .measure(1)
+              .voices[0]
+              .beats[0]
+              .notes[1]
+              .effects.tiedFromPrevious);
+
+    CHECK_THROWS_AS(makePaste(song, copyMeasures(song, 2, 1, 0, 1), 0, 1),
+                    ghostnote::core::UnplayableNote);
+}
+
 TEST_CASE("Pasting goes only where it fits", "[core][clipboard]") {
     const Song song = band();
 

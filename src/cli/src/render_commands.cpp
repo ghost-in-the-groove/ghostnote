@@ -1156,7 +1156,8 @@ void addRenderCommands(CLI::App& app, Context& context) {
             ->excludes(track)
             ->excludes(staff);
         render->add_option("--first", options->first, "First measure index")->capture_default_str();
-        render->add_option("--count", options->count, "Number of measures (default: to the end)");
+        render->add_option("--count", options->count, "Measures (default: to the end)")
+            ->check(CLI::PositiveNumber);
         render
             ->add_option("--view", options->view,
                          "standard, tab (fretted staves only) or both, notation above tab")
@@ -1164,7 +1165,7 @@ void addRenderCommands(CLI::App& app, Context& context) {
             ->capture_default_str();
         render
             ->add_option("--track-view", options->trackViews,
-                         "TRACK=VIEW: a track of --tracks shown another way than --view")
+                         "TRACK=VIEW: a track shown another way than --view")
             ->delimiter(',');
         render->add_option("--tab-rhythm", options->tabRhythm, "Tablature rhythm")
             ->check(CLI::IsMember({"auto", "show", "hide"}))

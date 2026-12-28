@@ -1433,6 +1433,10 @@ void Rig::takeInput(std::span<float> left, std::span<float> right) noexcept {
 }
 
 void Rig::setInputLevel(double probeGain, double trimDb, bool now) noexcept {
+    // No block, no amp to feed: the sound as it comes (ADR-0435).
+    if (blocks_ == 0) {
+        probeGain = 1.0;
+    }
     const auto gain = static_cast<float>(probeGain * std::pow(10.0, trimDb / 20.0));
     probeGain_.value.store(probeGain, std::memory_order_relaxed);
     trim_.value.store(trimDb, std::memory_order_relaxed);

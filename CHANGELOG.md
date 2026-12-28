@@ -439,6 +439,28 @@ writes songs.
   song.
 - Changing only the transition or the beat unit in the tempo map keeps the tempo's decimals.
 - The command palette lists every track when two have the same name.
+- A number typed in a box, such as the tempo's, is kept when you click elsewhere, save or go
+  to another song. It was lost.
+- Rename the track, in the Track menu, takes the keyboard to the name also when the Track
+  panel was closed. What was typed went into the score.
+- With several tracks in sight, Mute, Solo and Remove in the Track menu act on the caret's
+  track. They did nothing.
+- The command palette takes a panel to the left, the right, the bottom or a window of its
+  own again.
+- With Guitar Pro's keys, Alt+T writes a text again instead of opening the Track menu, which
+  is now Alt+K.
+- The lyrics sheet offers how words are split in a narrow window too, and undoing pasted
+  lyrics takes the lines that did not fit off it.
+- The notice that offers to undo goes when you change to another song, and the count-in
+  picker follows the song shown.
+- A panel in a window of its own is empty while no song is open, as its edge is. What was
+  typed there went nowhere.
+- Resetting every setting also resets those that another setting kept from being changed.
+- Left and Right go from the ends of a row of choices of a menu to the menu beside it.
+- Over the ruler of the piano roll, and the line of tablature over it, a sideways wheel and
+  Shift with the wheel scroll the time, as over the notes.
+- The tab of the instrument keeps its width from one track to another, and goes back to it
+  when the size of the interface changes.
 
 ### Command line
 
@@ -669,6 +691,9 @@ writes songs.
   measure is played and those inside a measure. The import attaches the recording the file
   links to, not another of its name, and says when the backing track's solo is lost.
 - Exporting MIDI puts the lyrics of a measure that is too full on their beats.
+- The notes of a MIDI guitar or bass have strings and frets, so that the tablature that
+  shows them can edit them. A part with notes under the usual tuning, such as a drop D's or
+  a seven-string's, is read in one that holds them; they were missing from its tablature.
 
 ### Notation
 
@@ -1087,6 +1112,14 @@ writes songs.
   and a loop no longer end with the early first note of the measure after them.
 - Exporting some measures of a track with a rig, a limiter or a saturation no longer ends
   with the first note of the next measure.
+- Raising the speed or the tempo while a passage near the end repeats goes on playing it.
+  Playback could stop.
+- A sound with no pedal nor amp, as Guitar Pro files bring, plays as loud as the track
+  without it. It played 6 to 9 dB louder.
+- A drum track that gives its pieces levels of their own is as loud as the others with
+  Guitar Pro's sounds. It played about 3 dB louder.
+- While playing, the instrument lights a harmonic, and a note after a change of tuning, on
+  the string and the fret where it is held. A bass is drawn as a bass with any sound.
 
 ### Editing
 
@@ -1451,6 +1484,15 @@ block says why it is greyed. A hidden Rig tab reads nothing.
 - Choosing strings and frets leaves a held note off the string that a note under it needs.
 - The chord explorer offers the usual shapes of the ukulele, the mandolin and the banjo,
   such as 2000 for Am and 0232 for G. It wanted the root lowest and left them out.
+- A note named with its letter on the staff goes to the beat the caret is on, not to the
+  one written last, and F on an F sharp writes F.
+- On a drum staff the pointer names the piece it is on, and dragging a hit names the piece
+  and shows the place it goes to. They told a pitch and a number.
+- In the free view of a rig, a block pressed takes the keyboard, so Delete removes it, and
+  undo after moving a block with the arrows puts it back instead of undoing in the song.
+- An empty effects chain offers what suits the instrument the track has now.
+- Piano music pasted on a guitar or a bass finds strings, and is edited there as any other.
+  The tablature showed its frets, but nothing could be done with them.
 
 ### The app
 

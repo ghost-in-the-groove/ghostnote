@@ -2028,12 +2028,12 @@ core::NoteTiming noteTimingOf(std::int64_t rawStartTick, std::int64_t rawEndTick
 // Writes one voice's chords into the staff's measures, with rests between them
 // and ties where a chord is cut by a barline or a beat.
 // Writes a voice's chords into `staff`, each note on its string where it has
-// one and the fret there lies on the neck (`offStrings` tells of one that
-// does not).
+// one and the fret there lies on the neck; the others are given one at the end
+// (detail::giveMissingStrings()).
 void writeVoice(const std::vector<Chord>& chords, std::size_t voiceIndex, bool percussion,
                 const std::vector<MeasureInfo>& measures, const std::set<std::size_t>& retuned,
                 const Grids& grids, const StaffLoudness& loudness, int division, core::Staff& staff,
-                bool& offStrings, detail::SharedBudget::Local& budget) {
+                detail::SharedBudget::Local& budget) {
     std::size_t next = 0;
     // The tuning in force at a measure: the last change at or before it, found
     // among the few measures that hold one (staff.tuningAt() would look back
@@ -2108,8 +2108,6 @@ void writeVoice(const std::vector<Chord>& chords, std::size_t voiceIndex, bool p
                         if (const auto fret = tuning->fretFor(string, key, staff.capo())) {
                             note.position = core::FretPosition{
                                 .string = string, .fret = static_cast<std::int8_t>(*fret)};
-                        } else {
-                            offStrings = true;
                         }
                     }
                     note.effects.tiedFromPrevious = tied;
@@ -2239,6 +2237,23 @@ core::Track trackFor(const Source& source) {
     if (source.tuning) {
         for (core::Staff& staff : staves) {
             staff.setTuning(source.tuning, source.capo);
+        }
+    } else if (kind == core::InstrumentKind::Fretted && !source.notes.empty()) {
+        // A guitar's or a bass's first tuning that holds its notes: a drop D's
+        // or a seventh string's lie under the usual one.
+        const std::vector<core::Tuning>& known = tuningsToTry(isBassProgram(program));
+        const auto [low, high] = std::ranges::minmax(source.notes, {}, &RawNote::key);
+        const auto holds = [&](const core::Tuning& tuning) {
+            return tuning.openString(tuning.stringCount()).midiNumber() <= low.key &&
+                   high.key <= tuning.openString(1).midiNumber() + core::Tuning::kMaxFret;
+        };
+        for (core::Staff& staff : staves) {
+            if (!staff.tuning() || holds(*staff.tuning())) {
+                continue;
+            }
+            if (const auto fits = std::ranges::find_if(known, holds); fits != known.end()) {
+                staff.setTuning(*fits, staff.capo());
+            }
         }
     }
     core::Track track(name, instrument, std::move(staves));
@@ -2390,7 +2405,6 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
     }
     std::vector<PlacedPedalling> pedals(source.pedals.size());
     bool shortened = false;
-    bool offStrings = false;
     // The measures of each staff that carry a change of tuning, in order.
     std::vector<std::set<std::size_t>> retuned(staffCount);
     // A guitar's later tunings, from the measure each falls in (ADR-0257).
@@ -2452,7 +2466,7 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
                 const Voices placed =
                     assignVoices(drumHits(std::move(hands[v]), measures), shortened);
                 writeVoice(placed[0], v, true, measures, retuned[s], grids, loudness, division,
-                           result.staff(s), offStrings, localBudget);
+                           result.staff(s), localBudget);
             }
             continue;
         }
@@ -2483,7 +2497,7 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
         const Voices placed = assignVoices(std::move(notes), shortened);
         for (std::size_t v = 0; v < placed.size(); ++v) {
             writeVoice(placed[v], v, false, measures, retuned[s], grids, loudness, division,
-                       result.staff(s), offStrings, localBudget);
+                       result.staff(s), localBudget);
         }
         placeLyrics(result.staff(s), lyrics[s], grids, measures, name, warnings);
         const auto snapNearer = [&](Fraction& at, std::int64_t tick) {
@@ -2508,9 +2522,6 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
     }
     if (shortened) {
         warnings.add(name, "notes overlapping more than four voices shortened");
-    }
-    if (offStrings) {
-        warnings.add(name, "notes off the neck of their strings left without a fret");
     }
 }
 

@@ -154,6 +154,7 @@ std::unique_ptr<Command> makePaste(const Song& song, const MeasureClip& clip, st
                                                      : to.tuningAt(song.measureCount() - 1);
             }
             detail::FollowedByVoice followed{};
+            detail::KeysHeldByVoice held{};
             for (std::size_t m = 0; m < count; ++m) {
                 const SharedValue<Measure>& copied = from.measures[m];
                 const bool over = mode == PasteMode::Replace && at + m < song.measureCount();
@@ -208,6 +209,14 @@ std::unique_ptr<Command> makePaste(const Song& song, const MeasureClip& clip, st
                     commands.push_back(
                         std::make_unique<ReplaceMeasure>(track + i, s, at + m, copied));
                     detail::addTiedBeats(parted, content, at + m, track + i, s);
+                    if (source == nullptr) { // from a staff without strings
+                        const std::vector<Pitch> lost =
+                            detail::giveStrings(content, *landing, to.capo(), held);
+                        if (!lost.empty()) {
+                            throw UnplayableNote(
+                                NoteMisfit{.measure = at + m, .pitch = lost.front()});
+                        }
+                    }
                     detail::placeOnStrings(content, *landing, to.capo(), followed, at + m);
                     placed.push_back(
                         std::make_unique<ReplaceMeasure>(track + i, s, at + m, std::move(content)));

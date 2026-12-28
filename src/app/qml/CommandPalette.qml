@@ -191,6 +191,13 @@ Popup {
                              parentReason || (!item.enabled ? item.subMenu.disabledReason : ""));
                 continue;
             }
+            // Where a panel goes: a command for each place of its row.
+            if (item instanceof MenuPlace) {
+                item.titles.forEach((title, place) => into.push(entry("menu:" + path + "/" + item.panel + "/" + item.places[place],
+                                                                      path + " › " + item.text, title, () => item.put(place),
+                                                                      { sourceItem: item, chosen: item.current === place })));
+                continue;
+            }
             // What the menu leaves out now, what only draws others, and the palette itself.
             if (item.shown === false || item.draws === true || item.objectName === "findCommand")
                 continue;

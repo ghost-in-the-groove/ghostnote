@@ -118,7 +118,7 @@ FocusScope {
         if (fits(name))
             return name;
         const words = name.split(" ");
-        const initial = name.replace(/^(\S)\S+ /, "$1. ");
+        const initial = name.replace(/^(\d+(?!\d)|[^\s\d])\S+ /, "$1. "); // 12 of "12-String"
         if (fits(initial) || words.length < 2)
             return initial;
         const last = words[words.length - 1];

@@ -39,7 +39,7 @@ Instantiator {
         required property var modelData
 
         cells: true
-        title: modelData.title
+        title: modelData.rows[0].group // which may change while the menu is open
         rows: modelData.rows
     }
     onObjectAdded: (index, object) => menu.insertItem(placeOf(before), object)

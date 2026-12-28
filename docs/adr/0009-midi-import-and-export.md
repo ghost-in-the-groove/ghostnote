@@ -112,7 +112,10 @@ check that the result is the same on one thread and on several.
   tests check both (hand-written songs, played music with jitter, random songs,
   and that a second round trip changes nothing).
 - Notation inferred from MIDI is a starting point: spelling follows the key,
-  voices follow the greedy rule, and fretted tracks have no tablature until fret
-  positions are assigned automatically (a later task).
+  voices follow the greedy rule. (Amended 2026-12-28: every importer ends by
+  giving the notes of fretted staves that have no string the one tablature
+  shows them on, `core::giveStrings()`, so that they can be edited there;
+  "Choose strings and frets" goes on from it, ADR-0196. A part with notes
+  outside its preset's tuning takes the first known one that holds them.)
 - Playback will reuse `soundingNotes`, adding articulations and pitch bends.
 - `ghostnote-cli import <file.mid>` and `ghostnote-cli export <song.ghost> <out.mid>`.

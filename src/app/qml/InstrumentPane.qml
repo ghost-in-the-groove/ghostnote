@@ -45,6 +45,7 @@ Item {
         pedals = [false, false, false];
     }
     onTrackChanged: letGo()
+    onDocumentChanged: letGo()
     onVisibleChanged: {
         if (!visible)
             letGo();

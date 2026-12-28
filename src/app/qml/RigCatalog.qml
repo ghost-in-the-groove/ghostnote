@@ -8,6 +8,7 @@ import "SearchText.js" as SearchText
 
 Popup {
     id: root
+    objectName: "rigBlocks"
     required property RigEditor editor
     signal picked(string kind)
     /// Every block, apart from what is typed: reading the editor's list costs.
@@ -82,7 +83,10 @@ Popup {
             width: parent.width
             height: parent.height - search.height - 7
             clip: true
-            model: FoundRows { rows: root.entries }
+            model: FoundRows {
+                rows: root.entries
+                onRowsChanged: list.positionViewAtBeginning()
+            }
             reuseItems: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: Scroll {}

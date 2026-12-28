@@ -9,6 +9,7 @@
 
 #include <array>
 #include <cstddef>
+#include <vector>
 
 namespace ghostnote::core::detail {
 
@@ -40,5 +41,22 @@ using FollowedByVoice = std::array<Followed, Measure::kMaxVoices>;
 /// (0-based), when no free string can play a note.
 void placeOnStrings(Measure& content, const Tuning& tuning, int capo, FollowedByVoice& followed,
                     std::size_t measure);
+
+/// The key on each string (1 the highest) in the last beat of a voice, 0 for
+/// none: where a note tied from it goes on.
+using KeysHeld = std::array<int, Tuning::kMaxStrings + 1>;
+using KeysHeldByVoice = std::array<KeysHeld, Measure::kMaxVoices>;
+
+/// What the last beats of `content` hold.
+KeysHeldByVoice keysHeldAtEnd(const Measure& content);
+
+/// Gives every note without a fret position in `content` the lowest fret on a
+/// string that no other note starting with it is on, in any voice, as
+/// tablature draws it (ADR-0150): the highest notes first, and a tied one on
+/// the string it is held on. Returns the pitches that no such string plays,
+/// left without; a natural harmonic is too, for its fret would be another
+/// sound, and is not told.
+std::vector<Pitch> giveStrings(Measure& content, const Tuning& tuning, int capo,
+                               KeysHeldByVoice& held);
 
 } // namespace ghostnote::core::detail

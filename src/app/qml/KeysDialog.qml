@@ -164,6 +164,11 @@ AppDialog {
                 placeholderText: qsTr("Find a command or shortcut")
                 text: root.filter
                 onTextEdited: root.filter = text
+                // What is typed here is no longer for the command listening.
+                onActiveFocusChanged: {
+                    if (activeFocus)
+                        root.stopCatching();
+                }
             }
             PlainLabel {
                 objectName: "keysPreview"

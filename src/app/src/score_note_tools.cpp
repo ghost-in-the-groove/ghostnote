@@ -113,10 +113,19 @@ core::Interval toWritten(const core::Song& song, const core::RollNoteRef& ref) {
                                      core::ottavaOctaves(beat.effects.ottava));
 }
 
+bool isDrums(const core::Song& song, const core::RollNoteRef& ref) {
+    const core::Track& track = song.track(ref.track);
+    return track.instrument().kind == core::InstrumentKind::Percussion ||
+           track.staff(ref.staff).clefAt(ref.measure) == core::Clef::Percussion;
+}
+
 } // namespace
 
 QString writtenName(const core::Song& song, const core::RollNoteRef& ref) {
     const core::Note& note = *core::noteAt(song, ref);
+    if (isDrums(song, ref)) {
+        return drumSoundName(core::drumSound(core::drumId(note)).name);
+    }
     return pitchText(core::transposed(note.pitch, toWritten(song, ref)).value_or(note.pitch));
 }
 
@@ -394,8 +403,7 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
     QPointF landing(note->centre.x, note->centre.y);
     // Another lane of the kit whose stroke sounds the same key.
     bool restrike = false;
-    const bool drums = track.instrument().kind == core::InstrumentKind::Percussion ||
-                       staff.clefAt(ref.measure) == core::Clef::Percussion;
+    const bool drums = isDrums(song, ref);
     if (vertical && !copy) {
         const int steps = static_cast<int>(std::lround((from.y() - to.y()) / note->space));
         if (!drums && note->tablature) {
@@ -422,6 +430,8 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
                 return reject(tr("Choose a lane in the drum kit."));
             }
             restrike = key == note->key;
+            const int was = core::drumSound(core::drumId(beat.notes[ref.note])).step;
+            landing.ry() += (core::drumSound(key).step - was) * note->space / 2;
         }
     } else {
         auto current = document->caret();
@@ -476,7 +486,8 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
             pitchText(core::isMidi(written) ? core::transposed(sounding, up).spell(written)
                                             : sounding.spell(key));
         if (drums) {
-            label = QStringLiteral("MIDI %1").arg(key);
+            label = vertical && !copy ? drumSoundName(core::drumSound(key).name)
+                                      : writtenName(song, ref);
         }
         if (staff.isFretted()) {
             const auto fret = staff.tuningAt(measure)->fretFor(string, key, staff.capo());
@@ -494,7 +505,7 @@ QVariantMap ScoreNotePicker::drag(ScoreDocument* document, int page, QPointF fro
                               QString::fromStdString(length.toString()));
         }
         QVariantMap result{{QStringLiteral("key"), key}, {QStringLiteral("label"), label}};
-        if (vertical && !copy && !drums) {
+        if (vertical && !copy) {
             result.insert(QStringLiteral("at"), landing);
         }
         if (apply) {

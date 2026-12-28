@@ -279,7 +279,7 @@ QtObject {
             categoryId: "editor",
             section: qsTr("Writing on the staff"),
             title: qsTr("Help while writing"),
-            description: qsTr("How much the score shows and asks before a note is written on the staff. Each one sets all the options under it at once."),
+            description: qsTr("How much the score shows and asks before a note is written on the staff. Each one sets at once what shows, what is said and how notes are dragged and replaced."),
             kind: "segments",
             scope: "window",
             choices: [

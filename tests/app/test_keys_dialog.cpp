@@ -613,6 +613,23 @@ TEST_CASE("Keys dialog: with a clash shown, the keyboard reaches and presses Rea
     checkNoWarnings();
 }
 
+TEST_CASE("Keys dialog: a click in the search field stops listening", "[app][keys]") {
+    const QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    QQuickWindow* window = nullptr;
+    const auto engine = loadMainWindow(dir, window);
+    QObject* dialog = openKeysDialog(window);
+    REQUIRE(
+        QMetaObject::invokeMethod(dialog, "catchKeys", Q_ARG(QString, QStringLiteral("file.new"))));
+    REQUIRE_FALSE(dialog->property("catching").toString().isEmpty());
+    auto* find = findItem(window->contentItem(), QStringLiteral("keysFind"));
+    REQUIRE(find != nullptr);
+    find->forceActiveFocus(Qt::MouseFocusReason);
+    CHECK(dialog->property("catching").toString().isEmpty());
+    sendKey(window, Qt::Key_Escape);
+    CHECK(settle([&] { return !dialog->property("visible").toBool(); }));
+}
+
 TEST_CASE("Keys dialog: the list of commands scrolls to the row the keyboard is on",
           "[app][keys]") {
     const WarningScope warnings;

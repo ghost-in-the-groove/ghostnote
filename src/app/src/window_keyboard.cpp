@@ -176,7 +176,8 @@ void WindowKeyboard::writeField() {
     }
     const QPointer<QQuickItem> field = field_;
     if (QQuickItem* box = boxOf(field); box != nullptr) {
-        QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier); // takes its number
+        // Letting go of Enter is what has a box take its number.
+        QKeyEvent enter(QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier);
         QCoreApplication::sendEvent(box, &enter);
     } else {
         QMetaObject::invokeMethod(field, "editingFinished");

@@ -2127,11 +2127,12 @@ ApplicationWindow {
                 readonly property string songHint: qsTr("Open or start a song first.")
                 readonly property string caretHint: window.hasScore ? qsTr("Click a staff to place the caret.") : songHint
                 readonly property string selectionHint: window.hasScore ? qsTr("Select some measures first.") : songHint
-                /// The caret's track, as the document lists it.
-                readonly property var track: score.tracks[score.track] ?? ({})
+                /// The caret's track, also with several in sight, as the document lists it.
+                readonly property int trackIndex: score.multiTrack ? score.caretTrack : score.track
+                readonly property var track: score.tracks[trackIndex] ?? ({})
                 readonly property ChannelMix hand: ChannelMix {
                     document: score
-                    channel: score.track
+                    channel: menuBar.trackIndex
                 }
                 /// How Export as MIDI writes the song, till the window closes.
                 property bool midiSounds: false
@@ -2151,6 +2152,7 @@ ApplicationWindow {
                     bar: menuBar
                     hasScore: window.hasScore
                     atCaret: window.atCaret
+                    formatName: window.audioFormatName(audio.audioFormat)
                 }
                 AppMenu {
                     objectName: "fileMenu"
@@ -3393,7 +3395,7 @@ ApplicationWindow {
 
                 AppMenu {
                     objectName: "trackMenu"
-                    title: qsTr("&Track")
+                    title: qsTr("Trac&k")
                     bar: menuBar
 
                     AppMenuItem {
@@ -3436,7 +3438,7 @@ ApplicationWindow {
                         text: qsTr("Remove the track")
                         disabledReason: !window.hasScore ? menuBar.songHint : qsTr("A song has one track at least.")
                         enabled: window.hasScore && score.trackNames.length > 1
-                        onTriggered: score.removeTrack(score.track)
+                        onTriggered: score.removeTrack(menuBar.trackIndex)
                     }
                     AppMenuHeading { title: qsTr("Instrument") }
                     // The General MIDI program of the track shown (ADR-0206),
@@ -3444,7 +3446,7 @@ ApplicationWindow {
                     ProgramMenu {
                         objectName: "trackSoundMenu"
                         document: score
-                        track: score.track
+                        track: menuBar.trackIndex
                     }
                     ProgramMenu {
                         objectName: "caretSoundMenu"

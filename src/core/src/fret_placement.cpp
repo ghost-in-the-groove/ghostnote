@@ -4,7 +4,11 @@
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/pitch.hpp>
 
+#include <algorithm>
 #include <cstdint>
+#include <map>
+#include <optional>
+#include <utility>
 #include <vector>
 
 namespace ghostnote::core::detail {
@@ -143,6 +147,98 @@ void placeOnStrings(Measure& content, const Tuning& tuning, int capo, FollowedBy
             placeBeat(beat.notes, tuning, capo, followed[v], true, measure);
         }
     }
+}
+
+KeysHeldByVoice keysHeldAtEnd(const Measure& content) {
+    KeysHeldByVoice held{};
+    for (std::size_t v = 0; v < Measure::kMaxVoices; ++v) {
+        if (content.voices[v].beats.empty()) {
+            continue; // no tie reaches over a measure rest
+        }
+        for (const Note& note : content.voices[v].beats.back().notes) {
+            if (note.position) {
+                held[v][static_cast<std::size_t>(note.position->string)] = note.pitch.midiNumber();
+            }
+        }
+    }
+    return held;
+}
+
+std::vector<Pitch> giveStrings(Measure& content, const Tuning& tuning, int capo,
+                               KeysHeldByVoice& held) {
+    using Strings = std::array<bool, Tuning::kMaxStrings + 1>;
+    std::vector<Pitch> lost;
+    const auto give = [&](std::vector<Note>& notes, Strings& taken, const KeysHeld& before) {
+        std::vector<Note*> loose;
+        for (Note& note : notes) {
+            if (!note.position && note.effects.harmonic.kind != HarmonicKind::Natural) {
+                loose.push_back(&note);
+            }
+        }
+        std::ranges::stable_sort(loose, std::ranges::greater{}, [](const Note* note) {
+            return std::pair(note->effects.tiedFromPrevious, note->pitch.midiNumber());
+        });
+        for (Note* note : loose) {
+            const int key = note->pitch.midiNumber();
+            std::optional<FretPosition> best;
+            for (const FretPosition& place : tuning.positionsFor(note->pitch, capo)) {
+                const auto string = static_cast<std::size_t>(place.string);
+                if (taken[string]) {
+                    continue;
+                }
+                if (note->effects.tiedFromPrevious && before[string] == key) {
+                    best = place;
+                    break;
+                }
+                if (!best || place.fret < best->fret) {
+                    best = place;
+                }
+            }
+            if (!best) {
+                lost.push_back(note->pitch);
+                continue;
+            }
+            note->position = best;
+            taken[static_cast<std::size_t>(best->string)] = true;
+        }
+    };
+
+    std::map<Fraction, Strings> taken; // by the moment in the measure
+    for (const bool giving : {false, true}) {
+        for (std::size_t v = 0; v < Measure::kMaxVoices; ++v) {
+            Fraction at;
+            for (Beat& beat : content.voices[v].beats) {
+                Strings& here = taken[at];
+                at += beat.duration.length();
+                if (giving) {
+                    for (Grace& grace : beat.graces) {
+                        Strings own{};
+                        for (const Note& note : grace.notes) {
+                            if (note.position) {
+                                own[static_cast<std::size_t>(note.position->string)] = true;
+                            }
+                        }
+                        give(grace.notes, own, {});
+                    }
+                    give(beat.notes, here, held[v]);
+                    held[v] = {};
+                }
+                for (const Note& note : beat.notes) {
+                    if (note.position) {
+                        const auto string = static_cast<std::size_t>(note.position->string);
+                        here[string] = true;
+                        if (giving) {
+                            held[v][string] = note.pitch.midiNumber();
+                        }
+                    }
+                }
+            }
+            if (content.voices[v].beats.empty()) {
+                held[v] = {}; // no tie reaches over a measure rest
+            }
+        }
+    }
+    return lost;
 }
 
 } // namespace ghostnote::core::detail

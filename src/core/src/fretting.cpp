@@ -6,6 +6,7 @@
 #include <ghostnote/core/measure.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 
+#include "fret_placement.hpp"
 #include "hand_model.hpp"
 
 #include <algorithm>
@@ -843,6 +844,56 @@ FrettingResult chooseFrets(const Song& song, const Fretting& what) {
             std::string(edit_names::kChooseStringsAndFrets), std::move(commands));
     }
     return result;
+}
+
+std::vector<StringlessNotes> giveStrings(Song& song) {
+    const auto isLoose = [](const Note& note) {
+        return !note.position;
+    };
+    const auto hasLoose = [&](const Measure& measure) {
+        return std::ranges::any_of(measure.voices, [&](const Voice& voice) {
+            return std::ranges::any_of(voice.beats, [&](const Beat& beat) {
+                return std::ranges::any_of(beat.notes, isLoose) ||
+                       std::ranges::any_of(beat.graces, [&](const Grace& grace) {
+                           return std::ranges::any_of(grace.notes, isLoose);
+                       });
+            });
+        });
+    };
+    std::vector<StringlessNotes> left;
+    for (std::size_t t = 0; t < song.trackCount(); ++t) {
+        StringlessNotes here{.track = t};
+        for (std::size_t s = 0; s < std::as_const(song).track(t).staffCount(); ++s) {
+            const Staff& staff = std::as_const(song).track(t).staff(s);
+            if (!staff.tuning()) {
+                continue;
+            }
+            const int capo = staff.capo();
+            Tuning tuning = *staff.tuning();
+            detail::KeysHeldByVoice held{};
+            for (std::size_t m = 0; m < staff.measureCount(); ++m) {
+                const Measure& read = staff.measure(m);
+                if (m > 0 && read.tuning) {
+                    tuning = *read.tuning;
+                }
+                if (!hasLoose(read)) {
+                    held = detail::keysHeldAtEnd(read);
+                    continue;
+                }
+                const std::size_t lost =
+                    detail::giveStrings(song.track(t).staff(s).measure(m), tuning, capo, held)
+                        .size();
+                if (lost > 0 && here.count == 0) {
+                    here.measure = m;
+                }
+                here.count += lost;
+            }
+        }
+        if (here.count > 0) {
+            left.push_back(here);
+        }
+    }
+    return left;
 }
 
 } // namespace ghostnote::core

@@ -28,6 +28,10 @@ enum class Utf8Policy : std::uint8_t {
 /// checked by core::malformation(), appending one warning if any byte changed.
 void repairInvalidUtf8(core::Song& song, std::vector<Loss>& warnings);
 
+/// Gives the notes read without a string one of their staff's tuning
+/// (core::giveStrings()), with a warning for each track where some fit none.
+void giveMissingStrings(core::Song& song, std::vector<Loss>& warnings);
+
 /// Throws the FormatError "<format>: invalid song invariant: <what>" when
 /// `song` is not well formed (core::malformation()): a song that passes saves
 /// to .ghost and opens again.
@@ -41,7 +45,8 @@ void validateImportedSong(const core::Song& song, std::string_view format);
 [[nodiscard]] FormatError caughtFormatError(std::string_view format);
 
 /// What `parse` reads, finished the same way for every format: invalid UTF-8 is
-/// repaired with U+FFFD (with one warning) or refused per `utf8`, a song that
+/// repaired with U+FFFD (with one warning) or refused per `utf8`, notes of a
+/// foreign format without a string are given one, a song that
 /// breaks an invariant, a FormatError and any std::exception but
 /// std::bad_alloc are an error named after `format` (caughtFormatError).
 /// `parse` returns an ImportResult or an expected one; an error it returns is
@@ -56,6 +61,7 @@ finishImport(std::string_view format, Parse&& parse,
         if (read) {
             if (utf8 == Utf8Policy::RepairWithWarning) {
                 repairInvalidUtf8(read->song, read->warnings);
+                giveMissingStrings(read->song, read->warnings);
             }
             validateImportedSong(read->song, format);
         }

@@ -40,7 +40,9 @@ string when the fret is on the neck, otherwise take the nearest free one, and
 ties and hammer-ons follow their note. On a staff without a tuning, notes lose
 their fret positions. A continuation follows the string of its attack even
 when the target tuning has fewer strings. A note no string of the target
-can play refuses the paste.
+can play refuses the paste. (Amended 2026-12-28: music of a staff without a
+tuning takes, from the highest note down, the lowest fret on a string its beat
+leaves free, as tablature draws notes without a string, ADR-0150.)
 
 **Drums stay drums.** Drum keys are not pitches. A clip from a drum track
 pastes only into drum tracks, and a clip from a pitched track only into

@@ -75,4 +75,16 @@ struct FrettingResult {
 /// end. Staves without strings are left alone.
 [[nodiscard]] FrettingResult chooseFrets(const Song& song, const Fretting& what);
 
+/// The notes of a track that no string of its tuning plays.
+struct StringlessNotes {
+    std::size_t track = 0;
+    std::size_t measure = 0; ///< the first with one
+    std::size_t count = 0;
+};
+
+/// Gives a string and a fret to the notes on fretted staves that have none, as
+/// music read from a file that says none does: those where tablature shows
+/// them (ADR-0150), so that they are edited there. Returns those left without.
+std::vector<StringlessNotes> giveStrings(Song& song);
+
 } // namespace ghostnote::core

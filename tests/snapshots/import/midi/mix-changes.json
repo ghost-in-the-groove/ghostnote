@@ -70,6 +70,8 @@
           "notes": [
            {
             "pitch": "E4",
+            "string": 1,
+            "fret": 0,
             "effects": {
              "dynamic": "f",
              "velocity": {
@@ -85,6 +87,8 @@
           "notes": [
            {
             "pitch": "G4",
+            "string": 1,
+            "fret": 3,
             "effects": {
              "dynamic": "f",
              "velocity": {
@@ -100,6 +104,8 @@
           "notes": [
            {
             "pitch": "B4",
+            "string": 1,
+            "fret": 7,
             "effects": {
              "dynamic": "f",
              "velocity": {
@@ -115,6 +121,8 @@
           "notes": [
            {
             "pitch": "G4",
+            "string": 1,
+            "fret": 3,
             "effects": {
              "dynamic": "f",
              "velocity": {
@@ -134,6 +142,8 @@
           "notes": [
            {
             "pitch": "E4",
+            "string": 1,
+            "fret": 0,
             "effects": {
              "dynamic": "f",
              "velocity": {
@@ -149,6 +159,8 @@
           "notes": [
            {
             "pitch": "G4",
+            "string": 1,
+            "fret": 3,
             "effects": {
              "dynamic": "f",
              "velocity": {
@@ -164,6 +176,8 @@
           "notes": [
            {
             "pitch": "B4",
+            "string": 1,
+            "fret": 7,
             "effects": {
              "dynamic": "f",
              "velocity": {
@@ -179,6 +193,8 @@
           "notes": [
            {
             "pitch": "G4",
+            "string": 1,
+            "fret": 3,
             "effects": {
              "dynamic": "f",
              "velocity": {
@@ -198,6 +214,8 @@
           "notes": [
            {
             "pitch": "E4",
+            "string": 1,
+            "fret": 0,
             "effects": {
              "dynamic": "f",
              "velocity": {
@@ -213,6 +231,8 @@
           "notes": [
            {
             "pitch": "G4",
+            "string": 1,
+            "fret": 3,
             "effects": {
              "dynamic": "f",
              "velocity": {
@@ -228,6 +248,8 @@
           "notes": [
            {
             "pitch": "B4",
+            "string": 1,
+            "fret": 7,
             "effects": {
              "dynamic": "f",
              "velocity": {
@@ -243,6 +265,8 @@
           "notes": [
            {
             "pitch": "G4",
+            "string": 1,
+            "fret": 3,
             "effects": {
              "dynamic": "f",
              "velocity": {
@@ -262,6 +286,8 @@
           "notes": [
            {
             "pitch": "E4",
+            "string": 1,
+            "fret": 0,
             "effects": {
              "dynamic": "f",
              "velocity": {
@@ -277,6 +303,8 @@
           "notes": [
            {
             "pitch": "G4",
+            "string": 1,
+            "fret": 3,
             "effects": {
              "dynamic": "f",
              "velocity": {
@@ -292,6 +320,8 @@
           "notes": [
            {
             "pitch": "B4",
+            "string": 1,
+            "fret": 7,
             "effects": {
              "dynamic": "f",
              "velocity": {
@@ -307,6 +337,8 @@
           "notes": [
            {
             "pitch": "G4",
+            "string": 1,
+            "fret": 3,
             "effects": {
              "dynamic": "f",
              "velocity": {
@@ -326,6 +358,8 @@
           "notes": [
            {
             "pitch": "E4",
+            "string": 1,
+            "fret": 0,
             "effects": {
              "dynamic": "f",
              "velocity": {
@@ -341,6 +375,8 @@
           "notes": [
            {
             "pitch": "G4",
+            "string": 1,
+            "fret": 3,
             "effects": {
              "dynamic": "f",
              "velocity": {
@@ -356,6 +392,8 @@
           "notes": [
            {
             "pitch": "B4",
+            "string": 1,
+            "fret": 7,
             "effects": {
              "dynamic": "f",
              "velocity": {
@@ -371,6 +409,8 @@
           "notes": [
            {
             "pitch": "G4",
+            "string": 1,
+            "fret": 3,
             "effects": {
              "dynamic": "f",
              "velocity": {

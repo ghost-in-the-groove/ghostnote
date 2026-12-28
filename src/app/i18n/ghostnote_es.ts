@@ -8104,10 +8104,6 @@
         <translation>Ajustar al ancho de la página</translation>
     </message>
     <message>
-        <source>Note effects</source>
-        <translation>Efectos de nota</translation>
-    </message>
-    <message>
         <source>Find a symbol</source>
         <translation>Buscar un símbolo</translation>
     </message>
@@ -8116,20 +8112,8 @@
         <translation>Chat</translation>
     </message>
     <message>
-        <source>Tuner</source>
-        <translation>Afinador</translation>
-    </message>
-    <message>
         <source>Techniques beside the note</source>
         <translation>Técnicas junto a la nota</translation>
-    </message>
-    <message>
-        <source>Tracks</source>
-        <translation>Pistas</translation>
-    </message>
-    <message>
-        <source>Piano roll</source>
-        <translation>Piano roll</translation>
     </message>
     <message>
         <source>Lyrics</source>
@@ -16557,26 +16541,6 @@
         <translation>Amplificador siguiente</translation>
     </message>
     <message>
-        <source>Clean</source>
-        <translation>Limpio</translation>
-    </message>
-    <message>
-        <source>Light crunch</source>
-        <translation>Crunch suave</translation>
-    </message>
-    <message>
-        <source>Classic crunch</source>
-        <translation>Crunch clásico</translation>
-    </message>
-    <message>
-        <source>Lead</source>
-        <translation>Solo</translation>
-    </message>
-    <message>
-        <source>High gain</source>
-        <translation>Alta ganancia</translation>
-    </message>
-    <message>
         <source>Compare %1</source>
         <translation>Comparar %1</translation>
     </message>
@@ -16603,6 +16567,29 @@
     <message>
         <source>Choose an impulse response</source>
         <translation>Elegir una respuesta de impulso</translation>
+    </message>
+</context>
+<context>
+    <name>RigIcons</name>
+    <message>
+        <source>Clean</source>
+        <translation>Limpio</translation>
+    </message>
+    <message>
+        <source>Light crunch</source>
+        <translation>Crunch suave</translation>
+    </message>
+    <message>
+        <source>Classic crunch</source>
+        <translation>Crunch clásico</translation>
+    </message>
+    <message>
+        <source>Lead</source>
+        <translation>Solista</translation>
+    </message>
+    <message>
+        <source>High gain</source>
+        <translation>Alta ganancia</translation>
     </message>
 </context>
 <context>
@@ -16645,26 +16632,6 @@
     <message>
         <source>Next amplifier</source>
         <translation>Amplificador siguiente</translation>
-    </message>
-    <message>
-        <source>Clean</source>
-        <translation>Limpio</translation>
-    </message>
-    <message>
-        <source>Light crunch</source>
-        <translation>Crunch suave</translation>
-    </message>
-    <message>
-        <source>Classic crunch</source>
-        <translation>Crunch clásico</translation>
-    </message>
-    <message>
-        <source>Lead</source>
-        <translation>Solista</translation>
-    </message>
-    <message>
-        <source>High gain</source>
-        <translation>Alta ganancia</translation>
     </message>
     <message>
         <source>Compare</source>
@@ -16712,26 +16679,6 @@
     <message>
         <source>Cabinets</source>
         <translation>Pantallas</translation>
-    </message>
-    <message>
-        <source>Clean</source>
-        <translation>Limpio</translation>
-    </message>
-    <message>
-        <source>Light crunch</source>
-        <translation>Crunch suave</translation>
-    </message>
-    <message>
-        <source>Classic crunch</source>
-        <translation>Crunch clásico</translation>
-    </message>
-    <message>
-        <source>Lead</source>
-        <translation>Solo</translation>
-    </message>
-    <message>
-        <source>High gain</source>
-        <translation>Alta ganancia</translation>
     </message>
     <message>
         <source>Choose a NAM file</source>
@@ -27228,10 +27175,6 @@
     <message>
         <source>The embedded recording in the Guitar Pro file has changed</source>
         <translation>La grabación incluida en el archivo de Guitar Pro ha cambiado</translation>
-    </message>
-    <message>
-        <source>No Guitar Pro file was specified.</source>
-        <translation>No se especificó ningún archivo de Guitar Pro.</translation>
     </message>
     <message>
         <source>No recording file was specified.</source>

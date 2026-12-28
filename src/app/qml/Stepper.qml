@@ -100,6 +100,8 @@ T.SpinBox {
         // What is typed here is only taken when the field is left: a
         // TextButton takes the keyboard from it before it acts.
         readonly property bool holdsNumber: true
+        // Any other press, and a command, have it taken first (WindowKeyboard).
+        readonly property bool writesOnLeaving: true
 
         text: root.displayText
         font: root.font

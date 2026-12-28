@@ -116,7 +116,12 @@ private:
 };
 
 double measuredGain(const SoundBank& bank, core::Instrument instrument, bool driven) {
-    instrument.kit.reset();
+    // Without the levels the track gives its drums, by the kit it plays.
+    if (instrument.kit) {
+        core::DrumKit kit = *instrument.kit;
+        kit.levels = {};
+        instrument.kit = core::SharedOptional(std::move(kit));
+    }
     const std::unique_ptr<TrackSound> sound = bank.make(instrument, kProbeRate, driven);
     Listener listener(*sound);
     if (instrument.kind == core::InstrumentKind::Percussion) {
@@ -162,8 +167,12 @@ public:
 private:
     [[nodiscard]] double gainOf(const core::Instrument& instrument, bool driven) const {
         SoundChoice choice = bank_->choose(instrument);
-        Key key{std::move(choice.sources), std::move(choice.name), instrument.kind,
-                instrument.midiProgram, driven && choice.drive};
+        Key key{std::move(choice.sources),
+                std::move(choice.name),
+                instrument.kind,
+                instrument.midiProgram,
+                instrument.kit && instrument.kit->brushes,
+                driven && choice.drive};
         Measured* measured = nullptr; // a map's elements stay where they are
         {
             const std::scoped_lock lock(mutex_);
@@ -180,7 +189,8 @@ private:
         std::once_flag once{};
         double gain = 1.0;
     };
-    using Key = std::tuple<std::vector<const void*>, std::string, core::InstrumentKind, int, bool>;
+    using Key =
+        std::tuple<std::vector<const void*>, std::string, core::InstrumentKind, int, bool, bool>;
 
     std::shared_ptr<const SoundBank> bank_;
     mutable std::mutex mutex_;

@@ -3,6 +3,7 @@
 #include <ghostnote/audio/gp_bank.hpp>
 #include <ghostnote/audio/gp_resolver.hpp>
 #include <ghostnote/audio/sound_bank_chain.hpp>
+#include <ghostnote/audio/sound_level.hpp>
 #include <ghostnote/core/instrument.hpp>
 
 #include "../temporary_path.hpp"
@@ -120,6 +121,27 @@ TEST_CASE("GP bank: a local instrument plays without extracting or keeping its f
         CHECK(played.reason == audio::SoundReason::Own);
         CHECK(played.name == (*kit)->name());
         CHECK(played.sources.size() > 1);
+        // As loud with levels of the track's own: they are not measured, and
+        // the kit is still the one it plays.
+        const auto peakOf = [&](const ghostnote::core::Instrument& instrument) {
+            ghostnote::core::Song one;
+            one.addTrack(ghostnote::core::Track(
+                "Kit", instrument, {ghostnote::core::Staff(ghostnote::core::Clef::Percussion)}));
+            const auto kick =
+                audio::levelledBank(audio::resolveGpSounds(one, scan, {}, loader).bank)
+                    ->sound(instrument, 44100);
+            kick->noteOn({36, 100});
+            std::array<float, 256> l{}, r{};
+            kick->renderStereo(l, r);
+            return std::abs(std::ranges::max(l, {}, [](float v) { return std::abs(v); }));
+        };
+        const float plain = peakOf(drums);
+        CHECK(plain != 0.0f);
+        ghostnote::core::DrumKit own;
+        own.levels.back().volume = 90;
+        auto levelled = drums;
+        levelled.kit = ghostnote::core::SharedOptional(own);
+        CHECK(peakOf(levelled) == plain);
         // One that does not open leaves the track to the bank below, and says so.
         fs::remove(path);
         const auto without = audio::resolveGpSounds(song, scan, {}, loader).bank->choose(drums);

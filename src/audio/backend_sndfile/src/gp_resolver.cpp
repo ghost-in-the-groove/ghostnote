@@ -82,13 +82,24 @@ class Resolved final : public SoundBank {
 public:
     explicit Resolved(Bank base) : base_(std::move(base)) {}
     std::vector<Route> routes;
-    const Route* lookup(const core::Instrument& inst) const noexcept {
+    // The levels a track gives its drums choose no sound.
+    static bool sameButLevels(const core::Instrument& a, const core::Instrument& b) {
+        if (!a.kit || !b.kit || a.kit->levels == b.kit->levels) {
+            return a == b;
+        }
+        core::DrumKit kit = *b.kit;
+        kit.levels = a.kit->levels;
+        core::Instrument levelled = b;
+        levelled.kit = core::SharedOptional(std::move(kit));
+        return a == levelled;
+    }
+    const Route* lookup(const core::Instrument& inst) const {
         // Two tracks can have equal labels but different tunings or attacks.
         // Copies of a score share the original list. Value equality also
         // covers a reconstructed instrument.
         const Route* match = nullptr;
         for (const auto& route : routes) {
-            if (route.instrument == inst) {
+            if (sameButLevels(route.instrument, inst)) {
                 if (!inst.gpSounds || &*route.instrument.gpSounds == &*inst.gpSounds) {
                     return &route;
                 }

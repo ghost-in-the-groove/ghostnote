@@ -91,19 +91,16 @@ one bank and by 42, 44 and 92 in the other.
    that is one of those keys, else the key it sounds, so a file that is read
    and written keeps its keys. "A key that names exactly one source implies it"
    (`impliedDrumSource()`) is core's too. MusicXML reads and writes through
-   these. The MIDI importer and exporter and the Guitar Pro importer, which
-   still build their notes by hand, and drum entry's own copy of the recipe,
-   move to them as the work that holds those files lands, the exporter
-   together with the importer so that no key is read as a stroke that is
-   written as another. Guitar Pro 6's elements and variations are one table of
+   these, and since 2026-12-28 so do MIDI, both ways, Guitar Pro 3-5 and drum
+   entry. Guitar Pro 6's elements and variations are one table of
    strokes (ADR-0177).
 
 9. **A writer says what it drops of a kit.** The MusicXML export names, for a
    drum track, a kit mixer (group levels), brushes, a source map and strokes it
    can only write as the key they sound (a rimshot as an electric snare). The
    writer conformance suite has a drum feature for each; the native file keeps
-   them, and the MIDI export, which names none yet, has them among the known
-   losses until the file that holds its warnings is free. The checks that a kit
+   them, and the MIDI export names the same since 2026-12-28
+   (`reportDrumKitDropped()`). The checks that a kit
    is well formed (levels in range, a source within the map, an articulation
    that is a known stroke) belong to `well_formed.cpp`, which another change
    holds; they follow it.

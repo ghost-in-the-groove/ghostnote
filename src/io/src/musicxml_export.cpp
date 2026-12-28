@@ -510,7 +510,10 @@ public:
             if (track_.instrument().name != track_.name()) {
                 warnings_.add(track_.name(), "drum kit names other than the track name dropped", 0);
             }
-            warnDrumKit();
+            detail::reportDrumKitDropped(track_, warnings_);
+            if (strokesWrittenAsKeys_) {
+                warnings_.add(track_.name(), "drum strokes written as the key they sound", 0);
+            }
         }
         if (track_.mix().mute || track_.mix().solo) {
             warnings_.add(track_.name(), "mute and solo dropped");
@@ -620,26 +623,6 @@ private:
         result.chromatic = semitones % core::kSemitonesPerOctave;
         result.diatonic = static_cast<int>(std::lround(result.chromatic * 7.0 / 12.0));
         return result;
-    }
-
-    /// What MusicXML has no place for in a drum track's kit and strokes (ADR-0458, ADR-0470).
-    void warnDrumKit() {
-        if (const auto& kit = track_.instrument().kit) {
-            if (std::ranges::any_of(kit->levels, [](const core::DrumLevel& level) {
-                    return level != core::DrumLevel{};
-                })) {
-                warnings_.add(track_.name(), "drum kit mixer dropped", 0);
-            }
-            if (kit->brushes) {
-                warnings_.add(track_.name(), "drum brushes dropped", 0);
-            }
-            if (!kit->sources.empty()) {
-                warnings_.add(track_.name(), "drum kit sources dropped", 0);
-            }
-        }
-        if (strokesWrittenAsKeys_) {
-            warnings_.add(track_.name(), "drum strokes written as the key they sound", 0);
-        }
     }
 
     void collectDrumKeys() {

@@ -4,6 +4,7 @@
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_changes.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/pitch_line.hpp>
 #include <ghostnote/core/tempo_map.hpp>
@@ -587,6 +588,8 @@ void reportDropped(const Track& track, Warnings& warnings, bool strung, bool pla
     if (detail::hasSoundingRig(track)) {
         warnings.add(who, "rig dropped");
     }
+    detail::reportDrumKitDropped(track, warnings);
+    const bool percussion = track.instrument().kind == core::InstrumentKind::Percussion;
     for (std::size_t s = 0; s < track.staffCount(); ++s) {
         const core::Staff& staff = track.staff(s);
         if (staff.capo() > 0 && !strung) {
@@ -631,6 +634,8 @@ void reportDropped(const Track& track, Warnings& warnings, bool strung, bool pla
                     const auto dropFrom = [&](const Note& note) {
                         const core::NoteEffects& e = note.effects;
                         drop(note.position.has_value() && !strung, "fret positions dropped");
+                        drop(percussion && core::drumExchangeKey(note) != core::drumId(note),
+                             "drum strokes written as the key they sound");
                         drop(!e.bend.isEmpty() && !strung, "bends dropped");
                         drop(!strung && (e.slideIn != core::SlideIn::None ||
                                          e.slideOut != core::SlideOut::None),
@@ -1049,8 +1054,12 @@ void addNotes(MidiTrack& track, int channelNumber, const Song& song,
             noteTicksOf(occurrence, modelNote.effects.timing, song, played, timing);
         maxEndTick = std::max(maxEndTick, span.end);
         const int velocity = core::applyNoteVelocity(note->velocity, modelNote.effects.velocity);
-        edges.push_back({span.start, true, note->key, velocity, 0, span.end});
-        edges.push_back({span.end, false, note->key, 0});
+        // A stroke of the General MIDI map is written as itself (ADR-0470).
+        const int key = channelNumber == detail::kPercussionChannel
+                            ? core::drumExchangeKey(modelNote)
+                            : note->key;
+        edges.push_back({span.start, true, key, velocity, 0, span.end});
+        edges.push_back({span.end, false, key, 0});
     }
     emitEdges(track, channelNumber, edges, maxEndTick, false);
 }

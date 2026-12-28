@@ -20,6 +20,7 @@
 #include "rig_strip.hpp"
 #include "score_document.hpp"
 #include "settle.hpp"
+#include "window.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QMetaObject>
@@ -53,6 +54,7 @@ using ghostnote::app::RigStrip;
 using ghostnote::app::rigStrip;
 using ghostnote::app::StripEntry;
 using ghostnote::app::StripSection;
+using ghostnote::app::testing::findItem;
 using ghostnote::app::testing::settle;
 using ghostnote::core::Effect;
 using ghostnote::core::EffectKind;
@@ -223,18 +225,6 @@ void pump(int ms) {
     while (clock.elapsed() < ms) {
         QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
     }
-}
-
-QQuickItem* findItem(QQuickItem* item, const QString& name) {
-    if (item == nullptr || item->objectName() == name) {
-        return item;
-    }
-    for (QQuickItem* child : item->childItems()) {
-        if (QQuickItem* found = findItem(child, name)) {
-            return found;
-        }
-    }
-    return nullptr;
 }
 
 class FakeDevice final : public ghostnote::audio::OutputDevice {

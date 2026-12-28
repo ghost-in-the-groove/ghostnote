@@ -8,8 +8,6 @@
 #include "songs_to_edit.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
-#include <QEvent>
-#include <QKeyEvent>
 #include <QMetaObject>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -30,22 +28,9 @@ namespace {
 
 using ghostnote::app::AccessibleControls;
 using ghostnote::app::tabStops;
+using ghostnote::app::testing::findItem;
+using ghostnote::app::testing::sendKey;
 using ghostnote::app::testing::SongToEdit;
-
-QQuickItem* findItem(QQuickItem* root, const QString& objectName) {
-    if (root == nullptr) {
-        return nullptr;
-    }
-    if (root->objectName() == objectName) {
-        return root;
-    }
-    for (QQuickItem* child : root->childItems()) {
-        if (QQuickItem* found = findItem(child, objectName)) {
-            return found;
-        }
-    }
-    return nullptr;
-}
 
 QObject* findObject(QObject* root, const QString& objectName) {
     if (root == nullptr) {
@@ -55,14 +40,6 @@ QObject* findObject(QObject* root, const QString& objectName) {
         return root;
     }
     return root->findChild<QObject*>(objectName);
-}
-
-void sendKey(QQuickWindow& window, int key, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
-    QKeyEvent press(QEvent::KeyPress, key, modifiers);
-    QKeyEvent release(QEvent::KeyRelease, key, modifiers);
-    QCoreApplication::sendEvent(&window, &press);
-    QCoreApplication::sendEvent(&window, &release);
-    QCoreApplication::processEvents();
 }
 
 void clickButton(QObject* button) {
@@ -228,19 +205,19 @@ TEST_CASE("ScoreOrientationMenu: four views, a click or a key each, and the pape
     button->forceActiveFocus(Qt::TabFocusReason);
     QCoreApplication::processEvents();
     REQUIRE(button->hasActiveFocus());
-    sendKey(window, Qt::Key_Return);
+    sendKey(&window, Qt::Key_Return);
     waitUntil([&] { return popup->property("opened").toBool(); });
     CHECK(pagesDown->hasActiveFocus());
-    sendKey(window, Qt::Key_Down);
+    sendKey(&window, Qt::Key_Down);
     CHECK(stripDown->hasActiveFocus());
-    sendKey(window, Qt::Key_Right);
+    sendKey(&window, Qt::Key_Right);
     CHECK(stripAcross->hasActiveFocus());
-    sendKey(window, Qt::Key_Up);
+    sendKey(&window, Qt::Key_Up);
     CHECK(pagesAcross->hasActiveFocus());
-    sendKey(window, Qt::Key_Return);
+    sendKey(&window, Qt::Key_Return);
     CHECK(onlyChosen(pagesAcross));
 
-    sendKey(window, Qt::Key_Escape);
+    sendKey(&window, Qt::Key_Escape);
     waitUntil([&] { return !popup->property("visible").toBool(); });
     CHECK(button->hasActiveFocus());
 
@@ -461,3 +438,4 @@ TEST_CASE("StatusBar: integrates ScoreOrientationMenu beside view and zoom with 
 }
 
 #include "test_score_orientation_menu.moc"
+#include "window.hpp"

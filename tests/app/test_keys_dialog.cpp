@@ -6,9 +6,8 @@
 #include "accessible_controls.hpp"
 #include "key_map.hpp"
 #include "settle.hpp"
+#include "window.hpp"
 #include <QCoreApplication>
-#include <QEvent>
-#include <QKeyEvent>
 #include <QKeySequence>
 #include <QMetaObject>
 #include <QObject>
@@ -34,58 +33,12 @@ namespace {
 
 using ghostnote::app::AccessibleControls;
 using ghostnote::app::KeyMap;
+using ghostnote::app::testing::checkNoWarnings;
+using ghostnote::app::testing::findItem;
+using ghostnote::app::testing::heardWarnings;
+using ghostnote::app::testing::sendKey;
 using ghostnote::app::testing::settle;
-
-QStringList& heardWarnings() {
-    static QStringList warnings;
-    return warnings;
-}
-
-QtMessageHandler& previousHandler() {
-    static QtMessageHandler handler = nullptr;
-    return handler;
-}
-
-void collectWarnings(QtMsgType type, const QMessageLogContext& context, const QString& message) {
-    const bool runnerEnvWarning =
-        message.startsWith(QStringLiteral("QFontDatabase: Cannot find font directory")) ||
-        message.startsWith(QStringLiteral("Populating font family aliases took")) ||
-        message.startsWith(QStringLiteral("OpenThemeData() failed")) ||
-        message.startsWith(QStringLiteral("QUnifiedTimer::stopAnimationDriver")) ||
-        ((message.contains(QStringLiteral("Scroll.qml")) ||
-          message.contains(QStringLiteral("Picker.qml"))) &&
-         message.contains(QStringLiteral("does not support customization")));
-    if (!runnerEnvWarning &&
-        (type == QtWarningMsg || type == QtCriticalMsg || type == QtFatalMsg)) {
-        heardWarnings().append(message);
-    }
-    if (previousHandler() != nullptr) {
-        previousHandler()(type, context, message);
-    }
-}
-
-struct WarningScope {
-    WarningScope() {
-        heardWarnings().clear();
-        previousHandler() = qInstallMessageHandler(collectWarnings);
-    }
-    ~WarningScope() { qInstallMessageHandler(previousHandler()); }
-};
-
-QQuickItem* visualChild(QQuickItem* parent, const QString& objectName) {
-    if (parent == nullptr) {
-        return nullptr;
-    }
-    for (QQuickItem* child : parent->childItems()) {
-        if (child->objectName() == objectName) {
-            return child;
-        }
-        if (QQuickItem* nested = visualChild(child, objectName)) {
-            return nested;
-        }
-    }
-    return nullptr;
-}
+using ghostnote::app::testing::WarningScope;
 
 QObject* findCommandItem(QQuickWindow* window, const QString& command) {
     const QQmlListReference items(window, "commandItems");
@@ -96,14 +49,6 @@ QObject* findCommandItem(QQuickWindow* window, const QString& command) {
         }
     }
     return nullptr;
-}
-
-void sendKey(QQuickWindow* window, Qt::Key key, Qt::KeyboardModifiers mods = Qt::NoModifier) {
-    QKeyEvent press(QEvent::KeyPress, key, mods);
-    QKeyEvent release(QEvent::KeyRelease, key, mods);
-    QCoreApplication::sendEvent(window, &press);
-    QCoreApplication::sendEvent(window, &release);
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
 }
 
 std::unique_ptr<QQmlApplicationEngine> loadMainWindow(const QTemporaryDir& dir,
@@ -257,11 +202,11 @@ TEST_CASE("Keys dialog: preset picker switches sets, preserves player overrides,
     REQUIRE(keyMap != nullptr);
 
     QObject* dialog = openKeysDialog(window);
-    auto* presetPicker = visualChild(window->contentItem(), QStringLiteral("keysPresetPicker"));
-    auto* restoreAllBtn = visualChild(window->contentItem(), QStringLiteral("keysRestoreAll"));
-    auto* findField = visualChild(window->contentItem(), QStringLiteral("keysFind"));
-    auto* listView = visualChild(window->contentItem(), QStringLiteral("keysList"));
-    auto* catcher = visualChild(window->contentItem(), QStringLiteral("keysCatcher"));
+    auto* presetPicker = findItem(window->contentItem(), QStringLiteral("keysPresetPicker"));
+    auto* restoreAllBtn = findItem(window->contentItem(), QStringLiteral("keysRestoreAll"));
+    auto* findField = findItem(window->contentItem(), QStringLiteral("keysFind"));
+    auto* listView = findItem(window->contentItem(), QStringLiteral("keysList"));
+    auto* catcher = findItem(window->contentItem(), QStringLiteral("keysCatcher"));
     REQUIRE(presetPicker != nullptr);
     REQUIRE(restoreAllBtn != nullptr);
     REQUIRE(findField != nullptr);
@@ -438,7 +383,7 @@ TEST_CASE("Keys dialog: preset picker switches sets, preserves player overrides,
         // On Guitar Pro, F9 belongs to sound.loop, so the clash prompt asks before moving it.
         REQUIRE(settle(
             [&] { return dialog->property("clash").toString() == QStringLiteral("sound.loop"); }));
-        auto* giveBtn = visualChild(window->contentItem(), QStringLiteral("keysGive"));
+        auto* giveBtn = findItem(window->contentItem(), QStringLiteral("keysGive"));
         REQUIRE(giveBtn != nullptr);
         CHECK(giveBtn->isVisible());
         REQUIRE(QMetaObject::invokeMethod(giveBtn, "clicked"));
@@ -481,8 +426,7 @@ TEST_CASE("Keys dialog: preset picker switches sets, preserves player overrides,
 
     REQUIRE(QMetaObject::invokeMethod(dialog, "close"));
     REQUIRE(settle([&] { return !dialog->property("visible").toBool(); }));
-    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(heardWarnings().isEmpty());
+    checkNoWarnings();
 }
 
 TEST_CASE("Keys dialog: a row shows a key as it is given, and a menu's own keys are refused",
@@ -498,7 +442,7 @@ TEST_CASE("Keys dialog: a row shows a key as it is given, and a menu's own keys 
     CHECK(keyMap->menuTitles().size() == 9);
 
     QObject* dialog = openKeysDialog(window);
-    auto* listView = visualChild(window->contentItem(), QStringLiteral("keysList"));
+    auto* listView = findItem(window->contentItem(), QStringLiteral("keysList"));
     REQUIRE(listView != nullptr);
     // Every command is listed: a filter would make the rows again.
     const QString command = QStringLiteral("file.new");
@@ -517,7 +461,7 @@ TEST_CASE("Keys dialog: a row shows a key as it is given, and a menu's own keys 
     CHECK(row->property("chosen").toBool());
 
     // An accent typed or left out says nothing.
-    auto* findField = visualChild(window->contentItem(), QStringLiteral("keysFind"));
+    auto* findField = findItem(window->contentItem(), QStringLiteral("keysFind"));
     REQUIRE(findField != nullptr);
     setFilter(findField, QStringLiteral(" n\u00c9w "));
     const QVariantList found = dialog->property("rows").toList();
@@ -532,8 +476,7 @@ TEST_CASE("Keys dialog: a row shows a key as it is given, and a menu's own keys 
         CHECK_FALSE(dialog->property("refusal").toString().isEmpty());
         CHECK_FALSE(keyMap->keys(command).contains(QStringLiteral("Alt+F")));
     }
-    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(heardWarnings().isEmpty());
+    checkNoWarnings();
 }
 
 TEST_CASE("Keys dialog: remembered preset and overrides reload into picker and rows",
@@ -553,10 +496,10 @@ TEST_CASE("Keys dialog: remembered preset and overrides reload into picker and r
         keyMap->setRemember(true);
 
         QObject* dialog = openKeysDialog(window);
-        auto* presetPicker = visualChild(window->contentItem(), QStringLiteral("keysPresetPicker"));
-        auto* findField = visualChild(window->contentItem(), QStringLiteral("keysFind"));
-        auto* listView = visualChild(window->contentItem(), QStringLiteral("keysList"));
-        auto* catcher = visualChild(window->contentItem(), QStringLiteral("keysCatcher"));
+        auto* presetPicker = findItem(window->contentItem(), QStringLiteral("keysPresetPicker"));
+        auto* findField = findItem(window->contentItem(), QStringLiteral("keysFind"));
+        auto* listView = findItem(window->contentItem(), QStringLiteral("keysList"));
+        auto* catcher = findItem(window->contentItem(), QStringLiteral("keysCatcher"));
         REQUIRE(presetPicker != nullptr);
         REQUIRE(findField != nullptr);
         REQUIRE(listView != nullptr);
@@ -594,10 +537,10 @@ TEST_CASE("Keys dialog: remembered preset and overrides reload into picker and r
         keyMap->setRemember(true);
 
         QObject* dialog = openKeysDialog(window);
-        auto* presetPicker = visualChild(window->contentItem(), QStringLiteral("keysPresetPicker"));
-        auto* restoreAllBtn = visualChild(window->contentItem(), QStringLiteral("keysRestoreAll"));
-        auto* findField = visualChild(window->contentItem(), QStringLiteral("keysFind"));
-        auto* listView = visualChild(window->contentItem(), QStringLiteral("keysList"));
+        auto* presetPicker = findItem(window->contentItem(), QStringLiteral("keysPresetPicker"));
+        auto* restoreAllBtn = findItem(window->contentItem(), QStringLiteral("keysRestoreAll"));
+        auto* findField = findItem(window->contentItem(), QStringLiteral("keysFind"));
+        auto* listView = findItem(window->contentItem(), QStringLiteral("keysList"));
         REQUIRE(presetPicker != nullptr);
         REQUIRE(restoreAllBtn != nullptr);
         REQUIRE(findField != nullptr);
@@ -631,8 +574,7 @@ TEST_CASE("Keys dialog: remembered preset and overrides reload into picker and r
         REQUIRE(settle([&] { return !dialog->property("visible").toBool(); }));
     }
 
-    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(heardWarnings().isEmpty());
+    checkNoWarnings();
 }
 
 TEST_CASE("Keys dialog: with a clash shown, the keyboard reaches and presses Reassign",
@@ -662,14 +604,13 @@ TEST_CASE("Keys dialog: with a clash shown, the keyboard reaches and presses Rea
     keyMap->restore(QStringLiteral("file.save"));
     ask();
     sendKey(window, Qt::Key_Tab);
-    auto* give = visualChild(window->contentItem(), QStringLiteral("keysGive"));
+    auto* give = findItem(window->contentItem(), QStringLiteral("keysGive"));
     REQUIRE(give != nullptr);
     CHECK(settle([&] { return give->hasActiveFocus(); }));
     CHECK(dialog->property("caught").toString() == taken);
     sendKey(window, Qt::Key_Space);
     CHECK(settle([&] { return keyMap->keys(command).contains(taken); }));
-    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(heardWarnings().isEmpty());
+    checkNoWarnings();
 }
 
 TEST_CASE("Keys dialog: the list of commands scrolls to the row the keyboard is on",
@@ -680,7 +621,7 @@ TEST_CASE("Keys dialog: the list of commands scrolls to the row the keyboard is 
     QQuickWindow* window = nullptr;
     const auto engine = loadMainWindow(dir, window);
     openKeysDialog(window);
-    auto* list = visualChild(window->contentItem(), QStringLiteral("keysList"));
+    auto* list = findItem(window->contentItem(), QStringLiteral("keysList"));
     REQUIRE(list != nullptr);
     auto* content = list->property("contentItem").value<QQuickItem*>();
     REQUIRE(content != nullptr);
@@ -706,6 +647,5 @@ TEST_CASE("Keys dialog: the list of commands scrolls to the row the keyboard is 
     }
     CHECK(inList > 20);
     CHECK(list->property("contentY").toDouble() > 0.0);
-    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(heardWarnings().isEmpty());
+    checkNoWarnings();
 }

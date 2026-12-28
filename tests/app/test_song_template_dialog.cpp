@@ -10,9 +10,8 @@
 #include "accessible_controls.hpp"
 #include "settle.hpp"
 #include "song_template_chooser.hpp"
+#include "window.hpp"
 #include <QCoreApplication>
-#include <QEvent>
-#include <QKeyEvent>
 #include <QMetaObject>
 #include <QObject>
 #include <QQmlComponent>
@@ -21,7 +20,6 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QString>
-#include <QStringList>
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QVariant>
@@ -43,51 +41,10 @@ namespace {
 using ghostnote::app::AccessibleControls;
 using ghostnote::app::SongTemplateChooser;
 using ghostnote::app::tabStops;
+using ghostnote::app::testing::checkNoWarnings;
+using ghostnote::app::testing::sendKey;
 using ghostnote::app::testing::settle;
-
-QStringList& heardWarnings() {
-    static QStringList warnings;
-    return warnings;
-}
-
-QtMessageHandler& previousHandler() {
-    static QtMessageHandler handler = nullptr;
-    return handler;
-}
-
-void collectWarnings(QtMsgType type, const QMessageLogContext& context, const QString& message) {
-    const bool runnerEnvWarning =
-        message.startsWith(QStringLiteral("QFontDatabase: Cannot find font directory")) ||
-        message.startsWith(QStringLiteral("Populating font family aliases took")) ||
-        message.startsWith(QStringLiteral("OpenThemeData() failed")) ||
-        message.startsWith(QStringLiteral("QUnifiedTimer::stopAnimationDriver")) ||
-        ((message.contains(QStringLiteral("Scroll.qml")) ||
-          message.contains(QStringLiteral("Picker.qml"))) &&
-         message.contains(QStringLiteral("does not support customization")));
-    if (!runnerEnvWarning &&
-        (type == QtWarningMsg || type == QtCriticalMsg || type == QtFatalMsg)) {
-        heardWarnings().append(message);
-    }
-    if (previousHandler() != nullptr) {
-        previousHandler()(type, context, message);
-    }
-}
-
-struct WarningScope {
-    WarningScope() {
-        heardWarnings().clear();
-        previousHandler() = qInstallMessageHandler(collectWarnings);
-    }
-    ~WarningScope() { qInstallMessageHandler(previousHandler()); }
-};
-
-void sendKey(QQuickWindow* window, Qt::Key key, Qt::KeyboardModifiers mods = Qt::NoModifier) {
-    QKeyEvent press(QEvent::KeyPress, key, mods);
-    QKeyEvent release(QEvent::KeyRelease, key, mods);
-    QCoreApplication::sendEvent(window, &press);
-    QCoreApplication::sendEvent(window, &release);
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-}
+using ghostnote::app::testing::WarningScope;
 
 void writeText(const std::filesystem::path& path, std::string_view content) {
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
@@ -386,8 +343,7 @@ TEST_CASE("SongTemplateDialog lists built-in and personal templates, shows issue
                fx.root->property("lastChosenId").toString() == personalId;
     }));
 
-    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(heardWarnings().isEmpty());
+    checkNoWarnings();
 }
 
 TEST_CASE("SongTemplateDialog manages personal template CRUD and confirmation states",
@@ -531,8 +487,7 @@ TEST_CASE("SongTemplateDialog manages personal template CRUD and confirmation st
     }));
     checkAccessibleClean(fx.window);
 
-    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(heardWarnings().isEmpty());
+    checkNoWarnings();
 }
 
 TEST_CASE("SongTemplateDialog keyboard navigation and focus across template list and actions",
@@ -623,8 +578,7 @@ TEST_CASE("SongTemplateDialog keyboard navigation and focus across template list
     CHECK(confirmStops.contains(confirmRemoveBtn));
     checkAccessibleClean(fx.window);
 
-    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(heardWarnings().isEmpty());
+    checkNoWarnings();
 }
 
 TEST_CASE("SongTemplateDialog saves open song with IT-10 choices, live preview, overwrite "
@@ -801,6 +755,5 @@ TEST_CASE("SongTemplateDialog saves open song with IT-10 choices, live preview, 
                    .toBool();
     }));
 
-    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(heardWarnings().isEmpty());
+    checkNoWarnings();
 }

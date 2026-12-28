@@ -12,6 +12,7 @@
 #include "score_document.hpp"
 #include "settle.hpp"
 #include "songs_to_edit.hpp"
+#include "window.hpp"
 #include <QObject>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -19,7 +20,6 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QString>
-#include <QStringList>
 #include <QUrl>
 #include <QVariant>
 #include <QVariantList>
@@ -33,53 +33,12 @@ Q_IMPORT_QML_PLUGIN(Ghostnote_AppPlugin)
 
 namespace {
 
+using ghostnote::app::testing::checkNoWarnings;
+using ghostnote::app::testing::findItem;
 using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
+using ghostnote::app::testing::WarningScope;
 namespace core = ghostnote::core;
-
-QStringList& heardWarnings() {
-    static QStringList warnings;
-    return warnings;
-}
-
-QtMessageHandler& previousHandler() {
-    static QtMessageHandler handler = nullptr;
-    return handler;
-}
-
-void collectWarnings(QtMsgType type, const QMessageLogContext& context, const QString& message) {
-    // What the headless runner says of its own fonts, theme and animations.
-    const bool runnerEnvWarning =
-        message.startsWith(QStringLiteral("QFontDatabase: Cannot find font directory")) ||
-        message.startsWith(QStringLiteral("Populating font family aliases took")) ||
-        message.startsWith(QStringLiteral("OpenThemeData() failed")) ||
-        message.startsWith(QStringLiteral("QUnifiedTimer::stopAnimationDriver")) ||
-        ((message.contains(QStringLiteral("Scroll.qml")) ||
-          message.contains(QStringLiteral("Picker.qml"))) &&
-         message.contains(QStringLiteral("does not support customization")));
-    if (!runnerEnvWarning &&
-        (type == QtWarningMsg || type == QtCriticalMsg || type == QtFatalMsg)) {
-        heardWarnings().append(message);
-    }
-    if (previousHandler() != nullptr) {
-        previousHandler()(type, context, message);
-    }
-}
-
-QQuickItem* visualChild(QQuickItem* parent, const QString& objectName) {
-    if (parent == nullptr) {
-        return nullptr;
-    }
-    for (QQuickItem* child : parent->childItems()) {
-        if (child->objectName() == objectName) {
-            return child;
-        }
-        if (QQuickItem* nested = visualChild(child, objectName)) {
-            return nested;
-        }
-    }
-    return nullptr;
-}
 
 void move(PedalController& pedal, const char* text) {
     const auto message = ghostnote::audio::MidiMessage::parse(text);
@@ -91,11 +50,7 @@ void move(PedalController& pedal, const char* text) {
 
 TEST_CASE("Pedal dialog: the macros of the rig at the caret, learned, ranged and shown",
           "[app][pedal][rig]") {
-    heardWarnings().clear();
-    previousHandler() = qInstallMessageHandler(collectWarnings);
-    struct HandlerGuard {
-        ~HandlerGuard() { qInstallMessageHandler(previousHandler()); }
-    } guard;
+    const WarningScope warnings;
 
     SongToEdit song("new");
     PedalController pedal;
@@ -157,10 +112,10 @@ TEST_CASE("Pedal dialog: the macros of the rig at the caret, learned, ranged and
     CHECK_FALSE(problem->isVisible());
     QQuickItem* learn = nullptr;
     REQUIRE(settle([&] {
-        learn = visualChild(list, QStringLiteral("pedalLearnMacro-1"));
+        learn = findItem(list, QStringLiteral("pedalLearnMacro-1"));
         return learn != nullptr;
     }));
-    CHECK(visualChild(list, QStringLiteral("pedalLearnMacro-3")) != nullptr);
+    CHECK(findItem(list, QStringLiteral("pedalLearnMacro-3")) != nullptr);
 
     // In a low window the list gives way, and stays over the buttons with its
     // last line in reach.
@@ -185,11 +140,11 @@ TEST_CASE("Pedal dialog: the macros of the rig at the caret, learned, ranged and
     REQUIRE(settle([&] { return !pedal.learning().isEmpty(); }));
     move(pedal, "B0 4A 20");
     REQUIRE(settle([&] { return pedal.learning().isEmpty(); }));
-    auto* clear = visualChild(list, QStringLiteral("pedalClearMacro-1"));
-    auto* invert = visualChild(list, QStringLiteral("pedalMacroInvert-1"));
-    auto* heel = visualChild(list, QStringLiteral("pedalMacroHeel-1"));
-    auto* toe = visualChild(list, QStringLiteral("pedalMacroToe-1"));
-    auto* bar = visualChild(list, QStringLiteral("pedalMacroValue-1"));
+    auto* clear = findItem(list, QStringLiteral("pedalClearMacro-1"));
+    auto* invert = findItem(list, QStringLiteral("pedalMacroInvert-1"));
+    auto* heel = findItem(list, QStringLiteral("pedalMacroHeel-1"));
+    auto* toe = findItem(list, QStringLiteral("pedalMacroToe-1"));
+    auto* bar = findItem(list, QStringLiteral("pedalMacroValue-1"));
     REQUIRE(clear != nullptr);
     REQUIRE(invert != nullptr);
     REQUIRE(heel != nullptr);
@@ -200,7 +155,7 @@ TEST_CASE("Pedal dialog: the macros of the rig at the caret, learned, ranged and
     CHECK(toe->property("value").toInt() == 100);
     CHECK_FALSE(invert->property("on").toBool());
     // A slot with no controller has its range out of reach.
-    auto* other = visualChild(list, QStringLiteral("pedalMacroHeel-2"));
+    auto* other = findItem(list, QStringLiteral("pedalMacroHeel-2"));
     REQUIRE(other != nullptr);
     CHECK_FALSE(other->parentItem()->isEnabled());
 
@@ -223,7 +178,7 @@ TEST_CASE("Pedal dialog: the macros of the rig at the caret, learned, ranged and
     CHECK_FALSE(pedal.holds(1));
     CHECK(pedal.macroHeel(1) == 0);
     REQUIRE(settle([&] {
-        clear = visualChild(list, QStringLiteral("pedalClearMacro-1"));
+        clear = findItem(list, QStringLiteral("pedalClearMacro-1"));
         return clear != nullptr && !clear->property("enabled").toBool();
     }));
 
@@ -238,6 +193,5 @@ TEST_CASE("Pedal dialog: the macros of the rig at the caret, learned, ranged and
 
     REQUIRE(QMetaObject::invokeMethod(dialog, "close"));
     REQUIRE(settle([&] { return !dialog->property("visible").toBool(); }));
-    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(heardWarnings().isEmpty());
+    checkNoWarnings();
 }

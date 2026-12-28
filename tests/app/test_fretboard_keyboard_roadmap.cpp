@@ -23,6 +23,7 @@
 #include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include "symbols_on.hpp"
+#include "window.hpp"
 #include "window_state.hpp"
 #include <QColor>
 #include <QCoreApplication>
@@ -72,22 +73,11 @@ using ghostnote::app::PanelLayout;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::TimeAxis;
 using ghostnote::app::WindowState;
+using ghostnote::app::testing::findItem;
 using ghostnote::app::testing::putSymbol;
 using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::app::testing::takeSymbol;
-
-QQuickItem* findItem(QQuickItem* item, const QString& name) {
-    if (item == nullptr || item->objectName() == name) {
-        return item;
-    }
-    for (QQuickItem* child : item->childItems()) {
-        if (QQuickItem* found = findItem(child, name)) {
-            return found;
-        }
-    }
-    return nullptr;
-}
 
 QObject* findObject(QObject* root, const QString& name) {
     if (root == nullptr) {

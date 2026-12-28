@@ -2,6 +2,7 @@
 #include "caret_editor.hpp"
 #include "score_document.hpp"
 #include "settle.hpp"
+#include "window.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QQmlComponent>
@@ -26,22 +27,8 @@ namespace {
 using Catch::Approx;
 using ghostnote::app::CaretEditor;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::findItem;
 using ghostnote::app::testing::settle;
-
-QQuickItem* findItem(QQuickItem* root, const QString& objectName) {
-    if (root == nullptr) {
-        return nullptr;
-    }
-    if (root->objectName() == objectName) {
-        return root;
-    }
-    for (QQuickItem* child : root->childItems()) {
-        if (QQuickItem* found = findItem(child, objectName)) {
-            return found;
-        }
-    }
-    return nullptr;
-}
 
 struct SheetSlot {
     int index = -1;

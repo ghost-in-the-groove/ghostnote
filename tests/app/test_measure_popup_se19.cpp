@@ -7,6 +7,7 @@
 #include "caret_editor.hpp"
 #include "score_document.hpp"
 #include "settle.hpp"
+#include "window.hpp"
 #include <QCoreApplication>
 #include <QKeyEvent>
 #include <QQmlComponent>
@@ -14,7 +15,6 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QString>
-#include <QStringList>
 #include <QVariant>
 #include <QVariantList>
 #include <QVariantMap>
@@ -27,22 +27,10 @@ namespace {
 using ghostnote::app::AccessibleControls;
 using ghostnote::app::CaretEditor;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::checkNoWarnings;
+using ghostnote::app::testing::findItem;
 using ghostnote::app::testing::settle;
-
-QQuickItem* findItem(QQuickItem* root, const QString& objectName) {
-    if (root == nullptr) {
-        return nullptr;
-    }
-    if (root->objectName() == objectName) {
-        return root;
-    }
-    for (QQuickItem* child : root->childItems()) {
-        if (QQuickItem* found = findItem(child, objectName)) {
-            return found;
-        }
-    }
-    return nullptr;
-}
+using ghostnote::app::testing::WarningScope;
 
 bool isDescendantOf(const QQuickItem* item, const QQuickItem* ancestor) {
     for (const QQuickItem* cur = item; cur != nullptr; cur = cur->parentItem()) {
@@ -59,35 +47,8 @@ void clickButton(QObject* button) {
     QCoreApplication::processEvents();
 }
 
-QStringList& capturedWarnings() {
-    static QStringList warnings;
-    return warnings;
-}
-
-QtMessageHandler& previousHandler() {
-    static QtMessageHandler handler = nullptr;
-    return handler;
-}
-
-void collectWarnings(QtMsgType type, const QMessageLogContext& context, const QString& message) {
-    const bool runnerEnvWarning =
-        message.startsWith(QStringLiteral("QFontDatabase: Cannot find font directory")) ||
-        message.startsWith(QStringLiteral("Populating font family aliases took")) ||
-        message.startsWith(QStringLiteral("OpenThemeData() failed")) ||
-        message.startsWith(QStringLiteral("QUnifiedTimer::stopAnimationDriver")) ||
-        ((message.contains(QStringLiteral("Scroll.qml")) ||
-          message.contains(QStringLiteral("Picker.qml"))) &&
-         message.contains(QStringLiteral("does not support customization")));
-    if (!runnerEnvWarning &&
-        (type == QtWarningMsg || type == QtCriticalMsg || type == QtFatalMsg)) {
-        capturedWarnings().append(message);
-    }
-    if (previousHandler() != nullptr) {
-        previousHandler()(type, context, message);
-    }
-}
-
 struct PopupFixture {
+    const WarningScope warnings; // the first, to outlive the engine
     ScoreDocument document;
     CaretEditor editor;
     QQmlEngine engine;
@@ -97,9 +58,6 @@ struct PopupFixture {
     QQuickItem* popupContent = nullptr;
 
     PopupFixture() {
-        capturedWarnings().clear();
-        previousHandler() = qInstallMessageHandler(collectWarnings);
-
         editor.setDocument(&document);
         document.newSong(QStringLiteral("electric-guitar"));
         REQUIRE(settle([&] { return !document.busy() && document.pageCount() > 0; }));
@@ -160,7 +118,6 @@ struct PopupFixture {
             QCoreApplication::processEvents();
         }
         windowObj.reset();
-        qInstallMessageHandler(previousHandler());
     }
 
     [[nodiscard]] QQuickItem* item(const QString& name) const {
@@ -216,8 +173,7 @@ TEST_CASE("Measure and word previews follow edits without applying drafts",
     CHECK(preview->property("text").toString() == QStringLiteral("G7"));
     CHECK(words->property("current").toString() == QStringLiteral("Am"));
     REQUIRE(QMetaObject::invokeMethod(words, "close"));
-    INFO(capturedWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(capturedWarnings().isEmpty());
+    checkNoWarnings();
 }
 
 TEST_CASE("SE-19 MeasurePopup: groups settings separately from structure with icons, scope and "
@@ -291,8 +247,7 @@ TEST_CASE("SE-19 MeasurePopup: groups settings separately from structure with ic
         CHECK(controls.problems().isEmpty());
     }
 
-    INFO(capturedWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(capturedWarnings().isEmpty());
+    checkNoWarnings();
 }
 
 TEST_CASE("SE-19: Escape gives up a tempo and a section name being typed", "[app][measure_popup]") {
@@ -334,8 +289,7 @@ TEST_CASE("SE-19: Escape gives up a tempo and a section name being typed", "[app
     CHECK(doc.caretSection().isEmpty());
     CHECK(doc.undoName() == lastBefore);
 
-    INFO(capturedWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(capturedWarnings().isEmpty());
+    checkNoWarnings();
 }
 
 TEST_CASE("SE-19 MeasurePopup: writes measure repeat (simile) and passage with 1st/2nd endings",
@@ -433,8 +387,7 @@ TEST_CASE("SE-19 MeasurePopup: writes measure repeat (simile) and passage with 1
     // Duration includes the repeated pass of measure 0 plus measure 2 (2nd ending).
     CHECK(m2 > 2.0 * (m1 - m0) - 0.01);
 
-    INFO(capturedWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(capturedWarnings().isEmpty());
+    checkNoWarnings();
 }
 
 TEST_CASE("SE-19 MeasurePopup: mid-song clef, tuning, section and signature reflect exact scope",
@@ -514,6 +467,5 @@ TEST_CASE("SE-19 MeasurePopup: mid-song clef, tuning, section and signature refl
     REQUIRE(settle([&] { return !doc.busy(); }));
     CHECK(doc.caretSection() == QStringLiteral("Bridge"));
 
-    INFO(capturedWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(capturedWarnings().isEmpty());
+    checkNoWarnings();
 }

@@ -16,13 +16,12 @@
 #include "songs_to_edit.hpp"
 #include "themes.hpp"
 #include "updates.hpp"
+#include "window.hpp"
 #include "window_state.hpp"
 #include <QCoreApplication>
 #include <QDir>
-#include <QEvent>
 #include <QFileInfo>
 #include <QJSValue>
-#include <QKeyEvent>
 #include <QMetaObject>
 #include <QObject>
 #include <QQmlApplicationEngine>
@@ -56,59 +55,12 @@ using ghostnote::app::ScoreDocument;
 using ghostnote::app::Themes;
 using ghostnote::app::Updates;
 using ghostnote::app::WindowState;
+using ghostnote::app::testing::checkNoWarnings;
+using ghostnote::app::testing::findItem;
+using ghostnote::app::testing::sendKey;
 using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
-
-QStringList& heardWarnings() {
-    static QStringList warnings;
-    return warnings;
-}
-
-QtMessageHandler& previousHandler() {
-    static QtMessageHandler handler = nullptr;
-    return handler;
-}
-
-void collectWarnings(QtMsgType type, const QMessageLogContext& context, const QString& message) {
-    const bool runnerEnvWarning =
-        message.startsWith(QStringLiteral("QFontDatabase: Cannot find font directory")) ||
-        message.startsWith(QStringLiteral("Populating font family aliases took")) ||
-        message.startsWith(QStringLiteral("OpenThemeData() failed")) ||
-        message.startsWith(QStringLiteral("QUnifiedTimer::stopAnimationDriver")) ||
-        ((message.contains(QStringLiteral("Scroll.qml")) ||
-          message.contains(QStringLiteral("Picker.qml"))) &&
-         message.contains(QStringLiteral("does not support customization")));
-    if (!runnerEnvWarning &&
-        (type == QtWarningMsg || type == QtCriticalMsg || type == QtFatalMsg)) {
-        heardWarnings().append(message);
-    }
-    if (previousHandler() != nullptr) {
-        previousHandler()(type, context, message);
-    }
-}
-
-struct WarningScope {
-    WarningScope() {
-        heardWarnings().clear();
-        previousHandler() = qInstallMessageHandler(collectWarnings);
-    }
-    ~WarningScope() { qInstallMessageHandler(previousHandler()); }
-};
-
-QQuickItem* visualChild(QQuickItem* parent, const QString& objectName) {
-    if (parent == nullptr) {
-        return nullptr;
-    }
-    for (QQuickItem* child : parent->childItems()) {
-        if (child->objectName() == objectName) {
-            return child;
-        }
-        if (QQuickItem* nested = visualChild(child, objectName)) {
-            return nested;
-        }
-    }
-    return nullptr;
-}
+using ghostnote::app::testing::WarningScope;
 
 QObject* findCommandItem(QQuickWindow* window, const QString& command) {
     const QQmlListReference items(window, "commandItems");
@@ -119,14 +71,6 @@ QObject* findCommandItem(QQuickWindow* window, const QString& command) {
         }
     }
     return nullptr;
-}
-
-void sendKey(QQuickWindow* window, Qt::Key key, Qt::KeyboardModifiers mods = Qt::NoModifier) {
-    QKeyEvent press(QEvent::KeyPress, key, mods);
-    QKeyEvent release(QEvent::KeyRelease, key, mods);
-    QCoreApplication::sendEvent(window, &press);
-    QCoreApplication::sendEvent(window, &release);
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
 }
 
 std::unique_ptr<QQmlApplicationEngine> loadMainWindow(const QTemporaryDir& dir,
@@ -194,7 +138,7 @@ struct SettingsWindow {
     }
 
     [[nodiscard]] QQuickItem* item(const QString& name) const {
-        return visualChild(window->contentItem(), name);
+        return findItem(window->contentItem(), name);
     }
 
     void category(const QString& id) {
@@ -289,8 +233,7 @@ std::unique_ptr<QObject> settingsAlone(QQmlEngine& engine, WindowState& state, U
 }
 
 void checkQuiet() {
-    INFO(heardWarnings().join(QLatin1Char('\n')).toStdString());
-    CHECK(heardWarnings().isEmpty());
+    checkNoWarnings();
 }
 
 } // namespace
@@ -608,7 +551,7 @@ TEST_CASE("Settings: an option put back is kept for the next run and the others 
         REQUIRE(settle([&] { return dialog->property("opened").toBool(); }));
         REQUIRE(QMetaObject::invokeMethod(dialog, "selectCategory",
                                           Q_ARG(QString, QStringLiteral("editor"))));
-        auto* reset = visualChild(window->contentItem(), QStringLiteral("prefReset-secondDigit"));
+        auto* reset = findItem(window->contentItem(), QStringLiteral("prefReset-secondDigit"));
         REQUIRE(reset != nullptr);
         REQUIRE(QMetaObject::invokeMethod(reset, "click"));
         CHECK(state.secondDigit() == 700);
@@ -733,7 +676,7 @@ TEST_CASE("Settings: an output unplugged is told, another is chosen and tried",
         settle([&] { return !audio.listingOutputDevices() && !audio.outputDevices().isEmpty(); }));
 
     const auto item = [&](const char* name) {
-        QQuickItem* found = visualChild(window->contentItem(), QString::fromLatin1(name));
+        QQuickItem* found = findItem(window->contentItem(), QString::fromLatin1(name));
         CAPTURE(name);
         REQUIRE(found != nullptr);
         return found;

@@ -17,6 +17,7 @@
 #include "rig_editor.hpp"
 #include "score_document.hpp"
 #include "settle.hpp"
+#include "window.hpp"
 #include <QAccessible>
 #include <QAccessibleInterface>
 #include <QCoreApplication>
@@ -48,6 +49,7 @@ namespace core = ghostnote::core;
 using ghostnote::app::RigCosts;
 using ghostnote::app::RigEditor;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::findItem;
 using ghostnote::app::testing::settle;
 using ghostnote::audio::OutputDeviceChoice;
 using ghostnote::audio::OutputDeviceInfo;
@@ -103,21 +105,6 @@ private:
     bool open_ = false;
     ghostnote::audio::AudioSource* source_ = nullptr;
 };
-
-QQuickItem* findItem(QQuickItem* root, const QString& name) {
-    if (root == nullptr) {
-        return nullptr;
-    }
-    if (root->objectName() == name) {
-        return root;
-    }
-    for (QQuickItem* child : root->childItems()) {
-        if (QQuickItem* found = findItem(child, name)) {
-            return found;
-        }
-    }
-    return nullptr;
-}
 
 QList<QQuickItem*> findItems(QQuickItem* root, const QString& name) {
     QList<QQuickItem*> matches;

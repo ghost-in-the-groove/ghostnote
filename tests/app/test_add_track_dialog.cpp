@@ -16,11 +16,11 @@
 #include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include "track_draft.hpp"
+#include "window.hpp"
 #include <QColor>
 #include <QCoreApplication>
 #include <QEvent>
 #include <QGuiApplication>
-#include <QKeyEvent>
 #include <QMetaObject>
 #include <QMouseEvent>
 #include <QObject>
@@ -33,7 +33,6 @@
 #include <QQuickWindow>
 #include <QSize>
 #include <QString>
-#include <QStringList>
 #include <QTemporaryDir>
 #include <QVariant>
 #include <QWindow>
@@ -64,59 +63,13 @@ using ghostnote::app::InstrumentChoices;
 using ghostnote::app::PanelLayout;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::TrackDraft;
+using ghostnote::app::testing::checkNoWarnings;
+using ghostnote::app::testing::findItem;
+using ghostnote::app::testing::heardWarnings;
+using ghostnote::app::testing::sendKey;
 using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
-
-QStringList& heardWarnings() {
-    static QStringList warnings;
-    return warnings;
-}
-
-QtMessageHandler& previousHandler() {
-    static QtMessageHandler handler = nullptr;
-    return handler;
-}
-
-void collectWarnings(QtMsgType type, const QMessageLogContext& context, const QString& message) {
-    const bool runnerEnvWarning =
-        message.startsWith(QStringLiteral("QFontDatabase: Cannot find font directory")) ||
-        message.startsWith(QStringLiteral("Populating font family aliases took")) ||
-        message.startsWith(QStringLiteral("OpenThemeData() failed")) ||
-        message.startsWith(QStringLiteral("QUnifiedTimer::stopAnimationDriver")) ||
-        ((message.contains(QStringLiteral("Scroll.qml")) ||
-          message.contains(QStringLiteral("Picker.qml"))) &&
-         message.contains(QStringLiteral("does not support customization")));
-    if (!runnerEnvWarning &&
-        (type == QtWarningMsg || type == QtCriticalMsg || type == QtFatalMsg)) {
-        heardWarnings().append(message);
-    }
-    if (previousHandler() != nullptr) {
-        previousHandler()(type, context, message);
-    }
-}
-
-struct WarningScope {
-    WarningScope() {
-        heardWarnings().clear();
-        previousHandler() = qInstallMessageHandler(collectWarnings);
-    }
-    ~WarningScope() { qInstallMessageHandler(previousHandler()); }
-};
-
-QQuickItem* visualChild(QQuickItem* parent, const QString& objectName) {
-    if (parent == nullptr) {
-        return nullptr;
-    }
-    for (QQuickItem* child : parent->childItems()) {
-        if (child->objectName() == objectName) {
-            return child;
-        }
-        if (QQuickItem* nested = visualChild(child, objectName)) {
-            return nested;
-        }
-    }
-    return nullptr;
-}
+using ghostnote::app::testing::WarningScope;
 
 QObject* findCommandItem(QQuickWindow* window, const QString& command) {
     const QQmlListReference items(window, "commandItems");
@@ -127,14 +80,6 @@ QObject* findCommandItem(QQuickWindow* window, const QString& command) {
         }
     }
     return nullptr;
-}
-
-void sendKey(QQuickWindow* window, Qt::Key key, Qt::KeyboardModifiers mods = Qt::NoModifier) {
-    QKeyEvent press(QEvent::KeyPress, key, mods);
-    QKeyEvent release(QEvent::KeyRelease, key, mods);
-    QCoreApplication::sendEvent(window, &press);
-    QCoreApplication::sendEvent(window, &release);
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
 }
 
 /// As the platform tells it: shortcuts see it before the item with the focus.
@@ -306,7 +251,7 @@ struct AddTrackWindow {
     }
 
     QQuickItem* find(const char* name) {
-        return visualChild(window.contentItem(), QString::fromLatin1(name));
+        return findItem(window.contentItem(), QString::fromLatin1(name));
     }
     /// The item called `name`, once there is one shown.
     QQuickItem* shown(const char* name) {
@@ -349,11 +294,6 @@ struct AddTrackWindow {
     TrackDraft* draft = nullptr;
     InstrumentChoices* choices = nullptr;
 };
-
-void checkNoWarnings() {
-    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(heardWarnings().isEmpty());
-}
 
 } // namespace
 
@@ -398,18 +338,18 @@ TEST_CASE("Add track dialog: opens from closed panel, palette, folded list and d
     QObject* dialog = nullptr;
     REQUIRE(waitForDialogOpen(window, dialog));
 
-    auto* searchField = visualChild(window->contentItem(), QStringLiteral("addTrackSearch"));
+    auto* searchField = findItem(window->contentItem(), QStringLiteral("addTrackSearch"));
     REQUIRE(searchField != nullptr);
     CHECK(settle([&] { return searchField->hasActiveFocus(); }));
 
-    auto* cancelBtn = visualChild(window->contentItem(), QStringLiteral("addTrackCancel"));
+    auto* cancelBtn = findItem(window->contentItem(), QStringLiteral("addTrackCancel"));
     REQUIRE(cancelBtn != nullptr);
     REQUIRE(QMetaObject::invokeMethod(cancelBtn, "clicked"));
     REQUIRE(waitForDialogClose(dialog));
     CHECK(score->tracks().size() == 1);
 
     // So does its button on the command bar.
-    auto* tool = visualChild(window->contentItem(), QStringLiteral("addTrackTool"));
+    auto* tool = findItem(window->contentItem(), QStringLiteral("addTrackTool"));
     REQUIRE(tool != nullptr);
     CHECK(tool->isVisible());
     REQUIRE(QMetaObject::invokeMethod(tool, "clicked"));
@@ -439,9 +379,9 @@ TEST_CASE("Add track dialog: opens from closed panel, palette, folded list and d
     QQuickItem* splitter = nullptr;
     QQuickItem* lowerAddBtn = nullptr;
     REQUIRE(settle([&] {
-        tracksPane = visualChild(window->contentItem(), QStringLiteral("tracksPane"));
-        splitter = visualChild(window->contentItem(), QStringLiteral("trackSplitter"));
-        lowerAddBtn = visualChild(window->contentItem(), QStringLiteral("lowerAddTrackButton"));
+        tracksPane = findItem(window->contentItem(), QStringLiteral("tracksPane"));
+        splitter = findItem(window->contentItem(), QStringLiteral("trackSplitter"));
+        lowerAddBtn = findItem(window->contentItem(), QStringLiteral("lowerAddTrackButton"));
         return tracksPane != nullptr && tracksPane->isVisible() && splitter != nullptr &&
                lowerAddBtn != nullptr && lowerAddBtn->isVisible();
     }));
@@ -465,12 +405,11 @@ TEST_CASE("Add track dialog: opens from closed panel, palette, folded list and d
                 continue;
             }
             if (auto* qw = qobject_cast<QQuickWindow*>(top)) {
-                if (auto* lp =
-                        visualChild(qw->contentItem(), QStringLiteral("lowerPanelElsewhere"));
+                if (auto* lp = findItem(qw->contentItem(), QStringLiteral("lowerPanelElsewhere"));
                     lp != nullptr && lp->isVisible() &&
                     lp->property("activeTab").toString() == QStringLiteral("tracks")) {
                     detachedWin = qw;
-                    detachedAddBtn = visualChild(lp, QStringLiteral("lowerAddTrackButton"));
+                    detachedAddBtn = findItem(lp, QStringLiteral("lowerAddTrackButton"));
                     return detachedAddBtn != nullptr && detachedAddBtn->isVisible();
                 }
             }
@@ -489,7 +428,7 @@ TEST_CASE("Add track dialog: opens from closed panel, palette, folded list and d
     REQUIRE(settle([&] { return !panels->tracks()->detached(); }));
 
     // Track has its own rail button and opens without first opening Song.
-    auto* button = visualChild(window->contentItem(), QStringLiteral("trackPaneRailButton"));
+    auto* button = findItem(window->contentItem(), QStringLiteral("trackPaneRailButton"));
     REQUIRE(button != nullptr);
     REQUIRE(QMetaObject::invokeMethod(button, "clicked"));
     CHECK(panels->track()->open());
@@ -497,7 +436,7 @@ TEST_CASE("Add track dialog: opens from closed panel, palette, folded list and d
     QQuickItem* trackPanel = nullptr;
     QObject* removeItem = nullptr;
     REQUIRE(settle([&] {
-        trackPanel = visualChild(window->contentItem(), QStringLiteral("trackPanel"));
+        trackPanel = findItem(window->contentItem(), QStringLiteral("trackPanel"));
         return trackPanel != nullptr;
     }));
     // No Add track button or AddTrackMenu remains in SongPane.
@@ -510,7 +449,7 @@ TEST_CASE("Add track dialog: opens from closed panel, palette, folded list and d
         }
     }
     // The last track cannot be removed; its menu says why (ADR-0495).
-    auto* menuButton = visualChild(window->contentItem(), QStringLiteral("trackMenuButton"));
+    auto* menuButton = findItem(window->contentItem(), QStringLiteral("trackMenuButton"));
     REQUIRE(menuButton != nullptr);
     REQUIRE(QMetaObject::invokeMethod(menuButton, "clicked"));
     QObject* menu = window->findChild<QObject*>(QStringLiteral("trackPaneMenu"));
@@ -521,22 +460,21 @@ TEST_CASE("Add track dialog: opens from closed panel, palette, folded list and d
     CHECK_FALSE(removeItem->property("enabled").toBool());
 
     // The existing colour menu reaches the same filtered picker as Add track.
-    auto* tile = visualChild(trackPanel, QStringLiteral("trackColourTile"));
+    auto* tile = findItem(trackPanel, QStringLiteral("trackColourTile"));
     REQUIRE(tile != nullptr);
     REQUIRE(QMetaObject::invokeMethod(tile, "clicked"));
     QQuickItem* changeIcon = nullptr;
     REQUIRE(settle([&] {
-        changeIcon = visualChild(window->contentItem(), QStringLiteral("chooseTrackIcon"));
+        changeIcon = findItem(window->contentItem(), QStringLiteral("chooseTrackIcon"));
         return changeIcon && changeIcon->isVisible();
     }));
     REQUIRE(QMetaObject::invokeMethod(changeIcon, "clicked"));
     QQuickItem* body = nullptr;
     REQUIRE(settle([&] {
-        body = visualChild(window->contentItem(), QStringLiteral("trackIconChoice-guitar_body_sg"));
+        body = findItem(window->contentItem(), QStringLiteral("trackIconChoice-guitar_body_sg"));
         return body && body->isVisible();
     }));
-    CHECK(visualChild(window->contentItem(), QStringLiteral("trackIconChoice-piano_keys")) ==
-          nullptr);
+    CHECK(findItem(window->contentItem(), QStringLiteral("trackIconChoice-piano_keys")) == nullptr);
     REQUIRE(QMetaObject::invokeMethod(body, "clicked"));
     REQUIRE(score->tracks().front().toMap().value(QStringLiteral("icon")).toString() ==
             QStringLiteral("guitar_body_sg"));
@@ -548,7 +486,7 @@ TEST_CASE("Add track dialog: opens from closed panel, palette, folded list and d
 
     // A rename in progress belongs to this tab, even if the next track has
     // the same name and editingFinished arrives after the document switch.
-    auto* name = visualChild(trackPanel, QStringLiteral("trackNameField"));
+    auto* name = findItem(trackPanel, QStringLiteral("trackNameField"));
     REQUIRE(name);
     const int original = trackPanel->property("index").toInt();
     name->setProperty("text", QStringLiteral("Rhythm"));
@@ -564,8 +502,7 @@ TEST_CASE("Add track dialog: opens from closed panel, palette, folded list and d
     CHECK(other->trackNames().front() != QStringLiteral("Rhythm"));
     CHECK_FALSE(other->modified());
 
-    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(heardWarnings().isEmpty());
+    checkNoWarnings();
 }
 
 TEST_CASE("TracksPane empty track list offers an accessible Add track CTA", "[app][instrument]") {
@@ -621,8 +558,8 @@ TEST_CASE("TracksPane empty track list offers an accessible Add track CTA", "[ap
     hostItem->setParentItem(window.contentItem());
     QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
 
-    auto* emptyState = visualChild(hostItem, QStringLiteral("emptyTracksState"));
-    auto* emptyAddBtn = visualChild(hostItem, QStringLiteral("emptyTracksAddButton"));
+    auto* emptyState = findItem(hostItem, QStringLiteral("emptyTracksState"));
+    auto* emptyAddBtn = findItem(hostItem, QStringLiteral("emptyTracksAddButton"));
     REQUIRE(emptyState != nullptr);
     REQUIRE(emptyAddBtn != nullptr);
     CHECK(emptyState->isVisible());
@@ -637,8 +574,7 @@ TEST_CASE("TracksPane empty track list offers an accessible Add track CTA", "[ap
     INFO(controls.problems().join(QStringLiteral("\n")).toStdString());
     CHECK(controls.problems().isEmpty());
 
-    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(heardWarnings().isEmpty());
+    checkNoWarnings();
 }
 
 TEST_CASE("Add track dialog: finds by any name, keeps the usual ones and adds once",
@@ -939,8 +875,8 @@ TEST_CASE("Side docks: restored widths leave room for the score", "[app][panels]
     REQUIRE(panels != nullptr);
     panels->show(QStringLiteral("note-effects"));
     panels->show(QStringLiteral("song"));
-    auto* left = visualChild(window->contentItem(), QStringLiteral("leftDock"));
-    auto* right = visualChild(window->contentItem(), QStringLiteral("rightDock"));
+    auto* left = findItem(window->contentItem(), QStringLiteral("leftDock"));
+    auto* right = findItem(window->contentItem(), QStringLiteral("rightDock"));
     REQUIRE(left != nullptr);
     REQUIRE(right != nullptr);
     panels->noteEffects()->setWidth(300);
@@ -952,6 +888,5 @@ TEST_CASE("Side docks: restored widths leave room for the score", "[app][panels]
     panels->song()->setWidth(0);
     CHECK(left->width() == 300);
     CHECK(settle([&] { return right->width() == 320; }));
-    INFO(heardWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(heardWarnings().isEmpty());
+    checkNoWarnings();
 }

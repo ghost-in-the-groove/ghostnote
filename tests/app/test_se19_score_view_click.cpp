@@ -9,6 +9,7 @@
 #include "caret_editor.hpp"
 #include "score_document.hpp"
 #include "settle.hpp"
+#include "window.hpp"
 #include <QCoreApplication>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -37,25 +38,11 @@ namespace {
 
 using ghostnote::app::CaretEditor;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::findItem;
 using ghostnote::app::testing::settle;
 using ghostnote::notation::DisplayList;
 using ghostnote::notation::Point;
 using ghostnote::notation::Role;
-
-QQuickItem* findItem(QQuickItem* root, const QString& objectName) {
-    if (root == nullptr) {
-        return nullptr;
-    }
-    if (root->objectName() == objectName) {
-        return root;
-    }
-    for (QQuickItem* child : root->childItems()) {
-        if (QQuickItem* found = findItem(child, objectName)) {
-            return found;
-        }
-    }
-    return nullptr;
-}
 
 /// Every item called `objectName` under `root`, in the order they are drawn in.
 std::vector<QQuickItem*> findItems(QQuickItem* root, const QString& objectName) {

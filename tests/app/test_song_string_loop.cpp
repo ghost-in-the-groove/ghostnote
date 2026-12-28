@@ -9,7 +9,6 @@
 #include "../../src/app/src/played_measures.hpp"
 #include <QCoreApplication>
 #include <QEvent>
-#include <QKeyEvent>
 #include <QMetaObject>
 #include <QMouseEvent>
 #include <QQmlComponent>
@@ -36,6 +35,8 @@ namespace {
 
 using ghostnote::app::AccessibleControls;
 using ghostnote::app::PlayedMeasures;
+using ghostnote::app::testing::findItem;
+using ghostnote::app::testing::sendKey;
 
 // The played measures of a song of `measureCount` measures of 4/4, each
 // `measureSeconds` long.
@@ -53,21 +54,6 @@ PlayedMeasures playedLine(int measureCount, double measureSeconds) {
     return PlayedMeasures(sequence.measures());
 }
 
-QQuickItem* findItem(QQuickItem* root, const QString& objectName) {
-    if (root == nullptr) {
-        return nullptr;
-    }
-    if (root->objectName() == objectName) {
-        return root;
-    }
-    for (QQuickItem* child : root->childItems()) {
-        if (QQuickItem* found = findItem(child, objectName)) {
-            return found;
-        }
-    }
-    return nullptr;
-}
-
 void sendMouse(QQuickWindow& window, QEvent::Type type, const QPointF& scenePos,
                Qt::MouseButton button = Qt::LeftButton) {
     const Qt::MouseButtons held =
@@ -75,14 +61,6 @@ void sendMouse(QQuickWindow& window, QEvent::Type type, const QPointF& scenePos,
     QMouseEvent event(type, scenePos, window.mapToGlobal(scenePos),
                       type == QEvent::MouseMove ? Qt::NoButton : button, held, Qt::NoModifier);
     QCoreApplication::sendEvent(&window, &event);
-    QCoreApplication::processEvents();
-}
-
-void sendKey(QQuickWindow& window, int key, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
-    QKeyEvent press(QEvent::KeyPress, key, modifiers);
-    QKeyEvent release(QEvent::KeyRelease, key, modifiers);
-    QCoreApplication::sendEvent(&window, &press);
-    QCoreApplication::sendEvent(&window, &release);
     QCoreApplication::processEvents();
 }
 
@@ -423,7 +401,7 @@ TEST_CASE("SongString loop handles: standalone preview persists across sequentia
     sendMouse(h.window, QEvent::MouseButtonPress, startScene);
     sendMouse(h.window, QEvent::MouseMove, targetScene);
     CHECK(h.spy->previews == std::vector<std::pair<int, int>>{{1, 5}});
-    sendKey(h.window, Qt::Key_Escape);
+    sendKey(&h.window, Qt::Key_Escape);
     sendMouse(h.window, QEvent::MouseButtonRelease, targetScene);
     CHECK(h.spy->adjusted.empty());
     CHECK(h.loopBand()->x() == Catch::Approx(h.xAt(8.0)));
@@ -459,24 +437,25 @@ TEST_CASE("SongString loop handles: click-to-seek outside handles and keyboard s
     h.spy->clear();
     h.startHandle()->forceActiveFocus();
     QCoreApplication::processEvents();
-    sendKey(h.window, Qt::Key_Right);
+    sendKey(&h.window, Qt::Key_Right);
     REQUIRE(h.spy->adjusted == std::vector<std::pair<int, int>>{{4, 6}});
     CHECK(h.spy->seeks.empty());
 
     h.spy->clear();
     h.endHandle()->forceActiveFocus();
     QCoreApplication::processEvents();
-    sendKey(h.window, Qt::Key_Left);
+    sendKey(&h.window, Qt::Key_Left);
     REQUIRE(h.spy->adjusted == std::vector<std::pair<int, int>>{{4, 5}});
     CHECK(h.spy->seeks.empty());
 
     // Stepping past each other stays clamped to [4, 4] and [5, 5].
     h.spy->clear();
-    sendKey(h.window, Qt::Key_Left);
-    sendKey(h.window, Qt::Key_Left); // attempt to cross past A=4
+    sendKey(&h.window, Qt::Key_Left);
+    sendKey(&h.window, Qt::Key_Left); // attempt to cross past A=4
     REQUIRE(h.spy->adjusted == std::vector<std::pair<int, int>>{{4, 4}});
 
     CHECK(h.warnings.isEmpty());
 }
 
 #include "test_song_string_loop.moc"
+#include "window.hpp"

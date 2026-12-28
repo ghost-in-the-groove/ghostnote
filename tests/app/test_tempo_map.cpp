@@ -12,6 +12,7 @@
 #include "settle.hpp"
 #include "tempo_map_model.hpp"
 #include "tempo_map_view.hpp"
+#include "window.hpp"
 #include <QAbstractItemModel>
 #include <QCoreApplication>
 #include <QKeyEvent>
@@ -20,7 +21,6 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QStringList>
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QVariantMap>
@@ -47,7 +47,9 @@ using ghostnote::app::TempoMapSnapshot;
 using ghostnote::app::tempoPointDragBounds;
 using ghostnote::app::TempoTransition;
 using ghostnote::app::transitionShortLabel;
+using ghostnote::app::testing::checkNoWarnings;
 using ghostnote::app::testing::settle;
+using ghostnote::app::testing::WarningScope;
 
 class NullDevice final : public ghostnote::audio::OutputDevice {
 public:
@@ -102,36 +104,6 @@ void historyKey(QQuickWindow& window, int key) {
     QCoreApplication::sendEvent(&window, &press);
     QCoreApplication::sendEvent(&window, &release);
     QCoreApplication::processEvents();
-}
-
-QStringList& capturedWarnings() {
-    static QStringList warnings;
-    return warnings;
-}
-
-QtMessageHandler& previousHandler() {
-    static QtMessageHandler handler = nullptr;
-    return handler;
-}
-
-void collectWarnings(QtMsgType type, const QMessageLogContext& context, const QString& message) {
-    // The headless test runner omits Material qtquickcontrols2.conf and system font dirs.
-    // Qt's own render loop says so when a window goes away as its last animation ends.
-    const bool runnerEnvWarning =
-        message.startsWith(QStringLiteral("QFontDatabase: Cannot find font directory")) ||
-        message.startsWith(QStringLiteral("Populating font family aliases took")) ||
-        message.startsWith(QStringLiteral("OpenThemeData() failed")) ||
-        message.startsWith(QStringLiteral("QUnifiedTimer::stopAnimationDriver")) ||
-        ((message.contains(QStringLiteral("Scroll.qml")) ||
-          message.contains(QStringLiteral("Picker.qml"))) &&
-         message.contains(QStringLiteral("does not support customization")));
-    if (!runnerEnvWarning &&
-        (type == QtWarningMsg || type == QtCriticalMsg || type == QtFatalMsg)) {
-        capturedWarnings().append(message);
-    }
-    if (previousHandler() != nullptr) {
-        previousHandler()(type, context, message);
-    }
 }
 
 } // namespace
@@ -328,11 +300,7 @@ TEST_CASE("Tempo map: stays idle when inactive and refreshes when opened", "[app
 }
 
 TEST_CASE("Tempo map: BPM readout opens popover, draws curve and jumps to selected row", "[app]") {
-    capturedWarnings().clear();
-    previousHandler() = qInstallMessageHandler(collectWarnings);
-    struct HandlerGuard {
-        ~HandlerGuard() { qInstallMessageHandler(previousHandler()); }
-    } guard;
+    const WarningScope warnings;
 
     ScoreDocument document;
     AudioController playback([] { return std::make_unique<NullDevice>(); });
@@ -494,8 +462,7 @@ TEST_CASE("Tempo map: BPM readout opens popover, draws curve and jumps to select
     REQUIRE(QMetaObject::invokeMethod(popover, "close"));
     REQUIRE(settle([&] { return !popover->property("opened").toBool(); }));
     CHECK_FALSE(readout->property("active").toBool());
-    INFO(capturedWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(capturedWarnings().isEmpty());
+    checkNoWarnings();
 }
 
 TEST_CASE("Tempo map: edits first point, beat unit, occupied choice, removal, undo and save/reopen",
@@ -670,11 +637,7 @@ TEST_CASE("Tempo map: a tempo with more decimals than shown stays when something
 
 TEST_CASE("Tempo map: popover UI adds, validates, handles conflicts, edits and removes points",
           "[app]") {
-    capturedWarnings().clear();
-    previousHandler() = qInstallMessageHandler(collectWarnings);
-    struct HandlerGuard {
-        ~HandlerGuard() { qInstallMessageHandler(previousHandler()); }
-    } guard;
+    const WarningScope warnings;
 
     ScoreDocument document;
     AudioController playback([] { return std::make_unique<NullDevice>(); });
@@ -797,8 +760,7 @@ TEST_CASE("Tempo map: popover UI adds, validates, handles conflicts, edits and r
 
     REQUIRE(QMetaObject::invokeMethod(popover, "close"));
     REQUIRE(settle([&] { return !popover->property("opened").toBool(); }));
-    INFO(capturedWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(capturedWarnings().isEmpty());
+    checkNoWarnings();
 }
 
 TEST_CASE("Tempo map: 80 -> 120 -> 90 BPM compares graph, table, step vs ramp, repeat, endpoint "
@@ -1101,11 +1063,7 @@ TEST_CASE("Tempo map: graph drag previews without rebuilding song, commits one u
 }
 
 TEST_CASE("Tempo map: inline transitions, zoom, undo and the shared play button", "[app]") {
-    capturedWarnings().clear();
-    previousHandler() = qInstallMessageHandler(collectWarnings);
-    struct HandlerGuard {
-        ~HandlerGuard() { qInstallMessageHandler(previousHandler()); }
-    } guard;
+    const WarningScope warnings;
 
     ScoreDocument document;
     AudioController playback([] { return std::make_unique<NullDevice>(); });
@@ -1213,6 +1171,5 @@ TEST_CASE("Tempo map: inline transitions, zoom, undo and the shared play button"
 
     REQUIRE(QMetaObject::invokeMethod(popover, "close"));
     REQUIRE(settle([&] { return !popover->property("opened").toBool(); }));
-    INFO(capturedWarnings().join(QStringLiteral("\n")).toStdString());
-    CHECK(capturedWarnings().isEmpty());
+    checkNoWarnings();
 }

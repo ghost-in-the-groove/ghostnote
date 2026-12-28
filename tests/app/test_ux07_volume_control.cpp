@@ -18,11 +18,11 @@
 #include "meter_hub.hpp"
 #include "score_document.hpp"
 #include "settle.hpp"
+#include "window.hpp"
 #include <QAccessible>
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QGuiApplication>
-#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -61,24 +61,11 @@ using ghostnote::app::EffectChainEditor;
 using ghostnote::app::MeterHub;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::TrackPeakItem;
+using ghostnote::app::testing::findItem;
+using ghostnote::app::testing::sendKey;
 using ghostnote::app::testing::settle;
 using ghostnote::core::TrackMix;
 using P = ghostnote::core::UtilityParameter;
-
-QQuickItem* findItem(QQuickItem* root, const QString& name) {
-    if (root == nullptr) {
-        return nullptr;
-    }
-    if (root->objectName() == name) {
-        return root;
-    }
-    for (QQuickItem* child : root->childItems()) {
-        if (QQuickItem* found = findItem(child, name)) {
-            return found;
-        }
-    }
-    return nullptr;
-}
 
 QList<QQuickItem*> findItems(QQuickItem* root, const QString& name) {
     QList<QQuickItem*> matches;
@@ -346,14 +333,6 @@ void mouseDoubleClick(QQuickWindow& window, const QPointF& pos) {
     QCoreApplication::processEvents();
 }
 
-void sendKey(QQuickWindow& window, Qt::Key key) {
-    QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier);
-    QKeyEvent release(QEvent::KeyRelease, key, Qt::NoModifier);
-    QCoreApplication::sendEvent(&window, &press);
-    QCoreApplication::sendEvent(&window, &release);
-    QCoreApplication::processEvents();
-}
-
 struct SignalCounter {
     int count = 0;
     QMetaObject::Connection conn;
@@ -498,7 +477,7 @@ TEST_CASE("UX-07: click entry, Return/Escape, double-click reset, keyboard steps
     percent->setProperty("text", QString{});
     CHECK(sample->property("value").toDouble() == Approx(0.35));
     percent->setProperty("text", QStringLiteral("92"));
-    sendKey(rig.window, Qt::Key_Escape);
+    sendKey(&rig.window, Qt::Key_Escape);
     CHECK_FALSE(percent->isVisible());
     CHECK(rig.score.song()->track(0).mix().volume == Approx(0.35));
     CHECK(sightVol->property("value").toDouble() == Approx(0.35));
@@ -513,7 +492,7 @@ TEST_CASE("UX-07: click entry, Return/Escape, double-click reset, keyboard steps
         return percent != nullptr && percent->isVisible();
     }));
     percent->setProperty("text", QStringLiteral("45"));
-    sendKey(rig.window, Qt::Key_Return);
+    sendKey(&rig.window, Qt::Key_Return);
     CHECK_FALSE(percent->isVisible());
     CHECK(rig.score.song()->track(0).mix().volume == Approx(0.45));
     CHECK(sightVol->property("value").toDouble() == Approx(0.45));
@@ -547,17 +526,17 @@ TEST_CASE("UX-07: click entry, Return/Escape, double-click reset, keyboard steps
     tracksSlider->forceActiveFocus(Qt::TabFocusReason);
     QCoreApplication::processEvents();
     REQUIRE(tracksSlider->hasActiveFocus());
-    sendKey(rig.window, Qt::Key_Right);
+    sendKey(&rig.window, Qt::Key_Right);
     CHECK(rig.score.song()->track(0).mix().volume == Approx(0.46));
-    sendKey(rig.window, Qt::Key_Left);
+    sendKey(&rig.window, Qt::Key_Left);
     CHECK(rig.score.song()->track(0).mix().volume == Approx(0.45));
-    sendKey(rig.window, Qt::Key_Up);
+    sendKey(&rig.window, Qt::Key_Up);
     CHECK(rig.score.song()->track(0).mix().volume == Approx(0.46));
-    sendKey(rig.window, Qt::Key_Down);
+    sendKey(&rig.window, Qt::Key_Down);
     CHECK(rig.score.song()->track(0).mix().volume == Approx(0.45));
-    sendKey(rig.window, Qt::Key_PageUp);
+    sendKey(&rig.window, Qt::Key_PageUp);
     CHECK(rig.score.song()->track(0).mix().volume == Approx(0.55));
-    sendKey(rig.window, Qt::Key_PageDown);
+    sendKey(&rig.window, Qt::Key_PageDown);
     CHECK(rig.score.song()->track(0).mix().volume == Approx(0.45));
 
     // 5. Drag preview -> Escape restores without firing an edit.
@@ -923,12 +902,12 @@ TEST_CASE("Track controls shrink, then hide: numbers, names, then the pan", "[ap
     auto* row = findItem(rig.tracksPane, QStringLiteral("lowerTrackRow"));
     REQUIRE(row);
     row->forceActiveFocus();
-    sendKey(rig.window, Qt::Key_F2);
+    sendKey(&rig.window, Qt::Key_F2);
     auto* name = findItem(row, QStringLiteral("trackRowNameField"));
     REQUIRE(name);
     REQUIRE(name->hasActiveFocus());
     name->setProperty("text", QStringLiteral("Gtr."));
-    sendKey(rig.window, Qt::Key_Return);
+    sendKey(&rig.window, Qt::Key_Return);
     REQUIRE(settle([&] { return !rig.score.busy(); }));
     CHECK(rig.score.song()->track(0).shortName() == "Gtr.");
     CHECK(QString::fromStdString(std::string(rig.score.song()->track(0).name())) == fullName);
@@ -969,7 +948,7 @@ TEST_CASE("Track controls share editable readouts and preview their own settings
         REQUIRE(input);
         REQUIRE(input->hasActiveFocus());
         input->setProperty("text", text);
-        sendKey(rig.window, Qt::Key_Return);
+        sendKey(&rig.window, Qt::Key_Return);
         REQUIRE(settle([&] { return !rig.score.busy(); }));
     };
     // With nothing clipped, the pointer over the volume's number is the
@@ -1063,7 +1042,7 @@ TEST_CASE("UX-07: the percent entry left as it was writes nothing, also after un
     };
 
     open();
-    sendKey(rig.window, Qt::Key_Return);
+    sendKey(&rig.window, Qt::Key_Return);
     CHECK(rig.score.song()->track(0).mix() == set);
     REQUIRE(settle([&] { return !percent->isVisible(); }));
 

@@ -246,6 +246,30 @@ TEST_CASE("Count-in: its button says the clicks of the measure playback starts i
     CHECK(says("2"));
     app.documents->current()->setTimeSignature(3, 4);
     CHECK(says("3"));
+    // Another song's, as soon as its tab is the one shown.
+    app.newSong();
+    CHECK(says("4"));
+    app.documents->setCurrentIndex(app.documents->currentIndex() - 1);
+    CHECK(says("3"));
+}
+
+TEST_CASE("Undo notice: it goes with its song, whose edit its button takes back", "[app][score]") {
+    const App app;
+    QObject* view = app.named("scoreView");
+    REQUIRE(view != nullptr);
+    const auto shows = [&](QObject* item) {
+        return item->property("visible").toBool();
+    };
+    REQUIRE(settle([&] { return shows(view); }));
+    REQUIRE(QMetaObject::invokeMethod(view, "sayAtCaret",
+                                      Q_ARG(QString, QStringLiteral("2 notes deleted")),
+                                      Q_ARG(QVariant, true)));
+    QObject* tip = app.named("undoTip");
+    REQUIRE(tip != nullptr);
+    CHECK(shows(tip));
+    app.newSong();
+    REQUIRE(settle([&] { return shows(view); }));
+    CHECK_FALSE(shows(tip));
 }
 
 TEST_CASE("Lower panel: the list of tracks stays where it was left", "[app][lower-panel]") {

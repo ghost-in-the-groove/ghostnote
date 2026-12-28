@@ -984,12 +984,9 @@ private:
             const auto& beats = measure.voices[v].beats;
             Fraction at;
             const std::size_t voiceStart = chords_.size();
-            // What a tie on the next beat's notes would continue.
-            const Beat* before = nullptr;
-            if (m > 0 && !staff_.measure(m - 1).voices[v].beats.empty()) {
-                before = &staff_.measure(m - 1).voices[v].beats.back();
-            }
-            for (const Beat& beat : beats) {
+            const core::TieChains chains(song_, staff_, v);
+            for (std::size_t b = 0; b < beats.size(); ++b) {
+                const Beat& beat = beats[b];
                 Chord chord;
                 chord.beat = &beat;
                 chord.voice = v;
@@ -1003,12 +1000,11 @@ private:
                     spareHeads_.pop_back();
                 }
                 chord.heads.reserve(beat.notes.size());
-                for (const core::Note& note : beat.notes) {
-                    Head head = headOf(note, beat.duration.value(), beat.effects.ottava);
+                for (std::size_t n = 0; n < beat.notes.size(); ++n) {
+                    Head head = headOf(beat.notes[n], beat.duration.value(), beat.effects.ottava);
                     // A tie that continues nothing (ADR-0394) has no arc, and
                     // its note its accidental.
-                    head.tied = note.effects.tiedFromPrevious && before != nullptr &&
-                                core::tiedNoteIn(*before, note).has_value();
+                    head.tied = chains.previous({.measure = m, .beat = b, .note = n}).has_value();
                     chord.heads.push_back(head);
                 }
                 std::ranges::sort(chord.heads, {}, &Head::step);
@@ -1030,7 +1026,6 @@ private:
                 }
                 at += chord.length;
                 chords_.push_back(std::move(chord));
-                before = &beat;
             }
             groupVoice(voiceStart, time);
         }
@@ -3164,17 +3159,17 @@ private:
         for (std::size_t v = 0; v < measure.voices.size(); ++v) {
             const std::vector<TieStart>& starts = tieStarts_[v];
             const std::vector<Beat>& beats = measure.voices[v].beats;
-            // The starts of a voice this measure lacks are an earlier measure's.
-            if (starts.empty() || beats.empty() ||
-                staff_.measure(measureIndex_).voices[v].beats.empty()) {
+            if (starts.empty() || beats.empty()) {
                 continue;
             }
             const ScopedVoice scopedVoice(*this, static_cast<std::uint8_t>(v + 1));
-            for (const core::Note& note : beats.front().notes) {
-                if (!note.effects.tiedFromPrevious) {
+            const core::TieChains chains(song_, staff_, v);
+            const std::vector<core::Note>& notes = beats.front().notes;
+            for (std::size_t n = 0; n < notes.size(); ++n) {
+                if (!chains.previous({.measure = next, .beat = 0, .note = n})) {
                     continue;
                 }
-                const auto from = tiedFrom(starts, note);
+                const auto from = tiedFrom(starts, notes[n]);
                 if (from != starts.end()) {
                     tie(from->step, from->step, from->above, from->right + kTieGap, end);
                 }

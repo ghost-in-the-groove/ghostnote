@@ -182,7 +182,8 @@ void TunerController::showTuning(const QString& notes, const QString& track) {
     if (!tuning) {
         return;
     }
-    if (const std::string preset = tuningId(*tuning).toStdString(); !preset.empty()) {
+    if (const std::string preset = ghostnote::app::tuningId(*tuning).toStdString();
+        !preset.empty()) {
         const auto names = Tuning::presetNames();
         setTuning(static_cast<int>(std::ranges::find(names, preset) - names.begin()) + 1);
         // The track's own entry goes with the tuning it stood for.

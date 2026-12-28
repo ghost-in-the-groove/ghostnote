@@ -49,7 +49,7 @@ last eighth of a 7/8 measure) plays straight. A tuplet is already written as
 it is played: its notes keep their even share of the time the whole tuplet
 takes, and only its edges move with the pairs of their voice. The sequencer, the timeline and
 MIDI export use it for the start and the end of every note (MIDI export for
-the lyrics too, `applyTripletFeel()`); it is exact in fractions, so MIDI
+the lyrics too, `playedOffset()`); it is exact in fractions, so MIDI
 export still finds whole ticks, and a swung pair read back from the file is
 the triplet it was played as.
 

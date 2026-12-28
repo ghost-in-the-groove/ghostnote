@@ -269,11 +269,10 @@ StringPlan planString(const Song& song, const Caret& at, const Pitch& pitch, boo
         return planned(reached(*asked), *asked);
     }
 
-    const bool anyFree = rules.taken == TakenString::Skip;
     const bool allHigh = std::ranges::none_of(all, easy);
     std::vector<FretPosition> open;
     std::ranges::copy_if(all, std::back_inserter(open), [&](const FretPosition& place) {
-        return (anyFree || allHigh || easy(place)) && !isTaken(place);
+        return (allHigh || easy(place)) && !isTaken(place);
     });
     std::vector<FretPosition> free = open;
     if (rules.proposal == StringProposal::Hand) {
@@ -286,7 +285,7 @@ StringPlan planString(const Song& song, const Caret& at, const Pitch& pitch, boo
                    : std::tuple(effortWith(kept, place, hand), away, int{place.string});
     };
     std::vector<FretPosition> within = free;
-    if (!anyFree && !kept.empty()) {
+    if (!kept.empty()) {
         std::erase_if(within,
                       [&](const FretPosition& place) { return spanWith(kept, place) > kReach; });
     }

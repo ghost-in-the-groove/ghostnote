@@ -197,11 +197,6 @@ struct PlayedPlace {
 /// std::out_of_range for a missing measure.
 [[nodiscard]] std::vector<PlayedPlace> playedPlaces(const Song& song, std::size_t measure);
 
-/// Moves the start and the end of each of `notes` as the triplet feel of the
-/// measure each falls in plays its voice (playedOffset()); exact, and in the
-/// same order. Nothing moves in a song without a triplet feel.
-void applyTripletFeel(const Song& song, std::span<SoundingNote> notes);
-
 /// The beat holding the note `sounding` strikes, as written: in its measure,
 /// or for a measure repeat in the measure repeated (repeatSource(), ADR-0102).
 [[nodiscard]] const Beat& beatOf(const Song& song, const SoundingNote& sounding);

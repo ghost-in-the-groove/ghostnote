@@ -930,15 +930,13 @@ void AudioController::publishSequence(
                          : player_->isPlaying()
                              ? ghostnote::audio::carriedPosition(*from, before, *sequence)
                              : stoppedPosition(*from, before, *sequence);
-    if (!player_->publish(std::move(prepared))) {
+    const bool moves = after != (loaded_ ? before : player_->position());
+    if (!player_->publish(std::move(prepared), moves ? std::optional(after) : std::nullopt)) {
         return; // prepared for the player before a device rate change
     }
     mayHaveRetired_ = true;
     if (placed_) {
         carryLoop(*placed_, *sequence); // so does the loop
-    }
-    if (after != player_->position()) {
-        player_->seek(after);
     }
     const double speed = positionSpeed();
     loaded_ = sequence;

@@ -7,7 +7,7 @@
 
 namespace ghostnote::app {
 /// The name of the note at `ref` as its staff writes it: by the instrument's
-/// transposition and under an octave line.
+/// transposition and under an octave line. A hit is named by its piece of the kit.
 [[nodiscard]] QString writtenName(const core::Song& song, const core::RollNoteRef& ref);
 
 class ScoreNotePicker : public QObject {

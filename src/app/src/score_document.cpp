@@ -5801,8 +5801,9 @@ QString ScoreDocument::retuneFailure(const QString& track, bool keepFrets,
     if (const auto* unplayable = dynamic_cast<const core::UnplayableNote*>(&error)) {
         sentences.append(misfitText(unplayable->misfit()));
     }
-    sentences.append(tr("Tuning unchanged. Switch between Pitches and Fret positions or "
-                        "adjust the open strings."));
+    sentences.append(
+        keepFrets ? tr("Tuning unchanged. Keep the notes instead, or adjust the open strings.")
+                  : tr("Tuning unchanged. Keep the frets instead, or adjust the open strings."));
     return sentences.join(QLatin1Char(' '));
 }
 

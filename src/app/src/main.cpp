@@ -34,6 +34,7 @@
 #include <QTranslator>
 #include <QtGlobal>
 
+#include <clocale>
 #include <cstdio>
 #include <cstdlib>
 #include <optional>
@@ -86,6 +87,9 @@ int main(int argc, char* argv[]) {
         qputenv("QSG_RENDER_LOOP", QByteArrayLiteral("basic"));
     }
     QGuiApplication app(argc, argv);
+    // Qt takes the system's locale on Linux and macOS, and what reads a decimal
+    // in a file goes by it: "120.5" would be 120 where the comma is the point.
+    std::setlocale(LC_NUMERIC, "C");
     ghostnote::app::stampStart(ghostnote::app::StartPoint::Application);
     QGuiApplication::setApplicationName(QStringLiteral("Ghostnote"));
     QGuiApplication::setOrganizationName(QStringLiteral("Ghost in the Groove"));

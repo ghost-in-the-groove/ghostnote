@@ -504,6 +504,8 @@ writes songs.
 
 ### Files
 
+- On Linux and macOS in a language that writes decimals with a comma, the knobs of a Guitar
+  Pro file's amps and pedals, and the tempos of a MusicXML file, keep their decimals.
 - A shaker, a surdo and the other small percussion come back from a MIDI file as
   themselves, and read right from Guitar Pro 3 to 5. Exporting to MIDI says what it leaves
   out of a drum kit.

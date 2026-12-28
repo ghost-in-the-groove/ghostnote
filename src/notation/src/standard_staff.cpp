@@ -3862,9 +3862,7 @@ private:
             if (column == ink.end() || column->start != start) {
                 return; // no beat starts there
             }
-            column->pedalLeft = column->pedal ? std::min(column->pedalLeft, left) : left;
-            column->pedalRight = column->pedal ? std::max(column->pedalRight, right) : right;
-            column->pedal = true;
+            column->pedal.add({.left = left, .right = right});
         };
         std::optional<Fraction> end; // of the span before
         for (const core::PedalSpan& span : spans) {

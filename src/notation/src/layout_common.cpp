@@ -772,9 +772,7 @@ void AboveRow::collect(const core::Staff& staff, std::size_t m, const MeasureCon
         }
         if (item.symbol != nullptr) {
             const auto [left, right] = reach(*item.symbol);
-            column->aboveLeft = centre - left;
-            column->aboveRight = centre + right;
-            column->above = true;
+            column->chord = {.left = centre - left, .right = centre + right};
         }
     }
 }
@@ -1223,9 +1221,7 @@ void LyricsRow::collect(std::size_t m, std::vector<ColumnInk>& ink, double centr
         const double width = textWidth(syllable.text, kLyricSize);
         const double left = syllable.extend ? 0.0 : centre - width / 2;
         const double right = left + width + (syllable.hyphen ? kHyphenRoom : 0.0);
-        column->belowLeft = column->below ? std::min(column->belowLeft, left) : left;
-        column->belowRight = column->below ? std::max(column->belowRight, right) : right;
-        column->below = true;
+        column->syllables.add({.left = left, .right = right});
     }
 }
 

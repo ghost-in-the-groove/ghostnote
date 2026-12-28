@@ -215,8 +215,20 @@ inline void checkCount(const Context& ctx, std::size_t count, std::string_view w
     failMsg(ctx, "invalid chord diagram");
 }
 
-[[noreturn]] void failMixMeasure(const Context& ctx, std::size_t measure, std::size_t count) {
-    failMsg(ctx, std::format("mix change measure {} past {}", measure + 1, count));
+void checkOffset(const Context& ctx, const Fraction& offset, const Fraction& length) {
+    if (offset < Fraction(0) || offset >= length || offset.denominator() > kMaxOffsetDenominator) {
+        failOffset(ctx, offset, length);
+    }
+}
+
+// A change of `what` lies in a measure of the song and inside it.
+void checkPlace(const Context& ctx, const Song& song, std::size_t measure, const Fraction& offset,
+                std::string_view what) {
+    if (measure >= song.measureCount()) {
+        failMsg(ctx, std::format("{} change measure {} past {}", what, measure + 1,
+                                 song.measureCount()));
+    }
+    checkOffset(ctx, offset, song.measureHeader(measure).timeSignature.measureLength());
 }
 
 [[noreturn]] void failMixValue(const Context& ctx, MixParameter param, double value) {
@@ -510,24 +522,12 @@ void checkMixChanges(const Context& ctx, const Track& track, const Song& song) {
     if (changes.empty()) {
         return;
     }
-    std::size_t cachedMeasure = SIZE_MAX;
-    Fraction cachedLength;
     for (std::size_t i = 0; i < changes.size(); ++i) {
         const MixChange& change = changes[i];
         if (!validEnum(change.parameter, MixParameter::DelaySend)) {
             failMsg(ctx, "has an unknown enum value");
         }
-        if (change.measure >= song.measureCount()) {
-            failMixMeasure(ctx, change.measure, song.measureCount());
-        }
-        if (change.measure != cachedMeasure) {
-            cachedMeasure = change.measure;
-            cachedLength = song.measureHeader(change.measure).timeSignature.measureLength();
-        }
-        if (change.offset < Fraction(0) || change.offset >= cachedLength ||
-            change.offset.denominator() > kMaxOffsetDenominator) {
-            failOffset(ctx, change.offset, cachedLength);
-        }
+        checkPlace(ctx, song, change.measure, change.offset, "mix");
         const MixParameterFacts& row = mixParameterFacts(change.parameter);
         if (!row.accepts(change.value) || (change.gradual && !row.mayBeGradual) ||
             (row.role == MixRole::Sound && track.instrument().kind == InstrumentKind::Percussion)) {
@@ -566,10 +566,7 @@ void checkHeaders(Context& ctx, const Song& song) {
             }
             for (std::size_t i = 0; i < header.tempoChanges.size(); ++i) {
                 const TempoChange& change = header.tempoChanges[i];
-                if (change.offset < Fraction(0) || change.offset >= cachedLength ||
-                    change.offset.denominator() > kMaxOffsetDenominator) {
-                    failOffset(ctx, change.offset, cachedLength);
-                }
+                checkOffset(ctx, change.offset, cachedLength);
                 checkTempo(ctx, change.tempo);
                 if (i > 0 && !(header.tempoChanges[i - 1].offset < change.offset)) {
                     failMsg(ctx, "tempo changes are not strictly ascending");
@@ -653,15 +650,7 @@ void checkChain(const Context& ctx, std::span<const Effect> chain, const Song& s
     }
     for (const Effect& effect : chain) {
         for (const EffectChange& change : effect.changes) {
-            if (change.measure >= song.measureCount()) {
-                failMsg(ctx, "has an effect change past the last measure");
-            }
-            const Fraction length =
-                song.measureHeader(change.measure).timeSignature.measureLength();
-            if (change.offset < Fraction(0) || change.offset >= length ||
-                change.offset.denominator() > kMaxOffsetDenominator) {
-                failOffset(ctx, change.offset, length);
-            }
+            checkPlace(ctx, song, change.measure, change.offset, "effect");
         }
     }
 }
@@ -725,39 +714,22 @@ void checkTracks(Context& ctx, const Song& song) {
             for (const RigSnapshot& snapshot : rig.snapshots) {
                 checkUtf8(ctx, snapshot.name);
             }
-            const auto inside = [&](const std::vector<EffectChange>& list) {
-                for (const EffectChange& change : list) {
-                    if (change.measure >= song.measureCount()) {
-                        failMixMeasure(ctx, change.measure, song.measureCount());
-                    }
-                    const Fraction length =
-                        song.measureHeader(change.measure).timeSignature.measureLength();
-                    if (change.offset < Fraction(0) || change.offset >= length ||
-                        change.offset.denominator() > kMaxOffsetDenominator) {
-                        failOffset(ctx, change.offset, length);
-                    }
-                }
-            };
             for (const RigBlock& block : rig.blocks) {
-                inside(block.effect.changes);
+                for (const EffectChange& change : block.effect.changes) {
+                    checkPlace(ctx, song, change.measure, change.offset, "effect");
+                }
             }
             for (const RigMacro& macro : rig.macros) {
-                inside(macro.changes);
+                for (const EffectChange& change : macro.changes) {
+                    checkPlace(ctx, song, change.measure, change.offset, "macro");
+                }
             }
         }
         // Its rig changes as Song::setRigChanges() takes them (ADR-0410).
         const std::vector<RigChange>& rigChanges = track.rigChanges();
         for (std::size_t i = 0; i < rigChanges.size(); ++i) {
             const RigChange& change = rigChanges[i];
-            if (change.measure >= song.measureCount()) {
-                failMixMeasure(ctx, change.measure, song.measureCount());
-            }
-            const Fraction length =
-                song.measureHeader(change.measure).timeSignature.measureLength();
-            if (change.offset < Fraction(0) || change.offset >= length ||
-                change.offset.denominator() > kMaxOffsetDenominator) {
-                failOffset(ctx, change.offset, length);
-            }
+            checkPlace(ctx, song, change.measure, change.offset, "rig");
             const Rig* named = findRig(track.rigs(), change.rig);
             if (named == nullptr ||
                 (change.snapshot && (*change.snapshot >= kMaxSnapshots ||

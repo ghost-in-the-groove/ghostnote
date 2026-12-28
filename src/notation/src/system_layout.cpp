@@ -112,27 +112,9 @@ void merge(const std::vector<std::vector<ColumnInk>>& staves, std::vector<Column
         into.left = std::min(into.left, column.left);
         into.right = std::max(into.right, column.right);
         into.longest = std::max(into.longest, column.longest);
-        if (column.above) {
-            into.aboveLeft =
-                into.above ? std::min(into.aboveLeft, column.aboveLeft) : column.aboveLeft;
-            into.aboveRight =
-                into.above ? std::max(into.aboveRight, column.aboveRight) : column.aboveRight;
-            into.above = true;
-        }
-        if (column.below) {
-            into.belowLeft =
-                into.below ? std::min(into.belowLeft, column.belowLeft) : column.belowLeft;
-            into.belowRight =
-                into.below ? std::max(into.belowRight, column.belowRight) : column.belowRight;
-            into.below = true;
-        }
-        if (column.pedal) {
-            into.pedalLeft =
-                into.pedal ? std::min(into.pedalLeft, column.pedalLeft) : column.pedalLeft;
-            into.pedalRight =
-                into.pedal ? std::max(into.pedalRight, column.pedalRight) : column.pedalRight;
-            into.pedal = true;
-        }
+        into.chord.add(column.chord);
+        into.syllables.add(column.syllables);
+        into.pedal.add(column.pedal);
     }
 }
 
@@ -151,67 +133,34 @@ void stretchTo(std::vector<Spring>& springs, std::size_t from, std::size_t to, d
     }
 }
 
-// Chord symbols keep apart from each other and from the barlines, not from the
-// notes under them (ADR-0080).
-void spaceChords(const std::vector<ColumnInk>& columns, MeasureWidth& width) {
-    std::optional<std::size_t> previous;
-    for (std::size_t i = 0; i < columns.size(); ++i) {
-        if (!columns[i].above) {
-            continue;
-        }
-        if (previous) {
-            stretchTo(width.springs, *previous, i,
-                      columns[*previous].aboveRight + kChordGap - columns[i].aboveLeft);
-        } else {
-            width.lead = std::max(width.lead, -columns[i].aboveLeft - kChordBarlineReach);
-        }
-        previous = i;
-    }
-    if (previous) {
-        stretchTo(width.springs, *previous, width.springs.size(),
-                  columns[*previous].aboveRight + kChordEndGap);
-    }
-}
+// The room that marks of one kind keep.
+struct MarkRoom {
+    double between; // two of them
+    double reach;   // that the first takes of the gap after the barline
+    double end;     // the last and the next barline
+};
 
-// Syllables keep apart from each other and from the barlines, not from the
-// notes over them (ADR-0084).
-void spaceLyrics(const std::vector<ColumnInk>& columns, MeasureWidth& width) {
+// Moves the columns apart for their `marks`.
+void spaceMarks(const std::vector<ColumnInk>& columns, MarkInk ColumnInk::* marks,
+                const MarkRoom& room, MeasureWidth& width) {
     std::optional<std::size_t> previous;
     for (std::size_t i = 0; i < columns.size(); ++i) {
-        if (!columns[i].below) {
+        const MarkInk& mark = columns[i].*marks;
+        if (!mark.any()) {
             continue;
         }
         if (previous) {
             stretchTo(width.springs, *previous, i,
-                      columns[*previous].belowRight + kLyricGap - columns[i].belowLeft);
+                      (columns[*previous].*marks).right + room.between - mark.left);
         } else {
-            width.lead = std::max(width.lead, -columns[i].belowLeft - kLyricBarlineReach);
+            width.lead = std::max(width.lead, -mark.left - room.reach);
         }
         previous = i;
     }
-    if (previous) {
+    // A pedal's line that ends left of its column does not go on to the barline.
+    if (previous && (columns[*previous].*marks).right > 0.0) {
         stretchTo(width.springs, *previous, width.springs.size(),
-                  columns[*previous].belowRight + kLyricEndGap);
-    }
-}
-
-// The marks of the sustain pedal keep a little line between them and before
-// the barline, not apart from the notes over them (ADR-0092).
-void spacePedals(const std::vector<ColumnInk>& columns, MeasureWidth& width) {
-    std::optional<std::size_t> previous;
-    for (std::size_t i = 0; i < columns.size(); ++i) {
-        if (!columns[i].pedal) {
-            continue;
-        }
-        if (previous) {
-            stretchTo(width.springs, *previous, i,
-                      columns[*previous].pedalRight + kPedalRoom - columns[i].pedalLeft);
-        }
-        previous = i;
-    }
-    if (previous && columns[*previous].pedalRight > 0.0) { // a line on to the barline
-        stretchTo(width.springs, *previous, width.springs.size(),
-                  columns[*previous].pedalRight + kPedalRoom);
+                  (columns[*previous].*marks).right + room.end);
     }
 }
 
@@ -259,9 +208,11 @@ void springsOf(const std::vector<ColumnInk>& columns, const Fraction& length, do
     width.springs.push_back(
         Spring{.ideal = idealSpace(std::max(last.longest, length - last.start)) * density,
                .ink = last.right + kEndGap});
-    spaceChords(columns, width);
-    spaceLyrics(columns, width);
-    spacePedals(columns, width);
+    spaceMarks(columns, &ColumnInk::chord, {kChordGap, kChordBarlineReach, kChordEndGap}, width);
+    spaceMarks(columns, &ColumnInk::syllables, {kLyricGap, kLyricBarlineReach, kLyricEndGap},
+               width);
+    constexpr double kAnyReach = std::numeric_limits<double>::infinity();
+    spaceMarks(columns, &ColumnInk::pedal, {kPedalRoom, kAnyReach, kPedalRoom}, width);
     addRoom(columns, width);
 }
 

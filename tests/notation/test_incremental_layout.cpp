@@ -16,6 +16,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <map>
 #include <memory>
 #include <numeric>
 #include <optional>
@@ -618,6 +620,65 @@ TEST_CASE("An edit to a tuning change relabels the next one on every view",
         CHECK(values(cache.layout(after, staves, bravura(), options)) ==
               layoutPages(*after, staves, bravura(), options));
         CHECK(cache.lastReuse().laidOut < cache.lastReuse().systems);
+    }
+}
+
+TEST_CASE("What the staves read of their track besides its measures lays them out again",
+          "[notation][pages][incremental]") {
+    // Each part the drawing of a staff reads (sameTracks()): one left out of
+    // what the cache compares would hand back the pages of the track as it was.
+    namespace core = ghostnote::core;
+    const std::shared_ptr<const Song> before = open("gp/band.gp", 24);
+    std::size_t guitar = 0;
+    while (!before->track(guitar).staff(0).isFretted()) {
+        ++guitar;
+    }
+    const PageLayoutOptions options{.width = 120.0, .height = 90.0};
+    const std::pair<const char*, std::function<void(Track&)>> changes[] = {
+        {"name", [](Track& track) { track.setName("Another name"); }},
+        {"instrument",
+         [](Track& track) {
+             core::Instrument instrument = track.instrument();
+             instrument.writtenOffset += 2;
+             track = Track(track.name(), std::move(instrument),
+                           std::vector<core::Staff>{track.staff(0)});
+         }},
+        {"playing style",
+         [](Track& track) { track.setPlayingStyle(core::PlayingStyle::PickDown); }},
+        {"clef",
+         [](Track& track) {
+             track.staff(0).setClef(track.staff(0).clef() == core::Clef::Bass ? core::Clef::Treble
+                                                                              : core::Clef::Bass);
+         }},
+        {"tuning",
+         [](Track& track) { track.staff(0).setTuning(*core::Tuning::preset("guitar-drop-d")); }},
+        {"capo",
+         [](Track& track) {
+             track.staff(0).setTuning(track.staff(0).tuning(), track.staff(0).capo() + 1);
+         }},
+    };
+    std::map<std::string, bool> shown;
+    for (const TrackView view : {TrackView::Standard, TrackView::Tablature}) {
+        auto staves = selectTracks(*before, std::span(&guitar, 1), view);
+        for (StaffSelection& staff : staves) {
+            staff.drawings.playedStrokes = true;
+        }
+        for (const auto& [what, change] : changes) {
+            CAPTURE(what, static_cast<int>(view));
+            Song edited = *before;
+            change(edited.track(guitar));
+            const auto after = std::make_shared<const Song>(std::move(edited));
+            PageLayoutCache cache;
+            (void)cache.layout(before, staves, bravura(), options);
+            const auto pages = layoutPages(*after, staves, bravura(), options);
+            CHECK(values(cache.layout(after, staves, bravura(), options)) == pages);
+            // The change is one the drawing shows, on one of the two views.
+            shown[what] = shown[what] || pages != layoutPages(*before, staves, bravura(), options);
+        }
+    }
+    for (const auto& [what, seen] : shown) {
+        INFO(what);
+        CHECK(seen);
     }
 }
 

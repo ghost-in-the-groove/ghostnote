@@ -35,6 +35,7 @@
 #include <cstdint>
 #include <format>
 #include <functional>
+#include <map>
 #include <optional>
 #include <set>
 #include <span>
@@ -1493,10 +1494,182 @@ auto partsOf(const core::NoteEffects& effects) {
                            dynamic, ornament, fingering, pluck, sticking);
 }
 
+// What the lists of a song, a track and a measure hold.
+auto partsOf(const core::LayoutSettings& settings) {
+    const auto& [width, height, space, margin, density, staves, staffInk, systems, systemInk,
+                 fill] = settings;
+    return std::make_tuple(width, height, space, margin, density, staves, staffInk, systems,
+                           systemInk, fill);
+}
+
+auto partsOf(const core::RecordingAttachment& recording) {
+    const auto& [path, sha256, volume, muted, playOrder, reference, points] = recording;
+    return std::make_tuple(path, sha256, volume, muted, playOrder, reference, points);
+}
+
+auto partsOf(const core::RecordingSyncAnchor& anchor) {
+    const auto& [measure, seconds, position, occurrence] = anchor;
+    return std::make_tuple(measure, seconds, position, occurrence);
+}
+
+auto partsOf(const core::NamedLoop& loop) {
+    const auto& [name, first, last] = loop;
+    return std::make_tuple(name, first, last);
+}
+
+auto partsOf(const core::TempoChange& change) {
+    const auto& [offset, tempo, gradual] = change;
+    return std::make_tuple(offset, tempo, gradual);
+}
+
+auto partsOf(const core::TrackMix& mix) {
+    const auto& [volume, pan, mute, solo] = mix;
+    return std::make_tuple(volume, pan, mute, solo);
+}
+
+auto partsOf(const core::MixChange& change) {
+    const auto& [measure, offset, parameter, value, gradual] = change;
+    return std::make_tuple(measure, offset, parameter, value, gradual);
+}
+
+auto partsOf(const core::TrackSends& sends) {
+    const auto& [reverb, delay] = sends;
+    return std::make_tuple(reverb, delay);
+}
+
+auto partsOf(const core::Effect& effect) {
+    const auto& [kind, bypassed, id, values, changes] = effect;
+    return std::make_tuple(kind, bypassed, id, values, changes);
+}
+
+auto partsOf(const core::EffectChange& change) {
+    const auto& [measure, offset, parameter, value, gradual] = change;
+    return std::make_tuple(measure, offset, parameter, value, gradual);
+}
+
+auto partsOf(const core::Rig& rig) {
+    const auto& [id, name, blocks, nextBlock, trim, macros, snapshots] = rig;
+    return std::make_tuple(id, name, blocks, nextBlock, trim, macros, snapshots);
+}
+
+auto partsOf(const core::RigBlock& block) {
+    const auto& [id, effect, from, at, follows, files, circuit] = block;
+    return std::make_tuple(id, effect, from, at, follows, files, circuit);
+}
+
+auto partsOf(const core::RigMacro& macro) {
+    const auto& [slot, name, value, targets, changes] = macro;
+    return std::make_tuple(slot, name, value, targets, changes);
+}
+
+auto partsOf(const core::MacroTarget& target) {
+    const auto& [block, parameter, from, to] = target;
+    return std::make_tuple(block, parameter, from, to);
+}
+
+auto partsOf(const core::RigSnapshot& snapshot) {
+    const auto& [slot, name, values, macros, switches] = snapshot;
+    return std::make_tuple(slot, name, values, macros, switches);
+}
+
+auto partsOf(const core::RigChange& change) {
+    const auto& [measure, offset, rig, snapshot] = change;
+    return std::make_tuple(measure, offset, rig, snapshot);
+}
+
+auto partsOf(const core::DrumSource& source) {
+    const auto& [piece, technique, midi, line, id] = source;
+    return std::make_tuple(piece, technique, midi, line, id);
+}
+
+auto partsOf(const core::DrumLevel& level) {
+    const auto& [volume, pan, mute, solo] = level;
+    return std::make_tuple(volume, pan, mute, solo);
+}
+
+auto partsOf(const core::ChordSymbol& chord) {
+    const auto& [name, diagram] = chord;
+    return std::make_tuple(name, diagram);
+}
+
+auto partsOf(const core::Syllable& syllable) {
+    const auto& [text, hyphen, extend, lineEnd] = syllable;
+    return std::make_tuple(text, hyphen, extend, lineEnd);
+}
+
 // The members some feature's song gives a value of its own, kind by kind.
 struct Coverage {
     Seen song, track, staff, info, header, instrument, kit, measure, beat, grace, note, beatEffects,
         noteEffects;
+    std::map<std::string_view, Seen> listed; // what the lists hold
+
+    template <typename T>
+    void list(std::string_view kind, const T& value) {
+        listed[kind].note(partsOf(value), partsOf(T{}));
+    }
+
+    void addEffects(const std::vector<core::Effect>& effects) {
+        for (const core::Effect& effect : effects) {
+            list("Effect", effect);
+            for (const core::EffectChange& change : effect.changes) {
+                list("EffectChange", change);
+            }
+        }
+    }
+
+    void addLists(const Song& value) {
+        list("LayoutSettings", value.layoutSettings());
+        std::ranges::for_each(value.loops(), [this](const auto& each) { list("NamedLoop", each); });
+        if (value.recording()) {
+            list("RecordingAttachment", *value.recording());
+            for (const core::RecordingSyncAnchor& anchor : value.recording()->syncPoints) {
+                list("RecordingSyncAnchor", anchor);
+            }
+        }
+        for (std::size_t m = 0; m < value.measureCount(); ++m) {
+            for (const core::TempoChange& change : value.measureHeader(m).tempoChanges) {
+                list("TempoChange", change);
+            }
+        }
+        for (const core::Bus bus : core::enumValues<core::Bus>()) {
+            addEffects(value.effects(core::ChainPlace::ofBus(bus)));
+        }
+        for (std::size_t t = 0; t < value.trackCount(); ++t) {
+            const core::Track& found = value.track(t);
+            list("TrackMix", found.mix());
+            list("TrackSends", found.sends());
+            addEffects(found.effects());
+            for (const core::MixChange& change : found.mixChanges()) {
+                list("MixChange", change);
+            }
+            for (const core::RigChange& change : found.rigChanges()) {
+                list("RigChange", change);
+            }
+            for (const core::Rig& rig : found.rigs()) {
+                list("Rig", rig);
+                for (const core::RigBlock& block : rig.blocks) {
+                    list("RigBlock", block);
+                }
+                for (const core::RigMacro& macro : rig.macros) {
+                    list("RigMacro", macro);
+                    for (const core::MacroTarget& target : macro.targets) {
+                        list("MacroTarget", target);
+                    }
+                }
+                for (const core::RigSnapshot& snapshot : rig.snapshots) {
+                    list("RigSnapshot", snapshot);
+                }
+            }
+            if (const auto& drums = found.instrument().kit) {
+                for (const core::DrumSource& source : drums->sources) {
+                    list("DrumSource", source);
+                }
+                for (const core::DrumLevel& level : drums->levels) {
+                    list("DrumLevel", level);
+                }
+            }
+        }
+    }
 
     void add(const Note& value) {
         note.note(partsOf(value), partsOf(Note{}));
@@ -1510,6 +1683,14 @@ struct Coverage {
         for (const core::Grace& found : value.graces) {
             grace.note(partsOf(found), partsOf(core::Grace{}));
         }
+        if (value.chord) {
+            list("ChordSymbol", *value.chord);
+        }
+        if (value.lyrics) {
+            for (const core::Syllable& syllable : *value.lyrics) {
+                list("Syllable", syllable);
+            }
+        }
     }
 
     // `value` against `start`, the song a feature starts from.
@@ -1517,6 +1698,7 @@ struct Coverage {
         using core::Members;
         song.note(Members::of(value), Members::of(start));
         info.note(partsOf(value.info()), partsOf(core::SongInfo{}));
+        addLists(value);
         for (std::size_t m = 0; m < value.measureCount(); ++m) {
             header.note(partsOf(value.measureHeader(m)), partsOf(core::MeasureHeader{}));
         }
@@ -1570,6 +1752,12 @@ TEST_CASE("Conformance: every member of the model belongs to a feature", "[io][c
                   << seen->missing());
         CHECK(seen->missing().empty());
     }
+    for (const auto& [kind, seen] : coverage.listed) {
+        INFO(kind << " members no feature writes (counted from 1, as bound above):"
+                  << seen.missing());
+        CHECK(seen.missing().empty());
+    }
+    CHECK(coverage.listed.size() == 20); // a kind no feature has is not here at all
 }
 
 namespace {

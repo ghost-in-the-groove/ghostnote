@@ -24,12 +24,11 @@
 #include "audio_controller.hpp"
 #include "score_document.hpp"
 #include "score_style_settings.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include "window_state.hpp"
 #include <QByteArray>
-#include <QCoreApplication>
 #include <QDir>
-#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QIODevice>
@@ -69,17 +68,8 @@ namespace {
 
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::testing::kSongsToEdit;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 30000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 std::filesystem::path pathOf(const QString& file) {
     return {file.toStdU16String()};

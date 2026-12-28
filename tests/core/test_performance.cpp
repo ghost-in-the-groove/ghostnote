@@ -117,6 +117,19 @@ TEST_CASE("A tie across unused time diagnoses the gap and plays separate notes",
     CHECK(tied.front().length == Fraction(2));
 }
 
+namespace {
+
+// The note where the triplet feel of its measure, the first, plays it.
+SoundingNote asPlayed(const Song& song, SoundingNote note) {
+    using ghostnote::core::playedOffset;
+    const Fraction end = playedOffset(song, note, 0, note.start + note.length);
+    note.start = playedOffset(song, note, 0, note.start);
+    note.length = end - note.start;
+    return note;
+}
+
+} // namespace
+
 TEST_CASE("Sounding notes move with the triplet feel of their measures",
           "[core][performance][feel]") {
     // ADR-0104: a swung pair of eighths, a quarter that stays, and a note tied
@@ -129,18 +142,21 @@ TEST_CASE("Sounding notes move with the triplet feel of their measures",
         {.start = Fraction(0), .length = Fraction(1, 8), .measure = 0},
         {.start = Fraction(1, 8), .length = Fraction(1, 8), .measure = 0},
         {.start = Fraction(1, 4), .length = Fraction(1, 4), .measure = 0},
-        {.start = Fraction(7, 8), .length = Fraction(1, 4), .measure = 0},
     };
-    ghostnote::core::applyTripletFeel(song, notes);
+    for (SoundingNote& each : notes) {
+        each = asPlayed(song, each);
+    }
     CHECK(notes[0].start == Fraction(0));
     CHECK(notes[0].length == Fraction(1, 6));
     CHECK(notes[1].start == Fraction(1, 6));
     CHECK(notes[1].length == Fraction(1, 12));
     CHECK(notes[2].start == Fraction(1, 4));
     CHECK(notes[2].length == Fraction(1, 4));
-    // 7/8 swings to 3/4 + 1/6; its end, 1/8 into a dotted measure, to 3/16.
-    CHECK(notes[3].start == Fraction(11, 12));
-    CHECK(notes[3].length == Fraction(1) + Fraction(3, 16) - Fraction(11, 12));
+    // A note tied from 7/8 swings to 3/4 + 1/6; its end, 1/8 into a dotted
+    // measure, to 3/16.
+    const SoundingNote tied{.start = Fraction(7, 8), .length = Fraction(1, 4), .measure = 0};
+    CHECK(ghostnote::core::playedOffset(song, tied, 0, Fraction(7, 8)) == Fraction(11, 12));
+    CHECK(ghostnote::core::playedOffset(song, tied, 1, Fraction(1, 8)) == Fraction(3, 16));
 
     // Any place written in a measure plays where its notes would.
     using ghostnote::core::playedOffset;
@@ -168,8 +184,10 @@ TEST_CASE("A triplet feel leaves the notes of a tuplet even", "[core][performanc
     voices[1].beats = {eighth, eighth};
 
     std::vector<SoundingNote> notes = soundingNotes(song);
-    ghostnote::core::applyTripletFeel(song, notes);
     std::erase_if(notes, [](const SoundingNote& sounding) { return sounding.voice != 0; });
+    for (SoundingNote& each : notes) {
+        each = asPlayed(song, each);
+    }
     REQUIRE(notes.size() == 5);
     for (std::size_t i = 0; i < 3; ++i) {
         CAPTURE(i);

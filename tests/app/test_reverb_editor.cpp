@@ -12,9 +12,8 @@
 #include "reverb_editor.hpp"
 #include "reverb_geometry.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
-#include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QObject>
 #include <QString>
 #include <catch2/catch_approx.hpp>
@@ -34,6 +33,7 @@ using ghostnote::app::EffectChainEditor;
 using ghostnote::app::kDecayPoints;
 using ghostnote::app::ReverbEditor;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::core::ChainPlace;
 using ghostnote::core::TempoSync;
@@ -61,16 +61,6 @@ struct ReverbRig {
         return score.song()->effects(ChainPlace::ofTrack(0))[0].values;
     }
 };
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 } // namespace
 

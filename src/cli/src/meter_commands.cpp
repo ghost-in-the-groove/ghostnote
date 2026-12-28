@@ -7,6 +7,7 @@
 #include <ghostnote/audio/player.hpp>
 #include <ghostnote/audio/sample_rate.hpp>
 #include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/audio/sound_level.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/rig.hpp>
@@ -198,6 +199,7 @@ int runMeters(bool json, const MeterOptions& options) {
     const audio::Sequence sequence(song);
     audio::Player player(rate, options.block);
     player.setCaptureSource(audio::namCaptures());
+    player.setSoundBank(audio::levelledBank(nullptr));
     player.load(song, sequence);
     const double from = std::min(options.from, player.duration());
     // To the end of the song and a second of what rings on, unless asked.

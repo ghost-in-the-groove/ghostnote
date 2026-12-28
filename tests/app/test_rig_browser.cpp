@@ -17,6 +17,7 @@
 #include "rig_editor.hpp"
 #include "rig_library.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -42,19 +43,10 @@ using ghostnote::app::RigCostReading;
 using ghostnote::app::RigEditor;
 using ghostnote::app::RigLibrary;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::testing::RemovedAfter;
 using ghostnote::testing::temporaryPath;
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 void pump(int milliseconds) {
     QElapsedTimer clock;
@@ -141,6 +133,8 @@ TEST_CASE("rig browser list: the program's six first, then the player's, each fi
 
     SECTION("search finds each word in the name") {
         list.setSearchText(QStringLiteral("wall crunch"));
+        CHECK(names(list) == QStringList{"Wall of crunch"});
+        list.setSearchText(QStringLiteral("w\u00e4ll CR\u00daNCH"));
         CHECK(names(list) == QStringList{"Wall of crunch"});
         list.setSearchText(QStringLiteral("CLEAN"));
         CHECK(names(list).contains(QStringLiteral("Warm clean")));

@@ -322,25 +322,6 @@ TEST_CASE("Panel layout: chat starts closed and follows its detached window", "[
     CHECK(layout.chat()->place() == QStringLiteral("left"));
 }
 
-TEST_CASE("Panel layout: a legacy inspector keeps its place and gains one neighbour",
-          "[app][panels]") {
-    PanelLayout layout;
-    layout.setState(QStringLiteral(
-        R"({"places":{"left":{"panels":["song","note-effects"],"chosen":"song","open":true}},)"
-        R"("panels":{"song":{"width":368}}})"));
-    CHECK(layout.left()->panels() == list({"song", "track", "note-effects", "sight"}));
-    CHECK(layout.left()->shown() == QStringLiteral("song"));
-    layout.show(QStringLiteral("track"));
-    CHECK_FALSE(layout.song()->open());
-    CHECK(layout.panel(QStringLiteral("track"))->width() == 368);
-    layout.moveTo(QStringLiteral("track"), QStringLiteral("right"));
-    layout.detach(QStringLiteral("track"));
-    PanelLayout restored;
-    restored.setState(layout.state());
-    CHECK(restored.state() == layout.state());
-    CHECK(restored.detachedPanels() == list({"track"}));
-}
-
 TEST_CASE("Panel layout: a side is as wide as the panel it shows, or showed last",
           "[app][panels]") {
     PanelLayout layout;

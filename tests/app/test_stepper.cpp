@@ -2,8 +2,8 @@
 // A number typed into a field (Stepper.qml) is the one a dialog accepts: the
 // button clicked takes the keyboard from the field first, which keeps what was
 // typed. A field left with no number in it keeps the one it had.
+#include "settle.hpp"
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QMouseEvent>
 #include <QObject>
 #include <QPointF>
@@ -19,17 +19,9 @@
 #include <memory>
 #include <optional>
 
-namespace {
+using ghostnote::app::testing::settle;
 
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-    return done();
-}
+namespace {
 
 /// The button under `item` that says `text`; null when none does.
 QQuickItem* buttonSaying(QQuickItem* item, const QString& text) {

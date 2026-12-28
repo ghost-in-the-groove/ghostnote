@@ -16,7 +16,6 @@ using ghostnote::core::nameOf;
 using ghostnote::core::Note;
 using ghostnote::core::NoteValue;
 using ghostnote::core::Pitch;
-using ghostnote::core::planDeliberateAdvanceFill;
 using ghostnote::core::planVoiceGapFill;
 using ghostnote::core::previewVoiceGapFill;
 using ghostnote::core::ReplaceMeasure;
@@ -105,8 +104,7 @@ TEST_CASE("Voice gap fill completes simple, dotted and tuplet passages accuratel
     }
 }
 
-TEST_CASE("Voice gap fill isolates indicated voice, keeps navigation read-only, and shares undo "
-          "with SE-13",
+TEST_CASE("Voice gap fill isolates indicated voice and shares undo with SE-13",
           "[voice_gap_fill][core]") {
     Song song = makeSingleTrackSong(TimeSignature(4, 4), 2);
     Measure m0;
@@ -119,10 +117,6 @@ TEST_CASE("Voice gap fill isolates indicated voice, keeps navigation read-only, 
     doc.execute(std::make_unique<ReplaceMeasure>(0, 0, 0, m0));
     doc.execute(std::make_unique<ReplaceMeasure>(0, 0, 1, m1));
     const std::size_t baselineUndo = doc.undoCount();
-
-    // Plain navigation and disabled opt-in remain strictly read-only.
-    REQUIRE(planDeliberateAdvanceFill(doc.song(), 0, 0, 0, 1, true, false).command == nullptr);
-    REQUIRE(planDeliberateAdvanceFill(doc.song(), 0, 0, 0, 1, false, true).command == nullptr);
 
     // Filling voice 1 leaves voice 0 and following measure 1 completely untouched.
     VoiceGapFillPlan v1Plan = planVoiceGapFill(doc.song(), 0, 0, 0, 1, false);
@@ -139,7 +133,7 @@ TEST_CASE("Voice gap fill isolates indicated voice, keeps navigation read-only, 
     doc.execute(std::make_unique<ReplaceMeasure>(0, 0, 1, incompleteFinal));
     const std::size_t undoBeforeFinal = doc.undoCount();
 
-    VoiceGapFillPlan combo = planDeliberateAdvanceFill(doc.song(), 0, 0, 1, 0, true, true, true);
+    VoiceGapFillPlan combo = planVoiceGapFill(doc.song(), 0, 0, 1, 0, true);
     REQUIRE(combo.preview.isFinalMeasure);
     REQUIRE(combo.preview.willAppendMeasure);
     REQUIRE(combo.command != nullptr);

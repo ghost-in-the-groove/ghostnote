@@ -87,6 +87,8 @@ private:
 class PanelEntry : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString name READ name CONSTANT)
+    /// It shows only with a song open.
+    Q_PROPERTY(bool needsSong READ needsSong CONSTANT)
     /// The edge it docks at, and goes back to from its window.
     Q_PROPERTY(QString place READ place NOTIFY placeChanged)
     /// Whether it shows, docked or in its window. Hidden, a panel in a window
@@ -120,6 +122,7 @@ public:
     PanelEntry(PanelLayout& layout, std::size_t index, QString name);
 
     [[nodiscard]] QString name() const { return name_; }
+    [[nodiscard]] bool needsSong() const noexcept;
     [[nodiscard]] QString place() const { return place_; }
     [[nodiscard]] bool open() const noexcept { return open_; }
     void setOpen(bool open);

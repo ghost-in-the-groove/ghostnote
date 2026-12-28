@@ -5,6 +5,7 @@
 
 #include "command_search.hpp"
 #include "general_midi.hpp"
+#include "score_common.hpp"
 #include <QCoreApplication>
 
 #include <algorithm>
@@ -528,10 +529,6 @@ constexpr std::array kSpanishPresetTerms{
     LabelEntry{"banjo", "Banjo, banjo de 5 cuerdas, banyo"},
 };
 
-QString qstring(std::string_view text) {
-    return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
-}
-
 void appendUniqueAlias(QStringList& out, QStringList& foldedSeen, const QString& raw) {
     const QString trimmed = raw.trimmed();
     if (trimmed.isEmpty()) {
@@ -822,10 +819,8 @@ bool isSound(const core::InstrumentPreset& preset) {
 QString openStrings(const core::Tuning& tuning) {
     QString text;
     for (int string = tuning.stringCount(); string >= 1; --string) {
-        const core::Pitch open = tuning.openString(string);
-        const QString note = qstring(open.toString());
         text += (text.isEmpty() ? QString() : QStringLiteral(" ")) +
-                note.chopped(QString::number(open.octave()).size());
+                pitchName(tuning.openString(string));
     }
     return text;
 }
@@ -911,12 +906,21 @@ QString tuningName(std::string_view id) {
 }
 
 QString tuningId(const core::Tuning& tuning) {
-    for (const std::string_view id : core::Tuning::presetNames()) {
-        if (core::Tuning::preset(id) == tuning) {
-            return qstring(id);
+    const auto soundsAsIn = [&tuning](std::string_view id) {
+        const core::Tuning preset = *core::Tuning::preset(id);
+        if (preset.stringCount() != tuning.stringCount()) {
+            return false;
         }
-    }
-    return {};
+        for (int string = 1; string <= tuning.stringCount(); ++string) {
+            if (!preset.openString(string).isEnharmonicWith(tuning.openString(string))) {
+                return false;
+            }
+        }
+        return true;
+    };
+    const auto ids = core::Tuning::presetNames();
+    const auto found = std::ranges::find_if(ids, soundsAsIn);
+    return found == ids.end() ? QString() : qstring(*found);
 }
 
 QVariantList searchInstrumentCatalogue(const QString& query) {

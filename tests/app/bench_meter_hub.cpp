@@ -22,10 +22,10 @@
 #include "reverb_geometry.hpp"
 #include "saturation_geometry.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "track_card.hpp"
 #include "transient_geometry.hpp"
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -42,6 +42,7 @@
 
 namespace {
 
+using ghostnote::app::testing::settle;
 using ghostnote::audio::MeterPoint;
 
 // A device that plays its source only when told to.
@@ -80,16 +81,6 @@ private:
     bool open_ = false;
     ghostnote::audio::AudioSource* source_ = nullptr;
 };
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 10000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 double microseconds(std::chrono::nanoseconds time) {
     return static_cast<double>(time.count()) / 1000.0;

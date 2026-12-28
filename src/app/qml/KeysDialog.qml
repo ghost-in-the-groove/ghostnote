@@ -7,6 +7,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Ghostnote.App
+import "SearchText.js" as SearchText
 
 AppDialog {
     id: root
@@ -55,12 +56,12 @@ AppDialog {
     }
     /// The commands listed: those whose name or menu holds the words found.
     readonly property var rows: {
-        const words = filter.trim().toLowerCase();
+        const words = SearchText.plain(filter);
         return words.length === 0
                ? commands
-               : commands.filter(row => row.name.toLowerCase().includes(words)
-                                 || row.group.toLowerCase().includes(words)
-                                 || (KeyMap.labels[row.command] ?? "").toLowerCase().includes(words));
+               : commands.filter(row => SearchText.plain(row.name).includes(words)
+                                 || SearchText.plain(row.group).includes(words)
+                                 || SearchText.plain(KeyMap.labels[row.command] ?? "").includes(words));
     }
 
     /// The name of `command` as its menu shows it.

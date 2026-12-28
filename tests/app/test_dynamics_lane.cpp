@@ -15,6 +15,7 @@
 #include "dynamics_lane_item.hpp"
 #include "lower_panel.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include "symbols_on.hpp"
 #include <QColor>
@@ -69,6 +70,7 @@ using ghostnote::app::TimeWindow;
 using ghostnote::app::VelocityLineDraft;
 using ghostnote::app::VelocityStalk;
 using ghostnote::app::testing::putSymbol;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::audio::Sequence;
 using ghostnote::core::Accent;
@@ -154,16 +156,6 @@ bool hasInk(const QImage& image, QRgb background) {
         }
     }
     return false;
-}
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
 }
 
 } // namespace

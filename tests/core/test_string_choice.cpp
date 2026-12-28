@@ -89,8 +89,8 @@ const std::vector<Place> kAMinor{{1, 0}, {2, 1}, {3, 2}, {4, 2}, {5, 0}};
 TEST_CASE("String choice: a note goes where the hand is, not on the caret's string",
           "[core][entry][strings]") {
     CHECK(text(plan(guitar(), at(0, 6), "E5", false)) == "1:0");
-    CHECK(text(plan(guitar(), at(0, 6), "E5", false,
-                    {.proposal = StringProposal::Caret, .taken = TakenString::Skip})) == "6:24");
+    CHECK(text(plan(guitar(), at(0, 6), "E5", false, {.proposal = StringProposal::Caret})) ==
+          "6:24");
     // Up the neck it stays there: no way down for a note the hand has under it.
     const Song high = guitar({{{3, 9}}});
     CHECK(text(plan(high, at(1), "D5", false)) == "3:7");
@@ -143,8 +143,6 @@ TEST_CASE("String choice: a note joining a chord takes a free string within reac
 
 TEST_CASE("String choice: what a chord may lose is a rule", "[core][entry][strings]") {
     const Song chord = guitar({kAMinor});
-    CHECK(text(plan(chord, at(0), "F5", true, {.taken = TakenString::Skip})) == "6:25");
-
     const StringPlan replaced = plan(chord, at(0), "F5", true, {.taken = TakenString::Replace});
     CHECK(replaced.fit == StringFit::Replaces);
     CHECK(text(replaced) == "1:1");

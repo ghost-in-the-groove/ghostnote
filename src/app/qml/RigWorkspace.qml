@@ -124,37 +124,10 @@ Item {
                 }
             }
         }
-        Popup {
+        RigDetails {
             id: details
-            parent: Overlay.overlay
-            anchors.centerIn: parent
-            width: Math.min(1080, (parent?.width ?? 1080) - 36)
-            height: Math.min(570, (parent?.height ?? 570) - 36)
-            modal: true
-            focus: true
-            Overlay.modal: Rectangle {
-                color: Theme.scrim
-            }
-            background: Rectangle {
-                radius: Theme.radiusSheet
-                color: Theme.surface
-                border.color: Theme.line
-            }
-            contentItem: Loader {
-                active: details.visible && root.editor.openId > 0
-                sourceComponent: EffectView {
-                    editor: root.editor
-                    files: root.editor.files
-                    meters: root.meters
-                }
-            }
-            Connections {
-                target: root.editor
-                function onOpenChanged() {
-                    if (root.editor.openId === 0)
-                        details.close();
-                }
-            }
+            editor: root.editor
+            meters: root.meters
         }
         Popup {
             id: level

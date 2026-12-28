@@ -5,8 +5,8 @@
 // the keys, the wheel and the click (ADR-0181).
 #include "caret_editor.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QEvent>
 #include <QList>
 #include <QMetaObject>
@@ -30,18 +30,9 @@
 
 using ghostnote::app::CaretEditor;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::settle;
 
 namespace {
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 // Stands in for the audio controller: a seek the view asks for moves the
 // cursor at once, while the view is parking (what Main.qml's seek does).

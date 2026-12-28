@@ -4,9 +4,8 @@
 // back lays out only what was edited meanwhile, and nothing when nothing was.
 // The continuous view shows the song in strips in place of pages (ADR-0057).
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
-#include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QList>
 #include <QString>
 #include <catch2/catch_test_macros.hpp>
@@ -17,20 +16,11 @@
 #include <cstddef>
 
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::settle;
 using Move = ScoreDocument::CaretMove;
 using View = ScoreDocument::View;
 
 namespace {
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 // A new song of a guitar and a bass, the bass shown, both laid out.
 struct Views {

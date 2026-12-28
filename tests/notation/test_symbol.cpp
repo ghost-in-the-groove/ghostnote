@@ -9,13 +9,13 @@
 #include <ghostnote/notation/staff_layout.hpp>
 #include <ghostnote/notation/symbol.hpp>
 
+#include "../common/bravura.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
@@ -39,7 +39,6 @@ using ghostnote::core::Track;
 using ghostnote::core::Tuning;
 using ghostnote::notation::BoundingBox;
 using ghostnote::notation::DisplayList;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::GlyphItem;
 using ghostnote::notation::layoutSystem;
 using ghostnote::notation::Point;
@@ -50,18 +49,9 @@ using ghostnote::notation::StaffView;
 using ghostnote::notation::Symbol;
 using ghostnote::notation::symbolAt;
 using ghostnote::notation::TextItem;
+using ghostnote::test::bravura;
 
 namespace {
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 constexpr std::array kEvery{Role::Clef,    Role::KeySignature, Role::TimeSignature, Role::Tempo,
                             Role::Section, Role::Chord,        Role::BeatText};

@@ -7,6 +7,7 @@
 
 #include "general_midi.hpp"
 #include "instrument_catalogue.hpp"
+#include "score_common.hpp"
 #include "track_icons.hpp"
 
 #include <algorithm>
@@ -20,10 +21,6 @@
 namespace ghostnote::app {
 
 namespace {
-
-QString qstring(std::string_view text) {
-    return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
-}
 
 /// What a tuning is for: "guitar" of "guitar-drop-d".
 std::string_view neckOf(std::string_view tuning) {

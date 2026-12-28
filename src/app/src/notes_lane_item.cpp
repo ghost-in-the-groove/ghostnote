@@ -1336,7 +1336,6 @@ void NotesLaneView::updateDragPreview(const QPointF& pos) {
                 std::max(1.0, drag_.anchorOrigWidth + (pos.x() - drag_.pressPos.x()));
             const int targetLenTicks = std::clamp(static_cast<int>(std::lround(desiredWidth * tpp)),
                                                   1, core::NoteTiming::kMaxLength);
-            drag_.targetAnchorPlayedLength = targetLenTicks;
             drag_.targetLengthDeltaTicks = targetLenTicks - drag_.anchorOrigLengthTicks;
             const double previewW = std::max(static_cast<double>(kMinNoteBarWidth),
                                              static_cast<double>(targetLenTicks) / tpp);
@@ -1527,33 +1526,43 @@ void NotesLaneView::copyNotes() {
     }
 }
 
+std::vector<core::RollNoteRef> NotesLaneView::notesForKeys() const {
+    std::vector<core::RollNoteRef> notes = document_->rollSelection();
+    if (notes.empty()) {
+        if (const std::optional<core::RollNoteRef> focused = document_->resolveRollFocusRef()) {
+            notes.push_back(*focused);
+        }
+    }
+    return notes;
+}
+
+void NotesLaneView::shiftPlayed(std::span<const core::RollNoteRef> notes, int startTicks,
+                                int lengthTicks) {
+    const core::Song& song = *document_->song();
+    const std::vector<int> lengths =
+        lengthTicks != 0 ? document_->effectivePlayedLengthTicks(notes) : std::vector<int>{};
+    std::vector<std::pair<core::RollNoteRef, core::NoteTiming>> updates;
+    updates.reserve(notes.size());
+    for (std::size_t i = 0; i < notes.size(); ++i) {
+        core::NoteTiming timing = rollNoteTimingAt(song, notes[i]);
+        timing.startOffset = static_cast<std::int16_t>(
+            std::clamp(timing.startOffset + startTicks, -core::NoteTiming::kMaxStartOffset,
+                       core::NoteTiming::kMaxStartOffset));
+        if (lengthTicks != 0) {
+            timing.playedLength = static_cast<std::uint16_t>(
+                std::clamp(lengths[i] + lengthTicks, 1, core::NoteTiming::kMaxLength));
+        }
+        updates.emplace_back(notes[i], timing);
+    }
+    document_->applyRollTimings(updates, QStringLiteral("Change note timing"));
+}
+
 void NotesLaneView::moveSelectionByGrid(int steps) {
     if (!hasSongAndSequence() || steps == 0) {
         return;
     }
     if (playedMode_) {
-        std::vector<core::RollNoteRef> targets = document_->rollSelection();
-        if (targets.empty()) {
-            if (const std::optional<core::RollNoteRef> focused = document_->resolveRollFocusRef()) {
-                targets.push_back(*focused);
-            }
-        }
-        if (targets.empty()) {
-            return;
-        }
-        const core::Song& song = *document_->song();
-        const int deltaTicks = steps * kPlayedTickNudge;
-        std::vector<std::pair<core::RollNoteRef, core::NoteTiming>> updates;
-        updates.reserve(targets.size());
-        for (const core::RollNoteRef& ref : targets) {
-            core::NoteTiming timing = rollNoteTimingAt(song, ref);
-            const int nextOffset =
-                std::clamp(static_cast<int>(timing.startOffset) + deltaTicks,
-                           -core::NoteTiming::kMaxStartOffset, core::NoteTiming::kMaxStartOffset);
-            timing.startOffset = static_cast<std::int16_t>(nextOffset);
-            updates.emplace_back(ref, timing);
-        }
-        document_->applyRollTimings(updates, QStringLiteral("Change note timing"));
+        shiftPlayed(notesForKeys(), steps * kPlayedTickNudge, 0);
         return;
     }
     const core::Fraction step = currentGridStep();
@@ -1566,28 +1575,7 @@ void NotesLaneView::resizeSelectionByGrid(int steps) {
         return;
     }
     if (playedMode_) {
-        std::vector<core::RollNoteRef> targets = document_->rollSelection();
-        if (targets.empty()) {
-            if (const std::optional<core::RollNoteRef> focused = document_->resolveRollFocusRef()) {
-                targets.push_back(*focused);
-            }
-        }
-        if (targets.empty()) {
-            return;
-        }
-        const core::Song& song = *document_->song();
-        const std::vector<int> origLengths = document_->effectivePlayedLengthTicks(targets);
-        const int deltaTicks = steps * kPlayedTickNudge;
-        std::vector<std::pair<core::RollNoteRef, core::NoteTiming>> updates;
-        updates.reserve(targets.size());
-        for (std::size_t i = 0; i < targets.size(); ++i) {
-            core::NoteTiming timing = rollNoteTimingAt(song, targets[i]);
-            const int nextLen =
-                std::clamp(origLengths[i] + deltaTicks, 1, core::NoteTiming::kMaxLength);
-            timing.playedLength = static_cast<std::uint16_t>(nextLen);
-            updates.emplace_back(targets[i], timing);
-        }
-        document_->applyRollTimings(updates, QStringLiteral("Change note timing"));
+        shiftPlayed(notesForKeys(), 0, steps * kPlayedTickNudge);
         return;
     }
     const core::Fraction step = currentGridStep();
@@ -1738,19 +1726,9 @@ void NotesLaneView::mousePressEvent(QMouseEvent* event) {
         selectionUpdated = true;
     }
 
-    int origLenTicks = 0;
-    if (playedMode_ && hit->second == NoteBarHitZone::RightEdge) {
-        if (bar.timingOverride.hasPlayedLength()) {
-            origLenTicks = static_cast<int>(bar.timingOverride.playedLength);
-        } else {
-            const double tpp = ticksPerPixelForBar(*played(), bar);
-            origLenTicks =
-                tpp > 0.0 ? std::clamp(
-                                static_cast<int>(std::lround(static_cast<double>(bar.width) * tpp)),
-                                1, core::NoteTiming::kMaxLength)
-                          : 480;
-        }
-    }
+    const int origLenTicks = playedMode_ && hit->second == NoteBarHitZone::RightEdge
+                                 ? document_->effectivePlayedLengthTicks({&ref, 1}).front()
+                                 : 0;
 
     drag_ = DragState{
         .pressed = true,
@@ -2018,7 +1996,6 @@ void NotesLaneView::mouseReleaseEvent(QMouseEvent* event) {
     const core::Fraction targetLength = drag_.targetLength;
     const int strings = drag_.strings;
     const int startDeltaTicks = drag_.targetStartDeltaTicks;
-    const int targetAnchorPlayedLength = drag_.targetAnchorPlayedLength;
     const int lengthDeltaTicks = drag_.targetLengthDeltaTicks;
     drag_ = DragState{};
     dragText_.clear();
@@ -2035,41 +2012,12 @@ void NotesLaneView::mouseReleaseEvent(QMouseEvent* event) {
                     false);
             }
         } else if (dragPlayedMode) {
-            const core::Song* songPtr = document_->song().get();
-            if (songPtr != nullptr) {
+            if (document_->song() && (startDeltaTicks != 0 || lengthDeltaTicks != 0)) {
                 std::vector<core::RollNoteRef> targets = document_->rollSelection();
-                if (targets.empty() || std::ranges::find(targets, anchorRef) == targets.end()) {
+                if (!std::ranges::contains(targets, anchorRef)) {
                     targets = {anchorRef};
                 }
-                if (zone == NoteBarHitZone::Body && startDeltaTicks != 0) {
-                    std::vector<std::pair<core::RollNoteRef, core::NoteTiming>> updates;
-                    updates.reserve(targets.size());
-                    for (const core::RollNoteRef& ref : targets) {
-                        core::NoteTiming timing = rollNoteTimingAt(*songPtr, ref);
-                        const int nextOffset = std::clamp(
-                            static_cast<int>(timing.startOffset) + startDeltaTicks,
-                            -core::NoteTiming::kMaxStartOffset, core::NoteTiming::kMaxStartOffset);
-                        timing.startOffset = static_cast<std::int16_t>(nextOffset);
-                        updates.emplace_back(ref, timing);
-                    }
-                    document_->applyRollTimings(updates, QStringLiteral("Change note timing"));
-                } else if (zone == NoteBarHitZone::RightEdge && lengthDeltaTicks != 0 &&
-                           targetAnchorPlayedLength > 0) {
-                    const std::vector<int> origLengths =
-                        document_->effectivePlayedLengthTicks(targets);
-                    std::vector<std::pair<core::RollNoteRef, core::NoteTiming>> updates;
-                    updates.reserve(targets.size());
-                    for (std::size_t i = 0; i < targets.size(); ++i) {
-                        core::NoteTiming timing = rollNoteTimingAt(*songPtr, targets[i]);
-                        const int nextLen = (targets[i] == anchorRef)
-                                                ? targetAnchorPlayedLength
-                                                : std::clamp(origLengths[i] + lengthDeltaTicks, 1,
-                                                             core::NoteTiming::kMaxLength);
-                        timing.playedLength = static_cast<std::uint16_t>(nextLen);
-                        updates.emplace_back(targets[i], timing);
-                    }
-                    document_->applyRollTimings(updates, QStringLiteral("Change note timing"));
-                }
+                shiftPlayed(targets, startDeltaTicks, lengthDeltaTicks);
             }
         } else if (zone == NoteBarHitZone::Body && targetPlace) {
             document_->moveRollNote(

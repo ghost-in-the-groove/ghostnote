@@ -5,15 +5,14 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
+#include "../common/bravura.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
 #include <cstddef>
-#include <filesystem>
 #include <iterator>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 using Catch::Matchers::WithinAbs;
@@ -28,23 +27,13 @@ using ghostnote::core::Song;
 using ghostnote::core::Staff;
 using ghostnote::core::Track;
 using ghostnote::notation::DisplayList;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::Glyph;
 using ghostnote::notation::GlyphItem;
 using ghostnote::notation::layoutStaff;
 using ghostnote::notation::Role;
+using ghostnote::test::bravura;
 
 namespace {
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 // A beat of the pitches, those marked by `ghost` as ghost notes; a rest
 // without pitches.

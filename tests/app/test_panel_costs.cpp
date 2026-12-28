@@ -13,10 +13,10 @@
 #include "quiet_texts.hpp"
 #include "roll_guide_item.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include "symbol_panel.hpp"
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QMetaObject>
 #include <QMouseEvent>
 #include <QObject>
@@ -51,18 +51,10 @@ using ghostnote::app::RollGuideView;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::SymbolPanel;
 using ghostnote::app::TimeAxis;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 
 namespace {
-
-bool settle(const std::function<bool()>& done, int timeoutMs = 15000) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < timeoutMs) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-    return done();
-}
 
 class CountedItem : public PaintedItem {
 public:

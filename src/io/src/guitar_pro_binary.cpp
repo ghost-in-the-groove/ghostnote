@@ -8,6 +8,7 @@
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/lyrics.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/validation.hpp>
 
 #include "chord_pool.hpp"
@@ -1227,13 +1228,12 @@ private:
         state.fret = fret;
 
         Note note;
-        note.effects = effects;
         if (track.percussion) {
             if (!core::isMidi(fret)) {
                 warnings_.add(track.name, "notes without a pitch dropped", m);
                 return std::nullopt;
             }
-            note.pitch = Pitch::fromMidi(fret);
+            note = core::drumNoteOfKey(fret);
         } else {
             if (std::cmp_greater(string, track.strings.size()) || fret < 0 ||
                 track.strings[static_cast<std::size_t>(string - 1)] + track.capo + fret >
@@ -1255,6 +1255,7 @@ private:
             track.lowest = std::min(track.lowest, midi);
             track.highest = std::max(track.highest, midi);
         }
+        note.effects = effects;
         if (type == 2) {
             // Only a note just before on the same string can be held on.
             const bool held =
@@ -1279,13 +1280,15 @@ private:
     void addGrace(const TrackData& track, Beat& beat, Note& note, int string, const GraceRead& read,
                   std::size_t m) {
         budget_.addNotes(1);
+        const int fret = std::max(read.fret, 0);
         Note grace;
+        if (track.percussion) {
+            grace =
+                core::drumNoteOfKey(fret <= core::kMidiMax ? fret : core::drumExchangeKey(note));
+        }
         grace.effects.dynamic = dynamicFor(read.dynamic);
         grace.effects.deadNote = read.dead;
-        const int fret = std::max(read.fret, 0);
-        if (track.percussion) {
-            grace.pitch = fret <= core::kMidiMax ? Pitch::fromMidi(fret) : note.pitch; // a flam
-        } else {
+        if (!track.percussion) {
             const int midi =
                 track.strings[static_cast<std::size_t>(string - 1)] + track.capo + fret;
             if (midi > core::kMidiMax) {

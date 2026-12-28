@@ -6,6 +6,7 @@
 #include "score_document.hpp"
 #include "songs_to_edit.hpp"
 #include "track_overview.hpp"
+#include "window.hpp"
 #include "window_state.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -28,17 +29,7 @@
 
 namespace {
 
-QQuickItem* findItem(QQuickItem* item, const QString& name) {
-    if (item == nullptr || item->objectName() == name) {
-        return item;
-    }
-    for (QQuickItem* child : item->childItems()) {
-        if (QQuickItem* found = findItem(child, name)) {
-            return found;
-        }
-    }
-    return nullptr;
-}
+using ghostnote::app::testing::findItem;
 
 QList<QQuickItem*> findItems(QQuickItem* item, const QString& name) {
     QList<QQuickItem*> found;

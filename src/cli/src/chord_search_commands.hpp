@@ -1,30 +1,42 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Bounded chord-shape search handler for `ghostnote-cli chord --search`.
+// The options of `ghostnote-cli chord`, and its bounded chord-shape search.
 #pragma once
 
 #include <ghostnote/core/chord_search.hpp>
+#include <ghostnote/core/song.hpp>
 
 #include <cstddef>
+#include <expected>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace ghostnote::cli {
 
-struct ChordSearchCliOptions {
-    std::string chordName;
-    bool hasChordName = false;
+/// The options of `ghostnote-cli chord`.
+struct ChordOptions {
+    std::string name;
+    bool hasName = false;
+    bool vocabulary = false;
+    bool identify = false;
+    std::string libraryFile;
+    std::vector<std::string> notes;
+    std::string shape;
     std::string tuning;
     std::optional<int> capo;
+    std::vector<std::string> keys;
     std::string songFile;
     std::size_t track = 1;
     std::size_t staff = 1;
     std::size_t measure = 1;
+    std::optional<std::size_t> toMeasure;
     std::optional<std::size_t> beat;
     std::size_t voice = 1;
+    bool combineVoices = false;
     int maxFret = 24;
+    bool search = false;
     std::string preset = "intermediate";
     std::optional<int> minFret;
-    std::optional<int> searchMaxFret;
     std::optional<int> maxSpan;
     std::optional<int> maxFingers;
     std::size_t pageOffset = 0;
@@ -36,6 +48,10 @@ struct ChordSearchCliOptions {
     std::string nextShape;
 };
 
-[[nodiscard]] int runChordSearch(bool json, const ChordSearchCliOptions& options);
+/// The song of --song, with the track, staff and measure asked for in it; the
+/// exit code when there is no such file or place, which it has said.
+[[nodiscard]] std::expected<core::Song, int> openChordSong(const ChordOptions& options);
+
+[[nodiscard]] int runChordSearch(bool json, const ChordOptions& options);
 
 } // namespace ghostnote::cli

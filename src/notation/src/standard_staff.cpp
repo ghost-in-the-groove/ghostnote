@@ -700,6 +700,7 @@ private:
 
     void drawMeasure(std::span<const ColumnPosition> positions, double start, double barline) {
         measure_ = measureIndex_;
+        measureStart_ = start;
         for (Column& column : columns_) {
             column.x = columnX(positions, column.start);
             for (const std::size_t c : column.chords) {
@@ -984,12 +985,9 @@ private:
             const auto& beats = measure.voices[v].beats;
             Fraction at;
             const std::size_t voiceStart = chords_.size();
-            // What a tie on the next beat's notes would continue.
-            const Beat* before = nullptr;
-            if (m > 0 && !staff_.measure(m - 1).voices[v].beats.empty()) {
-                before = &staff_.measure(m - 1).voices[v].beats.back();
-            }
-            for (const Beat& beat : beats) {
+            const core::TieChains chains(song_, staff_, v, core::TieReading::Sounding);
+            for (std::size_t b = 0; b < beats.size(); ++b) {
+                const Beat& beat = beats[b];
                 Chord chord;
                 chord.beat = &beat;
                 chord.voice = v;
@@ -1003,12 +1001,11 @@ private:
                     spareHeads_.pop_back();
                 }
                 chord.heads.reserve(beat.notes.size());
-                for (const core::Note& note : beat.notes) {
-                    Head head = headOf(note, beat.duration.value(), beat.effects.ottava);
+                for (std::size_t n = 0; n < beat.notes.size(); ++n) {
+                    Head head = headOf(beat.notes[n], beat.duration.value(), beat.effects.ottava);
                     // A tie that continues nothing (ADR-0394) has no arc, and
                     // its note its accidental.
-                    head.tied = note.effects.tiedFromPrevious && before != nullptr &&
-                                core::tiedNoteIn(*before, note).has_value();
+                    head.tied = chains.previous({.measure = m, .beat = b, .note = n}).has_value();
                     chord.heads.push_back(head);
                 }
                 std::ranges::sort(chord.heads, {}, &Head::step);
@@ -1030,7 +1027,6 @@ private:
                 }
                 at += chord.length;
                 chords_.push_back(std::move(chord));
-                before = &beat;
             }
             groupVoice(voiceStart, time);
         }
@@ -2982,34 +2978,14 @@ private:
             chord.inkBottom = std::max(chord.inkBottom, tip);
             tremolo(chord, chord.stemX, tip + (up ? zone(chord) : -zone(chord)));
         }
-        for (int level = 1; level <= levels; ++level) {
-            const double offset = (up ? 1.0 : -1.0) * (thickness / 2 + (level - 1) * step);
-            const auto add = [&](double left, double right) {
+        groupBeams(
+            group, [this](std::size_t c) { return beamCount(chords_[c].duration.value()); },
+            [this](std::size_t c) { return chords_[c].stemX; },
+            [&](int level, double left, double right) {
+                const double offset = (up ? 1.0 : -1.0) * (thickness / 2 + (level - 1) * step);
                 StaffWriter::beam({left, edgeAt(left) + offset}, {right, edgeAt(right) + offset},
                                   thickness);
-            };
-            std::size_t i = group.first;
-            while (i <= group.last) {
-                if (beamCount(chords_[i].duration.value()) < level) {
-                    ++i;
-                    continue;
-                }
-                std::size_t j = i;
-                while (j < group.last && beamCount(chords_[j + 1].duration.value()) >= level) {
-                    ++j;
-                }
-                const double leftStem = chords_[i].stemX;
-                const double rightStem = chords_[j].stemX;
-                if (j > i) {
-                    add(leftStem - stemWidth / 2, rightStem + stemWidth / 2);
-                } else if (i == group.first) {
-                    add(leftStem - stemWidth / 2, leftStem - stemWidth / 2 + kBeamletLength);
-                } else {
-                    add(rightStem + stemWidth / 2 - kBeamletLength, rightStem + stemWidth / 2);
-                }
-                i = j + 1;
-            }
-        }
+            });
         return beamLine;
     }
 
@@ -3022,16 +2998,9 @@ private:
         const Chord& first = chords_[group.first];
         const Chord& last = chords_[group.last];
         const int beamGroup = first.beamGroup;
-        bool beamed = beamGroup >= 0;
-        for (std::size_t c = group.first; beamed && c <= group.last; ++c) {
-            beamed = chords_[c].beamGroup == beamGroup;
-        }
-        if (beamed) {
-            const BeamGroup& notes = beamGroups_[static_cast<std::size_t>(beamGroup)];
-            for (std::size_t c = notes.first; beamed && c <= notes.last; ++c) {
-                beamed = !chords_[c].duration.tuplet().isNone();
-            }
-        }
+        const bool beamed = numberOnBeam(
+            group, beamGroups_, [this](std::size_t c) { return chords_[c].beamGroup; },
+            [this](std::size_t c) { return !chords_[c].duration.tuplet().isNone(); });
         const TupletNumber number = tupletNumber(group.tuplet.actual());
         const auto taken = [&](const TupletBox& box) {
             for (std::size_t c = group.first; c <= group.last; ++c) {
@@ -3100,8 +3069,8 @@ private:
     }
 
     // Ties the tied noteheads of `chord` to the same notes of the previous chord
-    // of its voice (or to the start of the line when the line before holds it), then
-    // remembers its noteheads for the next chord.
+    // of its voice (or to the start of its measure, when the line before or a repeat
+    // sign holds it), then remembers its noteheads for the next chord.
     void ties(const Chord& chord) {
         std::vector<TieStart>& previous = tieStarts_[chord.voice];
         const std::size_t count = chord.heads.size();
@@ -3111,8 +3080,9 @@ private:
                 continue;
             }
             const auto from = tiedFrom(previous, *head.note);
-            const bool incoming = from == previous.end(); // from the line before
-            const double left = incoming ? lineStart_ : from->right;
+            // From the line before, or from the music a repeat sign plays.
+            const bool incoming = from == previous.end();
+            const double left = incoming ? std::max(lineStart_, measureStart_) : from->right;
             const double right = chord.x + head.dx + metrics(head.glyph).box.southWest.x -
                                  (head.ghost ? chord.ghostPad : 0.0);
             tie(incoming ? head.step : from->step, head.step, tieAbove(chord, i), left + kTieGap,
@@ -3164,17 +3134,17 @@ private:
         for (std::size_t v = 0; v < measure.voices.size(); ++v) {
             const std::vector<TieStart>& starts = tieStarts_[v];
             const std::vector<Beat>& beats = measure.voices[v].beats;
-            // The starts of a voice this measure lacks are an earlier measure's.
-            if (starts.empty() || beats.empty() ||
-                staff_.measure(measureIndex_).voices[v].beats.empty()) {
+            if (starts.empty() || beats.empty()) {
                 continue;
             }
             const ScopedVoice scopedVoice(*this, static_cast<std::uint8_t>(v + 1));
-            for (const core::Note& note : beats.front().notes) {
-                if (!note.effects.tiedFromPrevious) {
+            const core::TieChains chains(song_, staff_, v, core::TieReading::Sounding);
+            const std::vector<core::Note>& notes = beats.front().notes;
+            for (std::size_t n = 0; n < notes.size(); ++n) {
+                if (!chains.previous({.measure = next, .beat = 0, .note = n})) {
                     continue;
                 }
-                const auto from = tiedFrom(starts, note);
+                const auto from = tiedFrom(starts, notes[n]);
                 if (from != starts.end()) {
                     tie(from->step, from->step, from->above, from->right + kTieGap, end);
                 }
@@ -3892,9 +3862,7 @@ private:
             if (column == ink.end() || column->start != start) {
                 return; // no beat starts there
             }
-            column->pedalLeft = column->pedal ? std::min(column->pedalLeft, left) : left;
-            column->pedalRight = column->pedal ? std::max(column->pedalRight, right) : right;
-            column->pedal = true;
+            column->pedal.add({.left = left, .right = right});
         };
         std::optional<Fraction> end; // of the span before
         for (const core::PedalSpan& span : spans) {
@@ -4040,6 +4008,7 @@ private:
     std::array<bool, core::Measure::kMaxVoices> slurOpen_{};
     std::array<bool, core::Measure::kMaxVoices> slurIncoming_{};
     double lineStart_ = 0.0;              // where the header ends
+    double measureStart_ = 0.0;           // the barline before the measure drawn
     std::vector<OctaveSpan> octaveSpans_; // of the measure being drawn
     std::vector<OctaveRun> octaveRuns_;   // of the line
     std::vector<PedalRun> pedalRuns_;     // of the line (ADR-0092)

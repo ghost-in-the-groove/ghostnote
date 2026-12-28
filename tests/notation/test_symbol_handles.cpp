@@ -10,21 +10,19 @@
 #include <ghostnote/notation/staff_layout.hpp>
 #include <ghostnote/notation/symbol_handles.hpp>
 
+#include "../common/bravura.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <filesystem>
 #include <functional>
-#include <utility>
 #include <vector>
 
 using namespace ghostnote::core;
 using ghostnote::notation::caretBox;
 using ghostnote::notation::DisplayList;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::layoutSystem;
 using ghostnote::notation::Role;
 using ghostnote::notation::StaffSelection;
@@ -32,18 +30,9 @@ using ghostnote::notation::StaffView;
 using ghostnote::notation::SymbolHandle;
 using ghostnote::notation::symbolHandles;
 using ghostnote::notation::SymbolKind;
+using ghostnote::test::bravura;
 
 namespace {
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 // Two measures of quarters on string 3; `change` is given each note, counted
 // from 0.

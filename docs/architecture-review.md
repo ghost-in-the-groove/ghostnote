@@ -2258,3 +2258,56 @@ five models of the window whose work the song's document does.
   copied or pasted together: `placeGroup()` writes them one by one, so they
   are in each other's way and the edit is refused. Nothing is lost; cutting
   each at the others' starts and ends before it is written is the way in.
+
+## Pass of 2026-12-28
+
+A review of what landed since the pass before: the menus, the Song and
+instrument panels, writing on the staff, Settings, the lyrics and the levelled
+banks. Counted at commit 968fa93b. Again what paid was a rule with several
+copies, one of them wrong.
+
+**Done**
+
+| Candidate | What was in several places | Where it is now |
+|---|---|---|
+| The file a step opens | A table for who may ask and code of its own for who opens; the presets of effects and of chains were in neither, so the chat opened them without asking | One declaration a step, read by both |
+| The answer to an edit | What goes round the changes was added after they had filled the reply, so an edit that was applied could say only that it was cut | The seam that fits a range, for an edit too |
+| The key of a drum stroke | MIDI and Guitar Pro 3 to 5 read a stroke by the kit's number, not its key | `core::drumNoteOfKey()` and `drumExchangeKey()`, in every reader and writer |
+| The bank an analysis hears | The meter, the trainer and the rigs heard the bank before its levels | The levelled bank, for all of them |
+| What Settings holds by name | A list beside the table, which had missed a preference: its switch did nothing | The table |
+| The text of a filter | Ten filters, half of them blind to a word without its accent | `SearchText.plain()` |
+| The name of a note, a tuning and an open string | Four spellings of a note, two ways to know a tuning | `writtenName()` and the catalogue's `tuningId()` |
+| The view of an effect's kind | Two lists of the same nine kinds | `EffectGraph.qml` |
+| Where the hand is | The piano roll had a hand of its own, which knew nothing of the chord or the other voices | `src/hand_place.hpp`, in core |
+| A panel's row in the View menu | Its name, keys, tick and need of a song, once a row | `PanelAct.qml` |
+| Whether a tie continues a note | Both staves asked the notes themselves, and neither knew a short measure cuts it | `core::TieChains`, as playback |
+| The recording of a Guitar Pro score | A second reader in its controller, with a worker and rules of its own, that only tests called | The importer |
+| The beams of a group, and a tuplet's number on them | Once a staff | `StaffWriter::groupBeams()`, `numberOnBeam()` |
+| The window of a rig's block | Once a view, one without the theme's colours | `RigDetails.qml` |
+| The ink of a symbol on paper | SVG knew the strokes nobody wrote are faint; PDF printed them black | `SymbolColours::onPaper()` |
+| The options of `chord` | Two structures and three ways to open the song, one deaf to `--min-fret` and one to `--capo` | `ChordOptions`, `openChordSong()` |
+| The picture of a rig's block | Two maps that disagreed on nine kinds; the circuits' names, four times | `RigIcons.skin()` |
+| The place of a change in the song | Checked five times over on every save, a rig's change called a mix change | `checkPlace()` in `well_formed.cpp` |
+| What the marks over and under a column reach | Three pairs of numbers, and three walks that spaced them | `MarkInk`, `spaceMarks()` |
+| What a Guitar Pro effect id says | A list of kinds beside ours, with a case each | `EffectKind`, from one table |
+| The timing of a note played by hand | Nudged by the keys and by the mouse, for its start and its length: four loops | `NotesLaneView::shiftPlayed()` |
+| The note a tempo counts | The measure's popup knew no sixty-fourth | `beatUnitSymbol()` |
+| The wait of the app's tests, and their music font | 61 and 51 copies | `tests/app/settle.hpp`, `tests/common/bravura.hpp` |
+| The window of the app's tests | An item by its name 16 times, a key eight, QML's warnings seven | `tests/app/window.hpp` |
+
+The conformance suite binds every kind a song holds down to a rig's block and
+a drum's level, and a test holds the layout cache to each part of a track the
+staves read.
+
+**Weighed and left**
+
+- A guard of the members in the compact notation's writer: `beat_parts.hpp`
+  and the conformance suite already stop a member added, and both name the
+  places it has to reach.
+- One table of the names of bends, whammies and tremolo speeds for the steps
+  and the compact notation: they agree, and it pays only beside another change
+  there.
+- Steps for quantize and humanize: a feature, not a deepening.
+- "m:ss", written seven times: a line or two each, and they agree.
+- The window's own seven settings, listed when read and when kept: they agree,
+  and the test of the window's state holds them.

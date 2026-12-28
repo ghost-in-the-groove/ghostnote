@@ -392,6 +392,12 @@ exit = 1
 stderr = 'refused: no-string'
 
 [[case]]
+name = 'edit_note_name_on_string_zero'
+run = 'edit "add-track electric-guitar" "append-measures 1" "pitch E4 string 0"'
+exit = 1
+stderr = 'refused: no-string'
+
+[[case]]
 name = 'edit_moves_no_note_to_a_missing_string'
 run = 'edit "add-track electric-guitar" "append-measures 1" "pitch E5" "string 7"'
 exit = 1

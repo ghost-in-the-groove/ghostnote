@@ -21,6 +21,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -89,6 +90,19 @@ inline constexpr double kEpsilon = 1e-9;
     return static_cast<Glyph>(static_cast<int>(first) + by);
 }
 
+/// What the marks of one kind over or under a column reach, none at first.
+/// They keep apart from each other and from the barlines, not from the notes.
+struct MarkInk {
+    double left = std::numeric_limits<double>::infinity();
+    double right = -std::numeric_limits<double>::infinity();
+
+    [[nodiscard]] bool any() const noexcept { return left <= right; }
+    void add(const MarkInk& other) noexcept {
+        left = std::min(left, other.left);
+        right = std::max(right, other.right);
+    }
+};
+
 /// The ink of the notes starting together in one staff, from the column's x
 /// (the left of an unshifted notehead).
 struct ColumnInk {
@@ -96,25 +110,11 @@ struct ColumnInk {
     core::Fraction longest; // longest note starting here
     double left = 0.0;
     double right = 0.0;
-    // A chord symbol above the column (ADR-0080): what it reaches, when `above`.
-    // Chord symbols keep apart from each other, not from the notes under them.
-    double aboveLeft = 0.0;
-    double aboveRight = 0.0;
-    bool above = false;
+    MarkInk chord{};     // the chord symbol above (ADR-0080)
+    MarkInk syllables{}; // under it, with the hyphens after them (ADR-0084)
+    MarkInk pedal{};     // "Ped.", a change's notch or the end of its line (ADR-0092)
     // Room before the column (ADR-0152), quarter staff spaces: see roomOf().
     std::int8_t room = 0;
-    // Syllables under the column (ADR-0084): what they reach with the hyphens
-    // after them, when `below`. They keep apart from each other, not from the
-    // notes over them.
-    double belowLeft = 0.0;
-    double belowRight = 0.0;
-    bool below = false;
-    // The sustain pedal under the column (ADR-0092): what "Ped.", a change's
-    // notch or the end of its line reaches, when `pedal`. They keep apart from
-    // each other and the barline, not from the notes over them.
-    double pedalLeft = 0.0;
-    double pedalRight = 0.0;
-    bool pedal = false;
 };
 
 /// The room of a column whose beats have rooms `a` and `b` (ADR-0152): the
@@ -177,6 +177,31 @@ struct TupletSpan {
     std::size_t last = 0;
     core::Tuplet tuplet;
 };
+
+/// Whether the number of `span` stands alone on a beam, without a bracket: one
+/// beam carries all of it and nothing but tuplets. `groupOf(i)` is the group in
+/// `groups` of item i, negative without one, and `inTuplet(i)` whether it is in
+/// a tuplet.
+template <class GroupOf, class InTuplet>
+[[nodiscard]] bool numberOnBeam(const TupletSpan& span, std::span<const BeamGroup> groups,
+                                const GroupOf& groupOf, const InTuplet& inTuplet) {
+    const int beam = groupOf(span.first);
+    if (beam < 0) {
+        return false;
+    }
+    for (std::size_t i = span.first; i <= span.last; ++i) {
+        if (groupOf(i) != beam) {
+            return false;
+        }
+    }
+    const BeamGroup& group = groups[static_cast<std::size_t>(beam)];
+    for (std::size_t i = group.first; i <= group.last; ++i) {
+        if (!inTuplet(i)) {
+            return false;
+        }
+    }
+    return true;
+}
 
 /// The tuplets of one voice: consecutive items with the same ratio, a group
 /// closing once its written length is `actual` times a note value no shorter
@@ -781,6 +806,39 @@ protected:
                                        .voice = voice_,
                                        .measure = static_cast<std::uint32_t>(measure_)});
         markVoice(voice_);
+    }
+
+    /// The beams over the stems of `group`, the primary one first, as
+    /// `draw(level, left, right)`: each joins the notes that take that many, and
+    /// one note alone gets a short beam towards its group. `count(i)` says how
+    /// many note i takes and `stemX(i)` where its stem is.
+    template <class Count, class StemX, class Draw>
+    void groupBeams(const BeamGroup& group, const Count& count, const StemX& stemX,
+                    const Draw& draw) const {
+        const double half = defaults_.stemThickness / 2;
+        int levels = 1;
+        for (std::size_t i = group.first; i <= group.last; ++i) {
+            levels = std::max(levels, count(i));
+        }
+        for (int level = 1; level <= levels; ++level) {
+            for (std::size_t i = group.first; i <= group.last; ++i) {
+                if (count(i) < level) {
+                    continue;
+                }
+                const std::size_t start = i;
+                while (i < group.last && count(i + 1) >= level) {
+                    ++i;
+                }
+                double left = stemX(start) - half;
+                double right = stemX(i) + half;
+                if (i == start && start == group.first) {
+                    right = left + kBeamletLength;
+                } else if (i == start) {
+                    left = right - kBeamletLength;
+                }
+                draw(level, left, right);
+            }
+        }
     }
 
     /// Draws `which` with the left of its box at `x`; returns the right of the box.

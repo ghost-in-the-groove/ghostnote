@@ -5,6 +5,7 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
+#include "../common/bravura.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -12,7 +13,6 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <filesystem>
 #include <initializer_list>
 #include <limits>
 #include <stdexcept>
@@ -42,7 +42,6 @@ using ghostnote::core::Tuplet;
 using ghostnote::notation::BeamItem;
 using ghostnote::notation::CurveItem;
 using ghostnote::notation::DisplayList;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::Glyph;
 using ghostnote::notation::GlyphItem;
 using ghostnote::notation::layoutStaff;
@@ -50,20 +49,11 @@ using ghostnote::notation::LineItem;
 using ghostnote::notation::PolygonItem;
 using ghostnote::notation::Role;
 using ghostnote::notation::StaffLayoutOptions;
+using ghostnote::test::bravura;
 
 namespace {
 
 constexpr double kEpsilon = 1e-9;
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 Pitch pitch(std::string_view text) {
     const auto parsed = Pitch::parse(text);

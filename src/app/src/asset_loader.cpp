@@ -11,7 +11,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cstring>
 #include <exception>
 #include <span>
@@ -22,12 +21,6 @@ namespace ghostnote::app {
 namespace {
 
 constexpr double kCurveRate = 48000.0;
-
-using Clock = std::chrono::steady_clock;
-
-std::int64_t microsSince(Clock::time_point start) {
-    return std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count();
-}
 
 QString nameOfFile(const QString& path) {
     const QString name = QFileInfo(path).fileName();
@@ -112,7 +105,6 @@ FileFacts describeAsset(const core::AssetRef& file) {
 
 BlockReading describeAssets(std::span<const core::AssetRef> files, double blend,
                             double sampleRate) {
-    const auto start = Clock::now();
     BlockReading reading;
     try {
         for (const core::AssetRef& file : files) {
@@ -130,12 +122,10 @@ BlockReading describeAssets(std::span<const core::AssetRef> files, double blend,
     } catch (...) {
         reading.mix.clear();
     }
-    reading.micros = microsSince(start);
     return reading;
 }
 
 FileReading readAssetFile(const QString& path, std::optional<core::AssetKind> kind) {
-    const auto start = Clock::now();
     const QString shown = nameOfFile(path);
     FileReading reading;
     try {
@@ -214,7 +204,6 @@ FileReading readAssetFile(const QString& path, std::optional<core::AssetKind> ki
     } catch (...) {
         return refused(path, AssetLoader::tr("%1 could not be used.").arg(shown));
     }
-    reading.micros = microsSince(start);
     return reading;
 }
 

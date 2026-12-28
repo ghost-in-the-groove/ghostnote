@@ -9,6 +9,7 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
+#include "../common/bravura.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -16,7 +17,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <iterator>
 #include <span>
 #include <string_view>
@@ -39,7 +39,6 @@ using ghostnote::core::Track;
 using ghostnote::core::Trill;
 using ghostnote::core::Tuning;
 using ghostnote::notation::DisplayList;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::Glyph;
 using ghostnote::notation::GlyphItem;
 using ghostnote::notation::layoutStaff;
@@ -48,20 +47,11 @@ using ghostnote::notation::Role;
 using ghostnote::notation::StaffSelection;
 using ghostnote::notation::StaffView;
 using ghostnote::notation::TextItem;
+using ghostnote::test::bravura;
 
 namespace {
 
 constexpr double kEpsilon = 1e-6;
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 Note trilled(std::string_view text, int semitones = 2) {
     Note note{.pitch = *Pitch::parse(text)};

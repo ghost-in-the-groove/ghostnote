@@ -2,12 +2,13 @@
 #include <ghostnote/core/string_choice.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 
-#include "hand_model.hpp"
+#include "hand_place.hpp"
 #include "note_edits.hpp"
 
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
 #include <iterator>
 #include <optional>
 #include <span>
@@ -18,6 +19,7 @@ namespace ghostnote::core {
 
 namespace {
 
+using detail::effortWith;
 using detail::HandWindow;
 
 constexpr int kReach = detail::kHandCoverSpan + 1; // frets a hand opens over in a chord
@@ -53,29 +55,6 @@ int spanWith(std::vector<FretPosition> places, const FretPosition& one) {
     return stoppedOf(places).span();
 }
 
-HandWindow handBefore(const Staff& staff, const Caret& caret) {
-    std::vector<HandWindow> last;
-    for (std::size_t m = caret.measure + 1; m-- > 0 && last.size() < kBeatsBack;) {
-        const std::vector<Beat>& beats = staff.measure(m).voices[caret.voice].beats;
-        std::size_t end = m == caret.measure ? std::min(caret.beat, beats.size()) : beats.size();
-        while (end-- > 0 && last.size() < kBeatsBack) {
-            Stopped stopped;
-            for (const Note& note : beats[end].notes) {
-                stopped.add(note.position ? note.position->fret : 0);
-            }
-            if (stopped.high > 0) {
-                last.push_back(detail::handWindowForRange(stopped.low, stopped.high));
-            }
-        }
-    }
-    HandWindow hand{.low = 1, .high = 1, .known = true};
-    while (!last.empty()) {
-        hand = detail::followHand(hand, last.back()).first;
-        last.pop_back();
-    }
-    return hand;
-}
-
 // How hard `places` are to play with the hand at `hand`; the lower, the better.
 std::int64_t effortOf(std::span<const FretPosition> places, const HandWindow& hand) {
     const Stopped stopped = stoppedOf(places);
@@ -89,40 +68,6 @@ std::int64_t effortOf(std::span<const FretPosition> places, const HandWindow& ha
         }
     }
     return cost;
-}
-
-std::int64_t effortWith(std::vector<FretPosition> places, const FretPosition& one,
-                        const HandWindow& hand) {
-    places.push_back(one);
-    return effortOf(places, hand);
-}
-
-// The strings other voices sound on while the caret's beat does.
-std::vector<int> otherVoiceStrings(const Staff& staff, const Caret& caret) {
-    std::vector<int> found;
-    const Measure& measure = staff.measure(caret.measure);
-    const Voice& own = measure.voices[caret.voice];
-    const Fraction from = caret.beat < own.beats.size() ? own.startOf(caret.beat) : own.length();
-    const Fraction until =
-        caret.beat < own.beats.size() ? from + own.beats[caret.beat].duration.length() : from;
-    for (std::size_t v = 0; v < measure.voices.size(); ++v) {
-        if (v == caret.voice) {
-            continue;
-        }
-        Fraction start(0);
-        for (const Beat& beat : measure.voices[v].beats) {
-            const Fraction end = start + beat.duration.length();
-            if (end > from && (start < until || start == from)) {
-                for (const Note& note : beat.notes) {
-                    if (note.position) {
-                        found.push_back(note.position->string);
-                    }
-                }
-            }
-            start = end;
-        }
-    }
-    return found;
 }
 
 // The notes of the caret's beat that a string would lose if they left it: held
@@ -186,6 +131,91 @@ struct Regroup {
 
 } // namespace
 
+namespace detail {
+
+HandWindow handAt(const std::function<const Measure&(std::size_t)>& measureAt, std::size_t count,
+                  std::size_t measure, std::size_t voice, const Fraction& offset) {
+    const auto handOn = [](const Beat& beat) { // unknown with no stopped note
+        Stopped stopped;
+        for (const Note& note : beat.notes) {
+            stopped.add(note.position ? note.position->fret : 0);
+        }
+        return handWindowForRange(stopped.low, stopped.high);
+    };
+    const std::vector<Beat>& here = measureAt(measure).voices[voice].beats;
+    std::size_t before = 0; // the beats of the measure that start before `offset`
+    std::size_t after = 0;  // and those that start there or before
+    Fraction start;
+    for (const Beat& beat : here) {
+        if (start > offset) {
+            break;
+        }
+        if (start < offset) {
+            ++before;
+        }
+        ++after;
+        start += beat.duration.length();
+    }
+
+    std::vector<HandWindow> last;
+    for (std::size_t m = measure + 1; m-- > 0 && last.size() < kBeatsBack;) {
+        const std::vector<Beat>& beats = m == measure ? here : measureAt(m).voices[voice].beats;
+        for (std::size_t end = m == measure ? before : beats.size();
+             end-- > 0 && last.size() < kBeatsBack;) {
+            if (const HandWindow hand = handOn(beats[end]); hand.known) {
+                last.push_back(hand);
+            }
+        }
+    }
+    HandWindow hand{.low = 1, .high = 1, .known = true};
+    if (last.empty()) {
+        for (std::size_t m = measure; m < count; ++m) {
+            const std::vector<Beat>& beats = m == measure ? here : measureAt(m).voices[voice].beats;
+            for (std::size_t b = m == measure ? after : 0; b < beats.size(); ++b) {
+                if (const HandWindow next = handOn(beats[b]); next.known) {
+                    return next;
+                }
+            }
+        }
+    }
+    while (!last.empty()) {
+        hand = followHand(hand, last.back()).first;
+        last.pop_back();
+    }
+    return hand;
+}
+
+std::int64_t effortWith(std::vector<FretPosition> chord, const FretPosition& added,
+                        const HandWindow& hand) {
+    chord.push_back(added);
+    return effortOf(chord, hand);
+}
+
+std::vector<int> stringsHeard(const Measure& measure, std::size_t voice, const Fraction& from,
+                              const Fraction& until) {
+    std::vector<int> found;
+    for (std::size_t v = 0; v < measure.voices.size(); ++v) {
+        if (v == voice) {
+            continue;
+        }
+        Fraction start;
+        for (const Beat& beat : measure.voices[v].beats) {
+            const Fraction end = start + beat.duration.length();
+            if (end > from && (start < until || start == from)) {
+                for (const Note& note : beat.notes) {
+                    if (note.position) {
+                        found.push_back(note.position->string);
+                    }
+                }
+            }
+            start = end;
+        }
+    }
+    return found;
+}
+
+} // namespace detail
+
 StringPlan planString(const Song& song, const Caret& at, const Pitch& pitch, bool joins,
                       const StringRules& rules) {
     const Caret caret = clampCaret(song, at);
@@ -202,10 +232,11 @@ StringPlan planString(const Song& song, const Caret& at, const Pitch& pitch, boo
         return staff.capo() + place.fret <= kLastEasyFret;
     };
 
-    const std::vector<Beat>& beats = staff.measure(caret.measure).voices[caret.voice].beats;
+    const Voice& own = staff.measure(caret.measure).voices[caret.voice];
+    const std::vector<Beat>& beats = own.beats;
+    const bool onBeat = caret.beat < beats.size();
     static const std::vector<Note> kNone;
-    const std::vector<Note>& notes =
-        joins && caret.beat < beats.size() ? beats[caret.beat].notes : kNone;
+    const std::vector<Note>& notes = joins && onBeat ? beats[caret.beat].notes : kNone;
     std::vector<FretPosition> kept;
     kept.reserve(notes.size());
     for (const Note& note : notes) {
@@ -214,13 +245,18 @@ StringPlan planString(const Song& song, const Caret& at, const Pitch& pitch, boo
     const auto isTaken = [&](const FretPosition& place) {
         return std::ranges::contains(kept, place.string, &FretPosition::string);
     };
-    const std::vector<int> others = otherVoiceStrings(staff, caret);
+    const Fraction from = onBeat ? own.startOf(caret.beat) : own.length();
+    const std::vector<int> others =
+        detail::stringsHeard(staff.measure(caret.measure), caret.voice, from,
+                             onBeat ? from + beats[caret.beat].duration.length() : from);
     const auto isHeard = [&](const FretPosition& place) {
         return std::ranges::contains(others, int{place.string});
     };
-    const HandWindow hand = rules.handFret > 0
-                                ? detail::handWindowForRange(rules.handFret, rules.handFret)
-                                : handBefore(staff, caret);
+    const HandWindow hand =
+        rules.handFret > 0
+            ? detail::handWindowForRange(rules.handFret, rules.handFret)
+            : detail::handAt([&staff](std::size_t m) -> const Measure& { return staff.measure(m); },
+                             staff.measureCount(), caret.measure, caret.voice, from);
 
     const auto regroup = [&](std::optional<FretPosition> fixed) -> std::optional<StringPlan> {
         const std::vector<bool> bound = boundToString(song, staff, caret, notes);
@@ -269,11 +305,10 @@ StringPlan planString(const Song& song, const Caret& at, const Pitch& pitch, boo
         return planned(reached(*asked), *asked);
     }
 
-    const bool anyFree = rules.taken == TakenString::Skip;
     const bool allHigh = std::ranges::none_of(all, easy);
     std::vector<FretPosition> open;
     std::ranges::copy_if(all, std::back_inserter(open), [&](const FretPosition& place) {
-        return (anyFree || allHigh || easy(place)) && !isTaken(place);
+        return (allHigh || easy(place)) && !isTaken(place);
     });
     std::vector<FretPosition> free = open;
     if (rules.proposal == StringProposal::Hand) {
@@ -286,7 +321,7 @@ StringPlan planString(const Song& song, const Caret& at, const Pitch& pitch, boo
                    : std::tuple(effortWith(kept, place, hand), away, int{place.string});
     };
     std::vector<FretPosition> within = free;
-    if (!anyFree && !kept.empty()) {
+    if (!kept.empty()) {
         std::erase_if(within,
                       [&](const FretPosition& place) { return spanWith(kept, place) > kReach; });
     }

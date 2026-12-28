@@ -14,6 +14,7 @@
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
+import "SearchText.js" as SearchText
 
 Rectangle {
     id: root
@@ -44,15 +45,15 @@ Rectangle {
     readonly property real bodyHeight: 40
     readonly property var kinds: root.board.blockKinds()
     readonly property var tabNames: [qsTr("Favourites")].concat(root.board.categoryNames())
-    readonly property string query: search.text.trim().toLowerCase()
+    readonly property string query: SearchText.plain(search.text)
     /// What the list holds: the matches over every category, or the tab's.
     readonly property var shown: {
         const wanted = root.query;
         const tab = BlockBarState.tab;
         const starred = BlockBarState.favourites;
         return root.kinds.filter(entry => wanted.length > 0
-            ? entry.name.toLowerCase().indexOf(wanted) >= 0
-              || root.tabNames[entry.category + 1].toLowerCase().indexOf(wanted) >= 0
+            ? SearchText.plain(entry.name).includes(wanted)
+              || SearchText.plain(root.tabNames[entry.category + 1]).includes(wanted)
             : tab === 0 ? starred.indexOf(entry.kind) >= 0 : entry.category + 1 === tab);
     }
     property int cursor: 0

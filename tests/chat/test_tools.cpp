@@ -5,8 +5,11 @@
 #include "json.hpp"
 #include <catch2/catch_test_macros.hpp>
 
+#include <format>
 #include <fstream>
 #include <iterator>
+#include <string>
+#include <vector>
 
 namespace {
 using namespace ghostnote;
@@ -79,6 +82,27 @@ TEST_CASE("chat: one intention reaches the song once or not at all") {
     CHECK(host.song().trackCount() == 0);
 }
 
+TEST_CASE("chat: the answer to an edit fits what was asked for and still says what changed") {
+    MemoryHost host;
+    REQUIRE_FALSE(chat::callTool(host, "edit", R"({"steps":["add-track electric-guitar"]})").error);
+    // Forty measures left short, each an issue: more than the reply holds.
+    std::string steps = R"("append-measures 40")";
+    for (int measure = 0; measure < 40; ++measure) {
+        steps += std::format(R"(,"caret 0 {} 0 1","fret 5")", measure);
+    }
+    for (const bool json : {true, false}) {
+        CAPTURE(json);
+        const auto reply = chat::callTool(
+            host, "edit", std::format(R"({{"steps":[{}],"maxBytes":512,"json":{}}})", steps, json));
+        INFO(reply.text);
+        REQUIRE_FALSE(reply.error);
+        CHECK(reply.text.size() <= 512);
+        CHECK_FALSE(reply.text.contains("truncated"));
+        CHECK(reply.text.contains("Chat: edit")); // the name it is undone by
+    }
+    CHECK(host.edits == 3);
+}
+
 TEST_CASE("chat: file steps ask before running and help never edits") {
     MemoryHost host;
     CHECK(chat::callTool(host, "edit",
@@ -133,6 +157,20 @@ TEST_CASE("chat: prepareTool validates and classifies before execution", "[chat]
     REQUIRE(fileEdit->request().paths.size() == 1);
     CHECK(fileEdit->request().paths.front() == "some/file.gnrig");
     CHECK(fileEdit->editSteps().size() == 2);
+
+    // A preset of the player's is a file too, and asks as one.
+    for (const std::string step :
+         {"effect-preset master 1 C:/x.ghostpreset", "chain-preset master C:/x.ghostpreset"}) {
+        CAPTURE(step);
+        const auto preset = chat::prepareTool("edit", R"({"steps":[")" + step + R"("]})");
+        REQUIRE(preset);
+        CHECK(preset->kind() == chat::Kind::Files);
+        CHECK(preset->request().paths == std::vector<std::string>{"C:/x.ghostpreset"});
+    }
+    const auto builtin =
+        chat::prepareTool("edit", R"({"steps":["chain-preset master mastering"]})");
+    REQUIRE(builtin);
+    CHECK(builtin->kind() == chat::Kind::Change);
 
     auto help = chat::prepareTool("edit", R"({"help":"notes"})");
     REQUIRE(help);

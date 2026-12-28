@@ -4,10 +4,10 @@
 #pragma once
 
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include "window_state.hpp"
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPointF>
@@ -23,16 +23,6 @@
 #include <memory>
 
 namespace ghostnote::app::testing {
-
-template <typename Done>
-[[nodiscard]] bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-    return done();
-}
 
 // Four notes on string 3 of the first measure, the caret on the first.
 inline void writeNotes(ScoreDocument& score) {

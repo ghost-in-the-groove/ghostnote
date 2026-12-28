@@ -59,6 +59,7 @@
 #include "score_common.hpp"
 #include "score_style.hpp"
 #include "score_style_settings.hpp"
+#include "tempo_map_model.hpp"
 #include "track_draft.hpp"
 #include "track_icons.hpp"
 #include "translations.hpp"
@@ -456,22 +457,9 @@ QString effectNames(const core::Track& track) {
 QString trackDetail(const core::Track& track) {
     const core::Staff& staff = track.staff(0);
     if (staff.tuning()) {
-        constexpr std::string_view kLetters = "CDEFGAB";
-        QStringList names;
-        for (int string = staff.tuning()->stringCount(); string >= 1; --string) {
-            const core::Pitch open = staff.tuning()->openString(string);
-            QString name(QChar::fromLatin1(kLetters[static_cast<std::size_t>(open.step())]));
-            for (int i = 0; i < open.alter(); ++i) {
-                name += QChar(0x266F);
-            }
-            for (int i = 0; i > open.alter(); --i) {
-                name += QChar(0x266D);
-            }
-            names << name;
-        }
         QString detail = QCoreApplication::translate("ghostnote::app::ScoreDocument", "%n strings",
                                                      "", staff.tuning()->stringCount()) +
-                         QStringLiteral(" · ") + names.join(QLatin1Char(' '));
+                         QStringLiteral(" · ") + openStrings(*staff.tuning());
         if (staff.capo() > 0) {
             detail += QStringLiteral(" · ") +
                       QCoreApplication::translate("ghostnote::app::ScoreDocument", "capo %1")
@@ -3340,6 +3328,8 @@ QVariantMap ScoreDocument::tempoAt(int measure) const {
     tempo.insert(QStringLiteral("bpm"), inForce.bpm());
     tempo.insert(QStringLiteral("beat"), denominatorOf(inForce.beatUnit().value()));
     tempo.insert(QStringLiteral("dotted"), inForce.beatUnit().dots() > 0);
+    tempo.insert(QStringLiteral("symbol"), beatUnitSymbol(denominatorOf(inForce.beatUnit().value()),
+                                                          inForce.beatUnit().dots() > 0));
     tempo.insert(QStringLiteral("own"), std::ranges::any_of(song.measureHeader(m).tempoChanges,
                                                             [](const core::TempoChange& change) {
                                                                 return change.offset ==
@@ -5536,8 +5526,8 @@ bool ScoreDocument::fillAndAdvance(bool append) {
         !core::onFreeSlot(document_->song(), c)) {
         return false;
     }
-    auto plan = core::planDeliberateAdvanceFill(document_->song(), c.track, c.staff, c.measure,
-                                                c.voice, true, true, append);
+    auto plan =
+        core::planVoiceGapFill(document_->song(), c.track, c.staff, c.measure, c.voice, append);
     endTyping();
     if (!execute(std::move(plan.command))) {
         return false;
@@ -6022,21 +6012,6 @@ int ScoreDocument::selectionFirst() const {
 
 int ScoreDocument::selectionLast() const {
     return session_.hasSelection() ? static_cast<int>(session_.selection().last()) : -1;
-}
-
-QVariantList ScoreDocument::selectionBoxes(int index) const {
-    QVariantList boxes;
-    if (!session_.hasSelection() || !pages_ || index < 0 ||
-        index >= static_cast<int>(pages_->size())) {
-        return boxes;
-    }
-    const core::EditSession::Measures selected = session_.selection();
-    for (const notation::MeasureBox& box : (*pages_)[static_cast<std::size_t>(index)]->measures) {
-        if (box.index >= selected.first && box.index <= selected.last()) {
-            boxes.append(QRectF(box.x, box.y, box.width, box.height));
-        }
-    }
-    return boxes;
 }
 
 void ScoreDocument::highlight(std::shared_ptr<const Highlights> ranges) {
@@ -6960,24 +6935,6 @@ ScoreDocument::effectivePlayedLengthTicks(std::span<const core::RollNoteRef> ref
     return out;
 }
 
-void ScoreDocument::setRollNoteTiming(int track, int staff, int measure, int voice, int beat,
-                                      int noteIndex, int startOffset, int playedLength) {
-    if (!document_) {
-        return;
-    }
-    const std::optional<core::RollNoteRef> target =
-        writtenPlace(document_->song(), track, staff, measure, voice, beat, noteIndex);
-    if (!target) {
-        return;
-    }
-    const int clampedOffset = std::clamp(startOffset, -core::NoteTiming::kMaxStartOffset,
-                                         core::NoteTiming::kMaxStartOffset);
-    const int clampedLength = std::clamp(playedLength, 0, core::NoteTiming::kMaxLength);
-    const core::NoteTiming wanted{.startOffset = static_cast<std::int16_t>(clampedOffset),
-                                  .playedLength = static_cast<std::uint16_t>(clampedLength)};
-    change([&](const core::Song& song) { return core::setRollNoteTiming(song, *target, wanted); });
-}
-
 void ScoreDocument::applyRollTimings(
     std::span<const std::pair<core::RollNoteRef, core::NoteTiming>> updates,
     const QString& editName) {
@@ -7013,17 +6970,6 @@ void ScoreDocument::resetSelectedTiming() {
         "Reset played timing to notation",
         [](const core::NoteEffects& effects) { return effects.timing.isCustom(); },
         [](core::NoteEffects& effects) { effects.timing = {}; });
-}
-
-void ScoreDocument::resetNoteTimingAt(int track, int staff, int measure, int voice, int beat,
-                                      int noteIndex) {
-    if (!document_) {
-        return;
-    }
-    if (const std::optional<core::RollNoteRef> target =
-            writtenPlace(document_->song(), track, staff, measure, voice, beat, noteIndex)) {
-        resetRollNoteTimings(notesEditedWith(*target));
-    }
 }
 
 void ScoreDocument::quantizePlayedStarts(int gridNum, int gridDen, double strength, double swing) {

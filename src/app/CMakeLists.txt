@@ -168,6 +168,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/MenuAct.qml
     qml/MenuStepper.qml
     qml/MenuPlace.qml
+    qml/PanelAct.qml
     qml/MenuGroups.qml
     qml/MenuPane.qml
     qml/MenuArt.qml
@@ -391,6 +392,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/TrackView.qml
     qml/EffectPane.qml
     qml/EffectFace.qml
+    qml/EffectGraph.qml
     qml/ExampleMark.qml
     qml/EffectCell.qml
     qml/EffectControls.qml
@@ -406,6 +408,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/RigSurface.qml
     qml/RigHardware.qml
     qml/RigLook.qml
+    qml/RigDetails.qml
     qml/RigRoute.qml
     qml/RigInspector.qml
     qml/RigInspectorBar.qml
@@ -470,6 +473,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/PreferencesCatalog.qml
     qml/PreferencesDialog.qml
     qml/PreferencesSearch.js
+    qml/SearchText.js
     qml/PreferenceValues.qml
     qml/PreferenceRow.qml
     qml/PreferenceControl.qml

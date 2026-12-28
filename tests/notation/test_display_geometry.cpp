@@ -6,6 +6,7 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/svg.hpp>
 
+#include "../common/bravura.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -17,18 +18,9 @@
 
 using Catch::Matchers::WithinAbs;
 namespace n = ghostnote::notation;
+using ghostnote::test::bravura;
 
 namespace {
-
-const n::EngravingFont& bravura() {
-    static const n::EngravingFont font = [] {
-        auto loaded = n::EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                         "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 const n::FontOutlines& outlines() {
     static const n::FontOutlines font = [] {

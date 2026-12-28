@@ -12,8 +12,8 @@
 namespace ghostnote::audio::detail {
 
 // A decimal such as "-12.5" or ".25", read by hand: from_chars for floating
-// point is not on every toolchain yet, and strtod follows the locale, which
-// the app sets from the system's.
+// point is not on every toolchain yet, and strtod follows the locale of
+// whoever runs it.
 inline std::optional<double> parseDecimal(std::string_view text) noexcept {
     double sign = 1.0;
     if (!text.empty() && (text.front() == '+' || text.front() == '-')) {

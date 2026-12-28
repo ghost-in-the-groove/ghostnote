@@ -226,8 +226,7 @@ private:
 
 // The colour of an item of `role` on white paper.
 std::uint32_t inkOf(const SymbolColours& colours, Role role) {
-    const std::optional<SymbolKind> kind = symbolKind(role);
-    return kind ? colours[*kind].on(0xffffff).value_or(0) : 0;
+    return colours.onPaper(role).value_or(0);
 }
 
 // Appends the points of a path, each followed by a space, then `op`.

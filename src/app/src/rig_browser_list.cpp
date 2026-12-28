@@ -6,6 +6,8 @@
 #include <ghostnote/files/file_name.hpp>
 #include <ghostnote/io/native_format.hpp>
 
+#include "command_search.hpp"
+#include "score_common.hpp"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -24,10 +26,6 @@ namespace {
 // The shares of a core that part the classes of cost (ADR-0441, section 4).
 constexpr double kLightBelow = 0.02;
 constexpr double kMediumUpTo = 0.05;
-
-QString qstring(std::string_view text) {
-    return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
-}
 
 const audio::MemoryCostStore& noTimings() {
     static const audio::MemoryCostStore none;
@@ -270,8 +268,6 @@ QVariant RigBrowserList::data(const QModelIndex& index, int role) const {
         return entry.problem;
     case CostClassRole:
         return entry.problem.isEmpty() ? costClassOf(entry.cost) : QString();
-    case CostShareRole:
-        return entry.cost.timed && !entry.cost.pending ? entry.cost.share : -1.0;
     case CostTextRole:
         return entry.problem.isEmpty() ? costText(entry.cost) : QString();
     case SpeechRole:
@@ -288,8 +284,7 @@ QHash<int, QByteArray> RigBrowserList::roleNames() const {
             {TagsRole, "tags"},           {DescriptionRole, "description"},
             {FavouriteRole, "favourite"}, {RecentRole, "recent"},
             {ProblemRole, "problem"},     {CostClassRole, "costClass"},
-            {CostShareRole, "costShare"}, {CostTextRole, "costText"},
-            {SpeechRole, "speech"}};
+            {CostTextRole, "costText"},   {SpeechRole, "speech"}};
 }
 
 QString RigBrowserList::speech(const Entry& entry) const {
@@ -568,7 +563,6 @@ void RigBrowserList::costFiles() {
             }
             applyFileCosts();
             refilter();
-            emit costsChanged();
         });
 }
 
@@ -589,8 +583,8 @@ bool RigBrowserList::passes(const Entry& entry, const QStringList& words) const 
         return false;
     }
     for (const QString& word : words) {
-        if (!entry.label.contains(word, Qt::CaseInsensitive) &&
-            !entry.file.contains(word, Qt::CaseInsensitive)) {
+        if (!foldForSearch(entry.label).contains(word) &&
+            !foldForSearch(entry.file).contains(word)) {
             return false;
         }
     }
@@ -598,7 +592,8 @@ bool RigBrowserList::passes(const Entry& entry, const QStringList& words) const 
 }
 
 void RigBrowserList::refilter() {
-    const QStringList words = searchText_.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    const QStringList words =
+        foldForSearch(searchText_).split(QLatin1Char(' '), Qt::SkipEmptyParts);
     std::vector<std::size_t> shown;
     for (std::size_t place = 0; place < all_.size(); ++place) {
         if (passes(all_[place], words)) {

@@ -381,6 +381,7 @@ Rectangle {
                         marks: settings.visible ? settings.draftMarks : settings.marks
                         reading: tuner.hasReading
                         cents: root.offset
+                        inTuneCents: tuner.inTuneCents
                         tuned: root.inTune
                         name: root.shownName
                         octave: root.shownOctave

@@ -948,11 +948,7 @@ Entry enterDrum(const Song& song, const Caret& at, Duration duration, int id, bo
     if (!isMidi(id)) {
         throw std::invalid_argument("Invalid percussion sound");
     }
-    const auto sound = drumSound(id);
-    Note hit{.pitch = Pitch::fromMidi(sound.output)};
-    if (id != sound.output) {
-        hit.drumArticulation = static_cast<std::uint8_t>(id);
-    }
+    Note hit = drumNote(id);
     if (const int lane = drumLane(hit); lane > 0) {
         caret.string = lane;
     }
@@ -965,8 +961,9 @@ Entry enterDrum(const Song& song, const Caret& at, Duration duration, int id, bo
             return toggle ? takeNotesOut(song, caret, sounds, edit_names::kDelete)
                           : unchanged(caret);
         }
-        const auto found = std::ranges::find_if(
-            before, [&](const Note& n) { return drumSound(drumId(n)).piece == sound.piece; });
+        const auto found = std::ranges::find_if(before, [&](const Note& n) {
+            return drumSound(drumId(n)).piece == drumSound(id).piece;
+        });
         if (found != before.end()) {
             // Another stroke of the piece, on each note the hit is held over.
             EditedMeasures edited(song, caret);

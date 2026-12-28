@@ -12,6 +12,7 @@
 #include "eq_editor.hpp"
 #include "eq_geometry.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -34,6 +35,7 @@ using ghostnote::app::EffectChainEditor;
 using ghostnote::app::EqAxes;
 using ghostnote::app::EqEditor;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::core::ChainPlace;
 using ghostnote::core::EqBand;
@@ -62,16 +64,6 @@ struct EqRig {
     }
     [[nodiscard]] EqBand band(std::size_t b) const { return ghostnote::core::eqBand(values(), b); }
 };
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 // The display's point nearest `frequency`.
 std::size_t pointAt(const EqEditor& eq, double frequency) {

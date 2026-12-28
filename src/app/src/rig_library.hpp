@@ -110,7 +110,6 @@ signals:
     void entriesChanged();
     void loadingChanged();
     void problemChanged();
-    void lastErrorChanged();
     /// A listing ended and its entries are ready.
     void refreshed();
 

@@ -30,18 +30,6 @@ Sheet {
         id: confirmation
         document: root.document
     }
-    // The beat as a metronome mark of the music font, dotted when it is.
-    readonly property string beatSymbol: {
-        const notes = {
-            "1": "\uECA2",
-            "2": "\uECA3",
-            "4": "\uECA5",
-            "8": "\uECA7",
-            "16": "\uECA9",
-            "32": "\uECAB"
-        };
-        return (notes[tempo.beat] ?? "\uECA5") + (tempo.dotted === true ? "\uECB7" : "");
-    }
     readonly property string clefSymbol: {
         switch (editor.caretClef) {
         case 0:
@@ -595,7 +583,7 @@ Sheet {
             clef: clefPicker.popup.visible && clefPicker.highlightedIndex >= 0
                   ? clefPicker.highlightedIndex : root.editor.caretClef
             bpm: tempoField.value / 10
-            beatSymbol: root.beatSymbol
+            beatSymbol: root.tempo.symbol ?? ""
             section: sectionField.text
             detail: {
                 const count = root.document.measureCount;
@@ -714,7 +702,7 @@ Sheet {
 
                             Item { Layout.fillWidth: true }
                             MusicSymbol {
-                                symbol: root.beatSymbol
+                                symbol: root.tempo.symbol ?? ""
                                 size: 20
                                 color: Theme.ink
                             }

@@ -249,7 +249,7 @@ Item {
         }
         onCanceled: root.cancel()
         onDoubleClicked: root.reset()
-        onWheel: wheel => root.step(wheel.angleDelta.y > 0 ? 0.01 : -0.01)
+        onWheel: wheel => root.step((wheel.angleDelta.y || wheel.angleDelta.x) > 0 ? 0.01 : -0.01)
     }
     // While a drag turns it: Escape, an undo or a redo gives it up.
     HeldDrag {

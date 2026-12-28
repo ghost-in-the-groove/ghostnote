@@ -9,6 +9,7 @@
 #include <ghostnote/notation/staff_layout.hpp>
 #include <ghostnote/notation/symbol_drawings.hpp>
 
+#include "../common/bravura.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -16,7 +17,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <iterator>
 #include <optional>
 #include <span>
@@ -46,7 +46,6 @@ using ghostnote::core::Vibrato;
 using ghostnote::notation::BendDrawing;
 using ghostnote::notation::CurveItem;
 using ghostnote::notation::DisplayList;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::Glyph;
 using ghostnote::notation::GlyphItem;
 using ghostnote::notation::kSymbolChoices;
@@ -68,18 +67,9 @@ using ghostnote::notation::TextItem;
 using ghostnote::notation::textWidth;
 using ghostnote::notation::TieDrawing;
 using ghostnote::notation::VibratoDrawing;
+using ghostnote::test::bravura;
 
 namespace {
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 Note fretted(int string, int fret) {
     return Note{.pitch = Pitch::fromMidi(Tuning::standardGuitar().midiAt(string, fret)),
@@ -260,6 +250,30 @@ TEST_CASE("Symbol drawings: hammer-ons, ties, ornaments and strokes", "[notation
     };
     CHECK(stroke(StrokeDrawing::Signs) == Glyph::StringsDownBow);
     CHECK(stroke(StrokeDrawing::Arrows) == Glyph::ArrowBlackDown);
+}
+
+TEST_CASE("A tie that continues nothing is written as the note struck, on both staves",
+          "[notation][tab][symbols]") {
+    // ADR-0394: after a measure left short, the next note starts anew.
+    const auto tiedAfter = [](std::size_t quarters) {
+        Song song = guitar(std::vector<Beat>(quarters, beatOf({fretted(3, 5)})));
+        song.appendMeasures(1);
+        Note tied = fretted(3, 5);
+        tied.effects.tiedFromPrevious = true;
+        song.track(0).staff(0).measure(1).voices[0].beats = {beatOf({tied}, NoteValue::Whole)};
+        return song;
+    };
+    const StaffSelection standard{.view = StaffView::Standard};
+    for (const std::size_t quarters : {std::size_t{4}, std::size_t{3}}) {
+        CAPTURE(quarters);
+        const Song song = tiedAfter(quarters);
+        const std::size_t ties = quarters == 4 ? 1 : 0;
+        const DisplayList arcs = tab(song, {.tie = TieDrawing::Arc});
+        CHECK(byRole(arcs.curves, Role::Tie).size() == ties);
+        CHECK(byRole(arcs.texts, Role::FretNumber).size() == quarters + 1 - ties);
+        const DisplayList staff = layoutSystem(song, std::span(&standard, 1), bravura());
+        CHECK(byRole(staff.curves, Role::Tie).size() == ties);
+    }
 }
 
 TEST_CASE("Symbol drawings: letters and slides over the end of a measure keep its barline clear",

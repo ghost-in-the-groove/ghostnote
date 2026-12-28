@@ -166,6 +166,15 @@ TEST_CASE("Instrument catalogue search finds the best match first", "[app][instr
     CHECK(
         dropped.value(QStringLiteral("detail")).toString().contains(QStringLiteral("D A D G B E")));
 
+    // Known by how its strings sound, whichever way they are spelled, and told as they are.
+    const auto sharps = core::Tuning::parse("D#2 G#2 C#3 F#3 A#3 D#4");
+    REQUIRE(sharps);
+    CHECK(ghostnote::app::tuningId(*sharps) == QStringLiteral("guitar-half-step-down"));
+    CHECK(ghostnote::app::tuningId(*core::Tuning::parse("D2 A2 D3 G3 B3 E4")) ==
+          QStringLiteral("guitar-drop-d"));
+    CHECK(ghostnote::app::openStrings(*core::Tuning::preset("guitar-half-step-down")) ==
+          QStringLiteral("E♭ A♭ D♭ G♭ B♭ E♭"));
+
     // A sound without an instrument of its own.
     const QVariantList goblins = searchInstrumentCatalogue(QStringLiteral("goblins"));
     REQUIRE_FALSE(goblins.isEmpty());

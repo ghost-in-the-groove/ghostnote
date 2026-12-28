@@ -7,6 +7,7 @@
 #include <ghostnote/core/measure.hpp>
 #include <ghostnote/core/signature.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/tuning.hpp>
 
 #include "layout_common.hpp"
@@ -118,6 +119,7 @@ struct TabNote {
     std::string text;
     double size = kFretSize;
     double width = 0.0;                               // of the text
+    bool tied = false;                                // held on, not struck
     core::PickScrape scrape = core::PickScrape::None; // of its beat, on the beat's first note
 };
 
@@ -312,7 +314,7 @@ public:
                     if (!note.position) {
                         continue; // placed below, once the column's strings are known
                     }
-                    if (std::optional<TabNote> tab = tabNote(note)) {
+                    if (std::optional<TabNote> tab = tabNote(note, isTied(m, v, beat, note))) {
                         tab->voice = voiceNumber;
                         if (&note == &beat.notes.front()) {
                             tab->scrape = scrapeBeside(note, beat);
@@ -324,7 +326,8 @@ public:
                 for (const core::Grace& grace : beat.graces) {
                     TabGrace small;
                     for (const core::Note& note : grace.notes) {
-                        if (std::optional<TabNote> tab = tabNote(note, kFretSize * kGraceScale)) {
+                        if (std::optional<TabNote> tab =
+                                tabNote(note, false, kFretSize * kGraceScale)) {
                             tab->voice = voiceNumber;
                             small.notes.push_back(std::move(*tab));
                         }
@@ -355,7 +358,8 @@ public:
                         if (note.position) {
                             continue;
                         }
-                        if (std::optional<TabNote> tab = tabNote(note, kFretSize, &taken)) {
+                        if (std::optional<TabNote> tab =
+                                tabNote(note, isTied(m, v, beat, note), kFretSize, &taken)) {
                             taken[static_cast<std::size_t>(tab->string)] = true;
                             tab->voice = voiceNumber;
                             if (&note == &beat.notes.front()) {
@@ -1011,7 +1015,8 @@ private:
             }
             const ScopedVoice scopedVoice(*this, static_cast<std::uint8_t>(v + 1));
             for (const core::Note& note : beats.front().notes) {
-                if (!note.effects.tiedFromPrevious || !note.position || note.position->string < 1 ||
+                if (!isTied(next, v, beats.front(), note) || !note.position ||
+                    note.position->string < 1 ||
                     static_cast<std::size_t>(note.position->string) >= last_.size()) {
                     continue;
                 }
@@ -1144,17 +1149,9 @@ private:
             rhythmBeams(group, end);
         }
         for (const TupletSpan& span : tupletSpans(rhythm_)) {
-            const int g = groupOf_[span.first];
-            bool beamed = g >= 0;
-            for (std::size_t i = span.first; beamed && i <= span.last; ++i) {
-                beamed = groupOf_[i] == g;
-            }
-            if (beamed) {
-                const BeamGroup& group = groups_[static_cast<std::size_t>(g)];
-                for (std::size_t i = group.first; beamed && i <= group.last; ++i) {
-                    beamed = !rhythm_[i].duration.tuplet().isNone();
-                }
-            }
+            const bool beamed = numberOnBeam(
+                span, groups_, [this](std::size_t i) { return groupOf_[i]; },
+                [this](std::size_t i) { return !rhythm_[i].duration.tuplet().isNone(); });
             const TupletNumber number = tupletNumber(span.tuplet.actual());
             const double from = rhythmX_[span.first];
             const double to = rhythmX_[span.last];
@@ -1170,42 +1167,14 @@ private:
     // others above it; a lone shorter note gets a short beam towards its group.
     void rhythmBeams(const BeamGroup& group, double end) {
         const double thickness = defaults_.beamThickness;
-        const double stemWidth = defaults_.stemThickness;
         const double step = thickness + defaults_.beamSpacing;
-        int levels = 1;
-        const auto count = [&](std::size_t i) {
-            return beamCount(rhythm_[i].duration.value());
-        };
-        for (std::size_t i = group.first; i <= group.last; ++i) {
-            levels = std::max(levels, count(i));
-        }
-        for (int level = 1; level <= levels; ++level) {
-            const double y = end - thickness / 2 - (level - 1) * step;
-            const auto add = [&](double left, double right) {
+        groupBeams(
+            group, [this](std::size_t i) { return beamCount(rhythm_[i].duration.value()); },
+            [this](std::size_t i) { return rhythmX_[i]; },
+            [&](int level, double left, double right) {
+                const double y = end - thickness / 2 - (level - 1) * step;
                 StaffWriter::beam({left, y}, {right, y}, thickness);
-            };
-            std::size_t k = group.first;
-            while (k <= group.last) {
-                if (count(k) < level) {
-                    ++k;
-                    continue;
-                }
-                std::size_t j = k;
-                while (j < group.last && count(j + 1) >= level) {
-                    ++j;
-                }
-                const double leftStem = rhythmX_[k];
-                const double rightStem = rhythmX_[j];
-                if (j > k) {
-                    add(leftStem - stemWidth / 2, rightStem + stemWidth / 2);
-                } else if (k == group.first) {
-                    add(leftStem - stemWidth / 2, leftStem - stemWidth / 2 + kBeamletLength);
-                } else {
-                    add(rightStem + stemWidth / 2 - kBeamletLength, rightStem + stemWidth / 2);
-                }
-                k = j + 1;
-            }
-        }
+            });
     }
 
     // Where fret numbers go from the column's x: under the centre of the
@@ -1272,10 +1241,26 @@ private:
         return *columns_.insert(it, std::move(column));
     }
 
+    // Whether the tie on `note`, of `beat` in voice v of measure m, continues
+    // a note as it sounds, a repeat sign's music included. A note whose tie does
+    // not is struck (ADR-0394) and written as any other.
+    [[nodiscard]] bool isTied(std::size_t m, std::size_t v, const core::Beat& beat,
+                              const core::Note& note) const {
+        if (!note.effects.tiedFromPrevious) {
+            return false;
+        }
+        const auto b = static_cast<std::size_t>(&beat - staff_.measure(m).voices[v].beats.data());
+        const auto n = static_cast<std::size_t>(&note - beat.notes.data());
+        return core::TieChains(song_, staff_, v, core::TieReading::Sounding)
+            .previous({.measure = m, .beat = b, .note = n})
+            .has_value();
+    }
+
     // Where the note is played (its position, or the lowest fret that sounds
     // it, on a string not `taken` when one can) and what the tablature
-    // writes for it, its text `size` high.
-    [[nodiscard]] std::optional<TabNote> tabNote(const core::Note& note, double size = kFretSize,
+    // writes for it, its text `size` high and smaller when it is `tied`.
+    [[nodiscard]] std::optional<TabNote> tabNote(const core::Note& note, bool tied,
+                                                 double size = kFretSize,
                                                  const Strings* taken = nullptr) const {
         core::FretPosition position;
         if (note.position) {
@@ -1319,7 +1304,8 @@ private:
         if (effects.ghost) {
             tab.text = "(" + tab.text + ")";
         }
-        if (effects.ghost || effects.tiedFromPrevious) {
+        tab.tied = tied;
+        if (effects.ghost || tied) {
             tab.size *= kSoftScale;
         }
         tab.width = textWidth(tab.text, size);
@@ -1407,7 +1393,7 @@ private:
         const double half = note.width / 2;
         const double cap = capHeight(note.size);
         const core::NoteEffects& effects = note.note->effects;
-        if (!effects.tiedFromPrevious || effects.ghost || drawings_.tie == TieDrawing::Number) {
+        if (!note.tied || effects.ghost || drawings_.tie == TieDrawing::Number) {
             text(note.text, {centre, y + cap / 2}, note.size, Role::FretNumber, TextAlign::Centre,
                  true);
         }
@@ -1415,7 +1401,7 @@ private:
         if (note.string == 1) {
             top_ = std::min(top_, y - cap / 2);
         }
-        if (effects.tiedFromPrevious) {
+        if (note.tied) {
             const bool joined = previous && previous->fret == note.fret;
             ArcRoom room;
             if (joined) {

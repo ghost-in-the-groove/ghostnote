@@ -49,8 +49,6 @@ struct FileReading {
     std::shared_ptr<const core::Asset> asset;
     FileFacts facts;
     QString problem;
-    /// How long the worker took, in microseconds.
-    std::int64_t micros = 0;
 };
 
 /// What the open block's files are, described: each one's facts, and the
@@ -59,7 +57,6 @@ struct BlockReading {
     std::uint64_t request = 0;
     std::vector<FileFacts> files;
     std::vector<double> mix;
-    std::int64_t micros = 0;
 };
 
 /// Reads the file at `path` as `kind` (by its extension when none is given)

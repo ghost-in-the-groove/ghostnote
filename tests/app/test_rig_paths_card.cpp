@@ -16,6 +16,8 @@
 #include "rig_costs.hpp"
 #include "rig_editor.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
+#include "window.hpp"
 #include <QAccessible>
 #include <QAccessibleInterface>
 #include <QCoreApplication>
@@ -29,6 +31,7 @@
 #include <QString>
 #include <QStringList>
 #include <QVariant>
+#include <QWheelEvent>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -47,18 +50,10 @@ namespace core = ghostnote::core;
 using ghostnote::app::RigCosts;
 using ghostnote::app::RigEditor;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::findItem;
+using ghostnote::app::testing::settle;
 using ghostnote::audio::OutputDeviceChoice;
 using ghostnote::audio::OutputDeviceInfo;
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 void pump(int ms) {
     QElapsedTimer clock;
@@ -111,21 +106,6 @@ private:
     bool open_ = false;
     ghostnote::audio::AudioSource* source_ = nullptr;
 };
-
-QQuickItem* findItem(QQuickItem* root, const QString& name) {
-    if (root == nullptr) {
-        return nullptr;
-    }
-    if (root->objectName() == name) {
-        return root;
-    }
-    for (QQuickItem* child : root->childItems()) {
-        if (QQuickItem* found = findItem(child, name)) {
-            return found;
-        }
-    }
-    return nullptr;
-}
 
 QList<QQuickItem*> findItems(QQuickItem* root, const QString& name) {
     QList<QQuickItem*> matches;
@@ -235,6 +215,20 @@ struct StripHarness {
 };
 
 } // namespace
+
+TEST_CASE("Rig strip: a swipe that is mostly down scrolls by all of it", "[app][rig][qml]") {
+    StripHarness h;
+    h.strip->setWidth(320.0);
+    QQuickItem* const cards = findItem(h.strip, QStringLiteral("rigCards"));
+    REQUIRE(cards != nullptr);
+    REQUIRE(settle([&] { return cards->property("contentWidth").toReal() > 420.0; }));
+    REQUIRE(cards->property("contentX").toReal() == 0.0);
+    const QPointF edge = cards->mapToScene(QPointF(3, 3)); // beside the cards, on no knob
+    QWheelEvent wheel(edge, edge, QPoint(), QPoint(-8, -120), Qt::NoButton, Qt::NoModifier,
+                      Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(&h.window, &wheel);
+    CHECK(cards->property("contentX").toReal() == 60.0);
+}
 
 TEST_CASE("Rig paths card: shows parallel path costs when made and hides when unwanted or bypassed",
           "[app][rig][costs][qml]") {

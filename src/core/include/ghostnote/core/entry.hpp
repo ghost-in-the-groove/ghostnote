@@ -117,7 +117,6 @@ enum class StringProposal : std::uint8_t {
 /// What a note does when the strings that suit it have a note of its chord.
 enum class TakenString : std::uint8_t {
     Avoid,   ///< another string within reach; far from the hand when none is
-    Skip,    ///< the next free string, wherever its fret is
     Regroup, ///< notes of the chord go to other strings, as few as do
     Replace, ///< the note there gives way
 };

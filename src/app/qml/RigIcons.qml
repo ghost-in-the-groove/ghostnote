@@ -27,6 +27,53 @@ QtObject {
     readonly property string reverb: "M2 12h1m3-8v16m4-14v12m4-10v8m4-6v4m4-3v2"
     readonly property string delay: "M3 18V5h3v13m5 0V9h3v9m5 0v-5h3v5"
     readonly property string overdrive: "M2 16h4l4-9h5l4 9h3"
+
+    /// The amplifier circuits, in core's order, with what each plays and its
+    /// picture; and the captures' pictures.
+    readonly property var circuits: ["Chime", "Edge", "Roar", "Bloom", "Forge"]
+    readonly property var circuitHints: [qsTr("Clean"), qsTr("Light crunch"), qsTr("Classic crunch"), qsTr("Lead"), qsTr("High gain")]
+    readonly property var captures: ["American Clean", "British Lead", "Modern High Gain", "Vintage Crunch"]
+    readonly property var captureSkins: ["american", "british", "modern", "sunset"]
+
+    /// The picture of a block of `kind`, but an amplifier's and a capture's,
+    /// which have several.
+    function skin(kind: string): string {
+        switch (kind) {
+        case "compressor":
+            return "comp";
+        case "utility":
+        case "volume":
+        case "octaver":
+            return "boost";
+        case "eq":
+        case "gate":
+        case "limiter":
+            return "eq";
+        case "saturation":
+        case "distortion":
+        case "fuzz":
+            return "red";
+        case "tremolo":
+        case "phaser":
+            return "trem";
+        case "chorus":
+        case "flanger":
+        case "rotary":
+            return "chorus";
+        case "delay":
+        case "reverb":
+        case "cabinet":
+            return kind;
+        case "overdrive":
+            return "pedal";
+        case "input":
+        case "output":
+            return "jack";
+        default:
+            return "filter";
+        }
+    }
+
     readonly property color amber: "#ffbf67"
     readonly property color mint: "#65f0cb"
     readonly property color silver: "#c5cfd5"

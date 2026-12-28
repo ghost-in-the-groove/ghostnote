@@ -15,15 +15,8 @@ namespace ghostnote::core {
 
 namespace {
 
-MeasureBatchPreview makeErrorPreview(MeasureBatchStatus status, std::size_t currentCount,
-                                     bool physicalCopy, std::string summary) {
-    MeasureBatchPreview preview;
-    preview.status = status;
-    preview.currentMeasureCount = currentCount;
-    preview.resultingMeasureCount = currentCount;
-    preview.isPhysicalCopy = physicalCopy;
-    preview.summary = std::move(summary);
-    return preview;
+MeasureBatchPreview makeErrorPreview(MeasureBatchStatus status, std::size_t currentCount) {
+    return {.status = status, .resultingMeasureCount = currentCount};
 }
 
 // Writes in `copy`, a copy of measure `lo` of `staff` after measure `hi`, the
@@ -111,23 +104,16 @@ MeasureBatchPreview previewInsertMeasuresBatch(const Song& song, std::size_t anc
                                                std::size_t maxSongMeasures) {
     const std::size_t current = song.measureCount();
     if (count == 0 || count > kMaxMeasureBatchCount) {
-        return makeErrorPreview(MeasureBatchStatus::InvalidCount, current, false,
-                                "Measure count must be between 1 and " +
-                                    std::to_string(kMaxMeasureBatchCount) + ".");
+        return makeErrorPreview(MeasureBatchStatus::InvalidCount, current);
     }
     if ((current == 0 && anchorMeasure > 0) || (current > 0 && anchorMeasure >= current)) {
-        return makeErrorPreview(MeasureBatchStatus::OutOfRange, current, false,
-                                "Anchor measure is outside the song.");
+        return makeErrorPreview(MeasureBatchStatus::OutOfRange, current);
     }
     if (count > maxSongMeasures || current > maxSongMeasures - count) {
-        return makeErrorPreview(MeasureBatchStatus::ExceedsMeasureLimit, current, false,
-                                "Inserting " + std::to_string(count) +
-                                    " measure(s) would exceed the " +
-                                    std::to_string(maxSongMeasures) + "-measure limit.");
+        return makeErrorPreview(MeasureBatchStatus::ExceedsMeasureLimit, current);
     }
     if (!hasRoomForMeasures(song, count)) {
-        return makeErrorPreview(MeasureBatchStatus::ExceedsMeasureLimit, current, false,
-                                "The song cannot hold that many measures over all its staves.");
+        return makeErrorPreview(MeasureBatchStatus::ExceedsMeasureLimit, current);
     }
 
     MeasureBatchPreview preview;
@@ -136,12 +122,7 @@ MeasureBatchPreview previewInsertMeasuresBatch(const Song& song, std::size_t anc
         (current == 0) ? 0
                        : (side == MeasureInsertSide::Before ? anchorMeasure : anchorMeasure + 1);
     preview.addedMeasures = count;
-    preview.currentMeasureCount = current;
     preview.resultingMeasureCount = current + count;
-    preview.isPhysicalCopy = false;
-    preview.summary = "Insert " + std::to_string(count) + " empty measure(s) " +
-                      std::string(nameOf(side)) + " measure " + std::to_string(anchorMeasure + 1) +
-                      " (resulting total: " + std::to_string(preview.resultingMeasureCount) + ").";
     return preview;
 }
 
@@ -162,47 +143,33 @@ MeasureBatchPreview previewRepeatSelectionMeasures(const Song& song, std::size_t
                                                    std::size_t maxSongMeasures) {
     const std::size_t current = song.measureCount();
     if (current == 0) {
-        return makeErrorPreview(MeasureBatchStatus::EmptySong, current, true,
-                                "Cannot duplicate measures in an empty song.");
+        return makeErrorPreview(MeasureBatchStatus::EmptySong, current);
     }
     if (copyCount == 0 || copyCount > kMaxMeasureBatchCount) {
-        return makeErrorPreview(MeasureBatchStatus::InvalidCount, current, true,
-                                "Copy count must be between 1 and " +
-                                    std::to_string(kMaxMeasureBatchCount) + ".");
+        return makeErrorPreview(MeasureBatchStatus::InvalidCount, current);
     }
 
     const std::size_t lo = std::min(firstMeasure, lastMeasure);
     const std::size_t hi = std::max(firstMeasure, lastMeasure);
     if (hi >= current) {
-        return makeErrorPreview(MeasureBatchStatus::OutOfRange, current, true,
-                                "Selected measures are outside the song.");
+        return makeErrorPreview(MeasureBatchStatus::OutOfRange, current);
     }
 
     const std::size_t spanLen = hi - lo + 1;
     if (current > maxSongMeasures || copyCount > maxSongMeasures / spanLen ||
         spanLen * copyCount > maxSongMeasures - current) {
-        return makeErrorPreview(MeasureBatchStatus::ExceedsMeasureLimit, current, true,
-                                "Repeating the selection " + std::to_string(copyCount) +
-                                    " time(s) would exceed the " + std::to_string(maxSongMeasures) +
-                                    "-measure limit.");
+        return makeErrorPreview(MeasureBatchStatus::ExceedsMeasureLimit, current);
     }
 
     const std::size_t added = spanLen * copyCount;
     if (!hasRoomForMeasures(song, added)) {
-        return makeErrorPreview(MeasureBatchStatus::ExceedsMeasureLimit, current, true,
-                                "The song cannot hold that many measures over all its staves.");
+        return makeErrorPreview(MeasureBatchStatus::ExceedsMeasureLimit, current);
     }
     MeasureBatchPreview preview;
     preview.status = MeasureBatchStatus::Ready;
     preview.insertAt = hi + 1;
     preview.addedMeasures = added;
-    preview.currentMeasureCount = current;
     preview.resultingMeasureCount = current + added;
-    preview.isPhysicalCopy = true;
-    preview.summary = "Insert " + std::to_string(added) + " physical copy measure(s) (" +
-                      std::to_string(copyCount) + "x selection m." + std::to_string(lo + 1) +
-                      "-m." + std::to_string(hi + 1) +
-                      "; total: " + std::to_string(preview.resultingMeasureCount) + ").";
     return preview;
 }
 
@@ -216,8 +183,7 @@ MeasureBatchPlan planRepeatSelectionMeasures(const Song& song, std::size_t first
 MeasureBatchPreview previewDuplicateLastMeasure(const Song& song, std::size_t copyCount,
                                                 std::size_t maxSongMeasures) {
     if (song.measureCount() == 0) {
-        return makeErrorPreview(MeasureBatchStatus::EmptySong, 0, true,
-                                "Cannot duplicate the last measure of an empty song.");
+        return makeErrorPreview(MeasureBatchStatus::EmptySong, 0);
     }
     const std::size_t last = song.measureCount() - 1;
     return previewRepeatSelectionMeasures(song, last, last, copyCount, maxSongMeasures);

@@ -15,6 +15,7 @@
 #include "recording_lane.hpp"
 #include "recording_lane_item.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -57,6 +58,7 @@ using ghostnote::app::RecordingController;
 using ghostnote::app::RecordingLaneView;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::TimeAxis;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::audio::AudioFileFormat;
 using ghostnote::audio::AudioFileSettings;
@@ -101,16 +103,6 @@ QString pathToQString(const std::filesystem::path& path) {
 
 std::string pathToUtf8(const std::filesystem::path& path) {
     return pathToQString(path).toUtf8().toStdString();
-}
-
-template <typename Done>
-bool settle(Done done, int timeoutMs = 15000) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < timeoutMs) {
-        QCoreApplication::processEvents();
-    }
-    return done();
 }
 
 void pump(int ms) {
@@ -1345,8 +1337,7 @@ TEST_CASE("RecordingController loads embedded and linked Guitar Pro recordings a
     }};
     writeStoredZipFile(linkedGp, linkedEntries);
 
-    controller.loadFromGuitarPro(pathToQString(linkedGp));
-    REQUIRE(settle([&] { return !controller.loading(); }));
+    openScore(doc, controller, linkedGp);
     REQUIRE(controller.hasRecording());
     CHECK(controller.error().isEmpty());
     CHECK(controller.resolvedPath() == pathToQString(wavPath));
@@ -1375,8 +1366,7 @@ TEST_CASE("RecordingController loads embedded and linked Guitar Pro recordings a
     }};
     writeStoredZipFile(plainGp, plainEntries);
 
-    controller.loadFromGuitarPro(pathToQString(plainGp));
-    REQUIRE(settle([&] { return !controller.loading(); }));
+    openScore(doc, controller, plainGp);
     CHECK_FALSE(controller.hasRecording());
     CHECK(controller.error().isEmpty());
 }
@@ -1454,8 +1444,6 @@ TEST_CASE("RecordingController preserves intra-measure GP sync points and honors
     ScoreDocument doc;
     RecordingController controller;
     openScore(doc, controller, intraGp);
-    controller.loadFromGuitarPro(pathToQString(intraGp));
-    REQUIRE(settle([&] { return !controller.loading(); }));
     REQUIRE(controller.hasRecording());
     CHECK(controller.error().isEmpty());
     CHECK(controller.settings().syncPoints ==
@@ -1495,15 +1483,15 @@ TEST_CASE("RecordingController preserves intra-measure GP sync points and honors
     writeStoredZipFile(driveRelGp, std::array<std::pair<std::string, std::string>, 1>{
                                        {{"Content/score.gpif", driveRelGpif}}});
 
-    controller.loadFromGuitarPro(pathToQString(driveRelGp));
-    REQUIRE(settle([&] { return !controller.loading(); }));
+    openScore(doc, controller, driveRelGp);
     REQUIRE(controller.hasRecording());
     CHECK(controller.error().isEmpty());
     CHECK(std::filesystem::equivalent(
         std::filesystem::path(controller.resolvedPath().toStdU16String()), wavPath));
 
     // 3. Relative path with an explicit folder ("missing_sub\linked-take.wav") does not
-    //    silently relocate to linked-take.wav beside the .gp score when the folder is missing.
+    //    silently relocate to linked-take.wav beside the .gp score when the folder is missing:
+    //    the score opens without it and says so.
     const std::string explicitFolderGpif = R"(<?xml version="1.0" encoding="utf-8"?>
 <GPIF>
   <Score><Title><![CDATA[Explicit Folder GP]]></Title></Score>
@@ -1531,8 +1519,8 @@ TEST_CASE("RecordingController preserves intra-measure GP sync points and honors
     writeStoredZipFile(explicitFolderGp, std::array<std::pair<std::string, std::string>, 1>{
                                              {{"Content/score.gpif", explicitFolderGpif}}});
 
-    controller.loadFromGuitarPro(pathToQString(explicitFolderGp));
-    REQUIRE(settle([&] { return !controller.loading(); }));
+    openScore(doc, controller, explicitFolderGp);
     CHECK_FALSE(controller.hasRecording());
-    CHECK_FALSE(controller.error().isEmpty());
+    CHECK(controller.error().isEmpty());
+    CHECK(doc.importWarnings().join(QChar(10)).contains(QStringLiteral("not found: left out")));
 }

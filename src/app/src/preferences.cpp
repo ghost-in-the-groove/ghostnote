@@ -70,7 +70,6 @@ QVariant readBack(const Preference& preference, const QVariant& stored) {
 
 QVariantMap describe(const Preference& preference) {
     QVariantMap map{{QStringLiteral("key"), latin1(preference.key)},
-                    {QStringLiteral("section"), latin1(preference.section)},
                     {QStringLiteral("kind"), QString::fromLatin1(kindName(preference.kind))},
                     {QStringLiteral("default"), defaultValue(preference)}};
     if (preference.kind == Kind::Range) {

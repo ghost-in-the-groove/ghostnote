@@ -31,6 +31,7 @@
 #include <initializer_list>
 #include <memory>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -299,6 +300,11 @@ protected:
     void keyPressEvent(QKeyEvent* event) override;
 
 private:
+    /// The notes the keys act on: those selected, else the one in focus.
+    [[nodiscard]] std::vector<core::RollNoteRef> notesForKeys() const;
+    /// Plays `notes` that many ticks later, and that many longer than they sound.
+    void shiftPlayed(std::span<const core::RollNoteRef> notes, int startTicks, int lengthTicks);
+
     struct DragState {
         bool pressed = false;
         bool moved = false;
@@ -315,7 +321,6 @@ private:
         std::optional<NotesLanePlace> targetPlace{};
         core::Fraction targetLength{};
         int targetStartDeltaTicks = 0;
-        int targetAnchorPlayedLength = 0;
         int targetLengthDeltaTicks = 0;
         int anchorOrigLengthTicks = 0;
         NotesLaneDrag preview{};

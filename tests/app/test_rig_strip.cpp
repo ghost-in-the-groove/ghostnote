@@ -19,6 +19,8 @@
 #include "rig_editor.hpp"
 #include "rig_strip.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
+#include "window.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QMetaObject>
@@ -52,6 +54,8 @@ using ghostnote::app::RigStrip;
 using ghostnote::app::rigStrip;
 using ghostnote::app::StripEntry;
 using ghostnote::app::StripSection;
+using ghostnote::app::testing::findItem;
+using ghostnote::app::testing::settle;
 using ghostnote::core::Effect;
 using ghostnote::core::EffectKind;
 using ghostnote::core::Rig;
@@ -215,34 +219,12 @@ TEST_CASE("rig strip: a stretch of paths is one entry with its paths and routers
 
 namespace {
 
-template <typename Done>
-bool settle(Done done, int timeoutMs = 15000) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < timeoutMs) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
-    }
-    return done();
-}
-
 void pump(int ms) {
     QElapsedTimer clock;
     clock.start();
     while (clock.elapsed() < ms) {
         QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
     }
-}
-
-QQuickItem* findItem(QQuickItem* item, const QString& name) {
-    if (item == nullptr || item->objectName() == name) {
-        return item;
-    }
-    for (QQuickItem* child : item->childItems()) {
-        if (QQuickItem* found = findItem(child, name)) {
-            return found;
-        }
-    }
-    return nullptr;
 }
 
 class FakeDevice final : public ghostnote::audio::OutputDevice {

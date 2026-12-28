@@ -13,6 +13,13 @@ writes songs.
 
 ### Interface
 
+- Typing in a filter without accents finds every command, effect, rig, sound and drum:
+  some boxes asked for the accent.
+- With no song open, View ▸ Panels no longer ticks panels that cannot be shown.
+- Settings ▸ Score ▸ Strokes of the playing style shows them: its switch did nothing.
+- A block opened from the rig's quick view or pedalboard has the theme's colours.
+- The measure's popup draws the sixty-fourth of a tempo counted in them, not a quarter.
+- A swipe over the rig's cards that is not quite straight scrolls them by all of it.
 - The menus, made again. There are nine, by what a command changes: File, Edit, View, Note,
   Measure, Track, Layout, Sound and Help. Beside the list, a drawing shows what the row
   under the pointer does: for what writes music, your own measures as they would be left.
@@ -435,6 +442,9 @@ writes songs.
 
 ### Command line
 
+- `meters`, `trainer` and `rigs` hear each instrument as loud as it plays;
+  they measured it as it was recorded.
+- `pitch E4 string 0` is refused, as any string the instrument does not have.
 - `instruments` lists 27 more, and tells that `midi-0` to `midi-127` name any General MIDI
   sound: `add-track midi-104` adds a sitar.
 - A harmonic written `hm=natural` or `hm=artificial`, without its fret, sounds as the
@@ -479,6 +489,10 @@ writes songs.
 
 ### Chat
 
+- Before the chat reads the file of an effect or chain preset, it asks, as for any other
+  file.
+- An edit that changes many measures always says what it was called and what it changed,
+  however long the answer.
 - Undoing a reply that edited notes and removed a track brings the track back as it was
   shown.
 - Tab, Shift+Tab and Escape take the keyboard out of the message.
@@ -493,6 +507,11 @@ writes songs.
 
 ### Files
 
+- On Linux and macOS in a language that writes decimals with a comma, the knobs of a Guitar
+  Pro file's amps and pedals, and the tempos of a MusicXML file, keep their decimals.
+- A shaker, a surdo and the other small percussion come back from a MIDI file as
+  themselves, and read right from Guitar Pro 3 to 5. Exporting to MIDI says what it leaves
+  out of a drum kit.
 - A text tab's "x 4" and "4 times" after a bar line repeat the passage, as "x4" does; a
   half-open hi-hat stays one through a MusicXML file.
 - A piano on one staff comes back from MusicXML as a keyboard, with its pedal and
@@ -653,6 +672,9 @@ writes songs.
 
 ### Notation
 
+- A tie that continues no note, as after a measure left short, is drawn as it is played: a
+  note struck, with its fret number and no arc. One that continues what a measure repeat
+  plays shows its arc on the staff too.
 - Laying out the score is faster, most of all on processors with many cores.
 - On standard notation the caret's frame reaches the notes written over and under the
   staff.
@@ -1068,6 +1090,13 @@ writes songs.
 
 ### Editing
 
+- A note written or moved in the piano roll takes the string the score would choose, near
+  the hand and never one another voice is sounding on.
+- A PDF draws the strokes of the playing style faint, as the screen and an SVG do.
+- `chord --search --min-fret` looks up the neck past the preset's highest fret, and
+  `chord` refuses `--tuning` and `--capo` where it would not have used them.
+- A sideways wheel turns a rig's knob, and an effect's list, both ways.
+- The rig's catalog draws each effect as the board does.
 - The piano roll of a drum track lists the whole kit, so any piece can be written after
   the first; its button folds it to the sounds in use.
 - Changing how loud or how long a tied note plays starts from what it plays, whichever

@@ -16,6 +16,7 @@
 #include <ghostnote/notation/staff_size.hpp>
 #include <ghostnote/notation/svg.hpp>
 
+#include "../common/bravura.hpp"
 #include "bench_songs.hpp"
 #include <catch2/benchmark/catch_benchmark.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -40,18 +41,9 @@ using ghostnote::notation::layoutStaff;
 using ghostnote::notation::layoutSystem;
 using ghostnote::notation::StaffSelection;
 using ghostnote::notation::StaffView;
+using ghostnote::test::bravura;
 
 namespace {
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 // The bytes display lists hold: their vectors by capacity, with what their
 // items hold (onsets, text beyond the small-string buffer, polygon points).

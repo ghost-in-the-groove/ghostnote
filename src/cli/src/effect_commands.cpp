@@ -10,6 +10,7 @@
 #include <ghostnote/audio/reverb.hpp>
 #include <ghostnote/audio/rig.hpp>
 #include <ghostnote/audio/rig_cost.hpp>
+#include <ghostnote/audio/sound_level.hpp>
 #include <ghostnote/audio/wav_reader.hpp>
 #include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/builtin_cabinets.hpp>
@@ -1269,14 +1270,17 @@ int runRigs(bool json, const RigsOptions& options) {
     // The level into each played rig, from what its instrument probes to; and
     // with --clips, what a render of the song makes them clip.
     const audio::Sequence sequence(song);
+    const std::shared_ptr<const audio::SoundBank> bank = audio::levelledBank(nullptr);
     const std::vector<std::optional<audio::InputLevel>> levels =
-        audio::songInputLevels(song, sequence, *audio::builtinBank());
+        audio::songInputLevels(song, sequence, *bank);
     std::vector<audio::RigClips> clipped;
     std::vector<audio::OfflineRenderer::RigCosts> timed;
     if (options.clips || options.measure) {
-        audio::OfflineRenderer renderer(
-            song, sequence,
-            {.sampleRate = options.rate, .captures = audio::namCaptures(), .master = false});
+        audio::OfflineRenderer renderer(song, sequence,
+                                        {.sampleRate = options.rate,
+                                         .bank = bank,
+                                         .captures = audio::namCaptures(),
+                                         .master = false});
         if (options.measure) {
             renderer.measureRigs();
         }

@@ -7,12 +7,12 @@
 #include <ghostnote/notation/staff_layout.hpp>
 #include <ghostnote/notation/tried_marks.hpp>
 
+#include "../common/bravura.hpp"
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <memory>
 #include <set>
 #include <span>
@@ -21,7 +21,6 @@
 
 using namespace ghostnote::core;
 using ghostnote::notation::DisplayList;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::kTriedVoice;
 using ghostnote::notation::layoutPages;
 using ghostnote::notation::markTried;
@@ -29,18 +28,9 @@ using ghostnote::notation::Role;
 using ghostnote::notation::SharedPages;
 using ghostnote::notation::StaffSelection;
 using ghostnote::notation::StaffView;
+using ghostnote::test::bravura;
 
 namespace {
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 Note onString(int string, int fret) {
     return Note{.pitch = Pitch::fromMidi(Tuning::standardGuitar().midiAt(string, fret)),

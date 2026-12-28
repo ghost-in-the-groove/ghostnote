@@ -255,7 +255,7 @@ Item {
             TapHandler { onTapped: list.popup() }
             WheelHandler {
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                onWheel: event => shape.turn(event.angleDelta.y > 0 ? 1 : -1)
+                onWheel: event => shape.turn((event.angleDelta.y || event.angleDelta.x) > 0 ? 1 : -1)
             }
             AppMenu {
                 id: list

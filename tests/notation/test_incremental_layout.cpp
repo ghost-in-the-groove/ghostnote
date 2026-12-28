@@ -9,6 +9,7 @@
 #include <ghostnote/notation/smufl.hpp>
 #include <ghostnote/notation/staff_layout.hpp>
 
+#include "../common/bravura.hpp"
 #include "../common/song_edits.hpp"
 #include "shared_pages.hpp"
 #include <catch2/catch_test_macros.hpp>
@@ -16,6 +17,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <map>
 #include <memory>
 #include <numeric>
 #include <optional>
@@ -40,7 +43,6 @@ using ghostnote::core::Tempo;
 using ghostnote::core::TempoChange;
 using ghostnote::core::Track;
 using ghostnote::notation::DisplayList;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::layoutPages;
 using ghostnote::notation::PageLayoutCache;
 using ghostnote::notation::PageLayoutOptions;
@@ -49,19 +51,10 @@ using ghostnote::notation::SharedPages;
 using ghostnote::notation::StaffSelection;
 using ghostnote::notation::TrackView;
 using ghostnote::notation::test::values;
+using ghostnote::test::bravura;
 using ghostnote::test::edit;
 
 namespace {
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 // A corpus file played through until it has at least `measures` measures, so
 // that its pages hold enough systems to reuse.
@@ -587,6 +580,29 @@ TEST_CASE("A meter edit invalidates the second half of a two-measure simile",
     check();
 }
 
+TEST_CASE("An edit of the music a run of measure repeats plays lays out the tie after them again",
+          "[notation][pages][incremental]") {
+    using namespace ghostnote::core;
+    Song song = quarters(12);
+    Staff& staff = song.track(0).staff(0);
+    for (std::size_t m = 2; m < 8; ++m) {
+        staff.measure(m) = Measure{.repeat = MeasureRepeat::One};
+    }
+    Note& tied = staff.measure(8).voices[0].beats.front().notes.front();
+    tied.pitch = Pitch::fromMidi(63); // the last note of measure 1
+    tied.effects.tiedFromPrevious = true;
+    const auto staves = everyStaff(song);
+    const PageLayoutOptions options{.measuresPerSystem = 1, .credits = false};
+    PageLayoutCache cache;
+    for (const int played : {63, 65, 63}) {
+        CAPTURE(played);
+        staff.measure(1).voices[0].beats.back().notes.front().pitch = Pitch::fromMidi(played);
+        CHECK(values(cache.layout(std::make_shared<const Song>(song), staves, bravura(),
+                                  options)) == layoutPages(song, staves, bravura(), options));
+    }
+    CHECK(cache.lastReuse().measured < song.measureCount());
+}
+
 TEST_CASE("An edit to a tuning change relabels the next one on every view",
           "[notation][pages][incremental]") {
     // ADR-0201: a tuning change is labelled with the strings it tunes to other
@@ -618,6 +634,74 @@ TEST_CASE("An edit to a tuning change relabels the next one on every view",
         CHECK(values(cache.layout(after, staves, bravura(), options)) ==
               layoutPages(*after, staves, bravura(), options));
         CHECK(cache.lastReuse().laidOut < cache.lastReuse().systems);
+    }
+}
+
+TEST_CASE("What the staves read of their track besides its measures lays them out again",
+          "[notation][pages][incremental]") {
+    // Each part the drawing of a staff reads (sameTracks()): one left out of
+    // what the cache compares would hand back the pages of the track as it was.
+    namespace core = ghostnote::core;
+    Song song = *open("gp/band.gp", 24);
+    std::size_t guitar = 0;
+    while (!song.track(guitar).staff(0).isFretted()) {
+        ++guitar;
+    }
+    // A note with no string of its own is drawn where the capo leaves it, and
+    // a track is named beside another.
+    for (Beat& beat : song.track(guitar).staff(0).measure(0).voices[0].beats) {
+        for (Note& note : beat.notes) {
+            note.position.reset();
+        }
+    }
+    const std::size_t tracks[] = {guitar, guitar == 0 ? std::size_t{1} : 0};
+    const auto before = std::make_shared<const Song>(std::move(song));
+    const PageLayoutOptions options{.width = 120.0, .height = 90.0};
+    const std::pair<const char*, std::function<void(Track&)>> changes[] = {
+        {"name", [](Track& track) { track.setName("Another name"); }},
+        {"instrument",
+         [](Track& track) {
+             core::Instrument instrument = track.instrument();
+             instrument.writtenOffset += 2;
+             track = Track(track.name(), std::move(instrument),
+                           std::vector<core::Staff>{track.staff(0)});
+         }},
+        {"playing style",
+         [](Track& track) { track.setPlayingStyle(core::PlayingStyle::PickDown); }},
+        {"clef",
+         [](Track& track) {
+             track.staff(0).setClef(track.staff(0).clef() == core::Clef::Bass ? core::Clef::Treble
+                                                                              : core::Clef::Bass);
+         }},
+        {"tuning",
+         [](Track& track) { track.staff(0).setTuning(*core::Tuning::preset("guitar-drop-d")); }},
+        {"capo",
+         [](Track& track) {
+             track.staff(0).setTuning(track.staff(0).tuning(), track.staff(0).capo() + 1);
+         }},
+    };
+    std::map<std::string, bool> shown;
+    for (const TrackView view : {TrackView::Standard, TrackView::Tablature}) {
+        auto staves = selectTracks(*before, tracks, view);
+        for (StaffSelection& staff : staves) {
+            staff.drawings.playedStrokes = true;
+        }
+        for (const auto& [what, change] : changes) {
+            CAPTURE(what, static_cast<int>(view));
+            Song edited = *before;
+            change(edited.track(guitar));
+            const auto after = std::make_shared<const Song>(std::move(edited));
+            PageLayoutCache cache;
+            (void)cache.layout(before, staves, bravura(), options);
+            const auto pages = layoutPages(*after, staves, bravura(), options);
+            CHECK(values(cache.layout(after, staves, bravura(), options)) == pages);
+            // The change is one the drawing shows, on one of the two views.
+            shown[what] = shown[what] || pages != layoutPages(*before, staves, bravura(), options);
+        }
+    }
+    for (const auto& [what, seen] : shown) {
+        INFO(what);
+        CHECK(seen);
     }
 }
 

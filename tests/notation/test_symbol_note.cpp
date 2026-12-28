@@ -13,12 +13,12 @@
 #include <ghostnote/notation/symbol.hpp>
 #include <ghostnote/notation/symbol_note.hpp>
 
+#include "../common/bravura.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
 #include <array>
 #include <cstddef>
-#include <filesystem>
 #include <functional>
 #include <optional>
 #include <span>
@@ -28,7 +28,6 @@
 using namespace ghostnote::core;
 using ghostnote::notation::caretAt;
 using ghostnote::notation::DisplayList;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::kGuitarRoles;
 using ghostnote::notation::layoutSystem;
 using ghostnote::notation::Point;
@@ -41,18 +40,9 @@ using ghostnote::notation::symbolKind;
 using ghostnote::notation::symbolName;
 using ghostnote::notation::symbolNote;
 using ghostnote::notation::symbolsAt;
+using ghostnote::test::bravura;
 
 namespace {
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 using Change = std::function<void(NoteEffects&, BeatEffects&)>;
 

@@ -20,6 +20,7 @@
 #include "multiband_editor.hpp"
 #include "multiband_items.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "transient_editor.hpp"
 #include "transient_items.hpp"
 #include "utility_items.hpp"
@@ -47,17 +48,8 @@ using ghostnote::app::LevelMeterItem;
 using ghostnote::app::MeterHub;
 using ghostnote::app::meterPointOf;
 using ghostnote::app::ReductionMeterItem;
+using ghostnote::app::testing::settle;
 using ghostnote::audio::MeterPoint;
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 // A device that plays its source only when told to, as the audio thread
 // would, a block at a time.

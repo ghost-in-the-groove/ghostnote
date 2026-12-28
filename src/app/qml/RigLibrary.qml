@@ -5,6 +5,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Dialogs as Dialogs
 import Ghostnote.App
+import "SearchText.js" as SearchText
 
 Popup {
     id: root
@@ -16,18 +17,18 @@ Popup {
     readonly property var models: {
         const list = [];
         if (page === 0) {
-            for (const [i, name] of ["Chime", "Edge", "Roar", "Bloom", "Forge"].entries())
+            for (const [i, name] of RigIcons.circuits.entries())
                 list.push({
                     name: name,
                     skin: name.toLowerCase(),
                     index: i,
-                    hint: [qsTr("Clean"), qsTr("Light crunch"), qsTr("Classic crunch"), qsTr("Lead"), qsTr("High gain")][i]
+                    hint: RigIcons.circuitHints[i]
                 });
         } else if (page === 1) {
-            for (const [i, name] of ["American Clean", "British Lead", "Modern High Gain", "Vintage Crunch"].entries())
+            for (const [i, name] of RigIcons.captures.entries())
                 list.push({
                     name: name,
-                    skin: ["american", "british", "modern", "sunset"][i],
+                    skin: RigIcons.captureSkins[i],
                     hint: qsTr("Choose a NAM file"),
                     index: i
                 });
@@ -36,20 +37,9 @@ Popup {
                 for (const effect of part.kinds) {
                     if (["amp", "capture", "cabinet"].includes(effect.kind))
                         continue;
-                    const color = {
-                        overdrive: "pedal",
-                        distortion: "red",
-                        compressor: "comp",
-                        chorus: "chorus",
-                        reverb: "reverb",
-                        delay: "delay",
-                        eq: "eq",
-                        tremolo: "trem",
-                        volume: "boost"
-                    };
                     list.push({
                         name: effect.name,
-                        skin: color[effect.kind] ?? "filter",
+                        skin: RigIcons.skin(effect.kind),
                         kind: effect.kind,
                         hint: part.title
                     });
@@ -68,8 +58,8 @@ Popup {
         return list;
     }
     readonly property var entries: {
-        const term = search.text.trim().toLowerCase();
-        return models.filter(item => (item.name + " " + item.hint).toLowerCase().includes(term));
+        const term = SearchText.plain(search.text);
+        return models.filter(item => SearchText.plain(item.name + " " + item.hint).includes(term));
     }
     signal portrait(int block, int skin)
     property int pendingSkin: -1

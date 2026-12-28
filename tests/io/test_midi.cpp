@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/io/midi.hpp>
@@ -814,6 +815,37 @@ TEST_CASE("MIDI export gives drums channel 10 and skips it for other tracks", "[
     REQUIRE(imported.has_value());
     REQUIRE(imported->song.trackCount() == 11);
     CHECK(imported->song.track(10).instrument().kind == InstrumentKind::Percussion);
+}
+
+TEST_CASE("MIDI keeps a drum stroke that General MIDI has a key for", "[io][midi][drums]") {
+    // A shaker sounds key 70 and a surdo key 41; each has a key of its own (ADR-0470).
+    using ghostnote::core::drumNote;
+    Song song;
+    song.appendMeasures(1);
+    song.addTrack(presetTrack("drum-kit"));
+    const Duration quarter(NoteValue::Quarter);
+    song.track(0).staff(0).measure(0).voices[0].beats = {
+        Beat{.duration = quarter, .notes = {drumNote(82)}},
+        Beat{.duration = quarter, .notes = {drumNote(86)}},
+        Beat{.duration = quarter, .notes = {drumNote(38)}},
+        Beat{.duration = quarter, .notes = {drumNote(91)}}};
+    const auto exported = exportMidi(song);
+    CHECK(exported.data.contains(bytes({0x99, 82, 80})));
+    CHECK_FALSE(exported.data.contains(bytes({0x99, 70, 80})));
+    // A rimshot has none: it is written as the key it sounds, and that is told.
+    CHECK(std::ranges::any_of(ghostnote::core::toStrings(exported.warnings), [](const auto& loss) {
+        return loss.contains("drum strokes written as the key they sound");
+    }));
+
+    const auto imported = importMidi(bytesOf(exported.data));
+    REQUIRE(imported.has_value());
+    const auto& beats = imported->song.track(0).staff(0).measure(0).voices[0].beats;
+    REQUIRE(beats.size() == 4);
+    CHECK(ghostnote::core::drumId(beats[0].notes.at(0)) == 82);
+    CHECK(beats[0].notes[0].pitch == drumNote(82).pitch);
+    CHECK(ghostnote::core::drumId(beats[1].notes.at(0)) == 86);
+    CHECK(ghostnote::core::drumId(beats[2].notes.at(0)) == 38);
+    CHECK(ghostnote::core::drumId(beats[3].notes.at(0)) == 40);
 }
 
 TEST_CASE("MIDI export warns that drum tracks with different mixes share channel 10",

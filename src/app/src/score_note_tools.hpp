@@ -6,6 +6,10 @@
 #include <QtQml/qqmlregistration.h>
 
 namespace ghostnote::app {
+/// The name of the note at `ref` as its staff writes it: by the instrument's
+/// transposition and under an octave line.
+[[nodiscard]] QString writtenName(const core::Song& song, const core::RollNoteRef& ref);
+
 class ScoreNotePicker : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -56,6 +60,5 @@ public:
     Q_INVOKABLE QVariantMap drag(ScoreDocument* document, int page, QPointF from, QPointF to,
                                  bool vertical, bool apply, bool copy = false,
                                  bool chord = false) const;
-    Q_INVOKABLE QString description(ScoreDocument* document, int page, QPointF point) const;
 };
 } // namespace ghostnote::app

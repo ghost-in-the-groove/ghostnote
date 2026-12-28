@@ -7,6 +7,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Ghostnote.App
+import "SearchText.js" as SearchText
 
 AppDialog {
     id: root
@@ -79,7 +80,7 @@ AppDialog {
                 Layout.minimumWidth: 0
                 placeholderText: qsTr("Find a command or shortcut")
                 Accessible.name: placeholderText
-                readonly property string query: text.trim().toLowerCase()
+                readonly property string query: SearchText.plain(text)
             }
             PlainLabel {
                 Layout.fillWidth: true
@@ -107,7 +108,7 @@ AppDialog {
             model: FoundRows {
                 key: "at"
                 rows: !search.query ? root.rows : root.rows.filter(line =>
-                    (line.group + " " + line.what + " " + line.keys.join(" ")).toLowerCase().includes(search.query))
+                    SearchText.plain(line.group + " " + line.what + " " + line.keys.join(" ")).includes(search.query))
                 onPlacesChanged: list.positionViewAtBeginning()
             }
             reuseItems: true
@@ -165,7 +166,7 @@ AppDialog {
                                 implicitHeight: 22
                                 radius: Theme.radiusSmall
                                 readonly property bool matched: search.query.length > 0
-                                    && key.modelData.toLowerCase().includes(search.query)
+                                    && SearchText.plain(key.modelData).includes(search.query)
                                 color: matched ? Theme.accentWash : Theme.hover
                                 border.color: matched ? Theme.accentInk : Theme.line
 

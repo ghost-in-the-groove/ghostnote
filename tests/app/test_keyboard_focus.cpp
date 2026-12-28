@@ -5,6 +5,7 @@
 #include "document_set.hpp"
 #include "panel_layout.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "tab_order.hpp"
 #include "tempo_map_view.hpp"
 #include <QCoreApplication>
@@ -50,16 +51,7 @@ using ghostnote::app::PanelLayout;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::TabOrder;
 using ghostnote::app::TempoMapModel;
-
-template <typename Done>
-bool settle(Done done, int timeoutMs = 15000) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < timeoutMs) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-    return done();
-}
+using ghostnote::app::testing::settle;
 
 // Longer than any popup takes to show or to fade out.
 void letPopupsFinish() {

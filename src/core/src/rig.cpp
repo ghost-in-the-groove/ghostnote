@@ -1160,23 +1160,33 @@ std::unique_ptr<Command> addRigBlock(const Song& song, std::size_t track, RigId 
     return edited(track, std::move(found.rigs), std::string(edit_names::kAddBlock));
 }
 
+namespace {
+
+// Drops what names the parameters of `block`, the macros' targets and the
+// snapshots' values, and the snapshots' switches of it with `switches`.
+void forgetRigBlock(Rig& rig, RigBlockId block, bool switches) {
+    const auto itsOwn = [block](const auto& named) {
+        return named.block == block;
+    };
+    for (RigMacro& macro : rig.macros) {
+        std::erase_if(macro.targets, itsOwn);
+    }
+    for (RigSnapshot& snapshot : rig.snapshots) {
+        std::erase_if(snapshot.values, itsOwn);
+        if (switches) {
+            std::erase_if(snapshot.switches, itsOwn);
+        }
+    }
+}
+
+} // namespace
+
 std::unique_ptr<Command> removeRigBlock(const Song& song, std::size_t track, RigId rig,
                                         RigBlockId block) {
     FoundRig found = rigsWith(song, track, rig);
     Rig& target = found.rig();
     takeOutRigBlock(target, blockAt(target, block));
-    // What names the block goes with it: the macros' targets, the snapshots'
-    // values and switches.
-    for (RigMacro& macro : target.macros) {
-        std::erase_if(macro.targets,
-                      [block](const MacroTarget& held) { return held.block == block; });
-    }
-    for (RigSnapshot& snapshot : target.snapshots) {
-        std::erase_if(snapshot.values,
-                      [block](const SnapshotValue& value) { return value.block == block; });
-        std::erase_if(snapshot.switches,
-                      [block](const SnapshotSwitch& entry) { return entry.block == block; });
-    }
+    forgetRigBlock(target, block, true);
     return edited(track, std::move(found.rigs), std::string(edit_names::kRemoveBlock));
 }
 
@@ -2241,20 +2251,8 @@ std::unique_ptr<Command> changeRigBlockKind(const Song& song, std::size_t track,
     held.effect = std::move(effect);
     held.follows.clear();
     held.files.clear();
-    // What names the old kind's parameters goes; a snapshot's switch stays
-    // where the new kind has one.
-    for (RigMacro& macro : target.macros) {
-        std::erase_if(macro.targets,
-                      [block](const MacroTarget& target_) { return target_.block == block; });
-    }
-    for (RigSnapshot& snapshot : target.snapshots) {
-        std::erase_if(snapshot.values,
-                      [block](const SnapshotValue& value) { return value.block == block; });
-        if (!rigBlockSwitches(kind)) {
-            std::erase_if(snapshot.switches,
-                          [block](const SnapshotSwitch& each) { return each.block == block; });
-        }
-    }
+    // A snapshot's switch stays where the new kind has one.
+    forgetRigBlock(target, block, !rigBlockSwitches(kind));
     return edited(track, std::move(found.rigs), std::string(edit_names::kChangeBlockKind));
 }
 

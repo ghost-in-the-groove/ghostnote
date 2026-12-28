@@ -23,29 +23,6 @@ namespace {
 using core::Effect;
 using core::EffectKind;
 
-/// What a Guitar Pro effect id says it is.
-enum class Role : std::uint8_t {
-    Ignored,
-    Amp,
-    Overdrive,
-    Distortion,
-    Fuzz,
-    GraphicEq,
-    PedalEq,
-    Compressor,
-    Gate,
-    Chorus,
-    Flanger,
-    Phaser,
-    Tremolo,
-    Rotary,
-    Wah,
-    Volume,
-    Delay,
-    Reverb,
-    Unknown,
-};
-
 std::string lower(std::string_view text) {
     std::string out(text);
     for (char& c : out) {
@@ -65,48 +42,50 @@ bool has(const std::string& name, std::string_view part) {
     return name.contains(part);
 }
 
-Role roleOf(std::string_view id) {
-    const std::string name = nameOf(id);
-    // The input's own level and pan: the track's fader says the same.
-    if (has(name, "volumeandpan")) {
-        return Role::Ignored;
-    }
+/// The input's own level and pan, which the track's fader says too.
+bool isInputFader(std::string_view id) {
+    return has(nameOf(id), "volumeandpan");
+}
+
+bool isGraphicEq(std::string_view id) {
+    return has(nameOf(id), "graphiceq");
+}
+
+/// The effect a Guitar Pro id names; none for one with no counterpart.
+std::optional<EffectKind> kindOf(std::string_view id) {
     // Amplifiers are the A category: combos and stacks.
     if (id.size() > 1 && id[0] == 'A' && std::isdigit(static_cast<unsigned char>(id[1])) != 0) {
-        return Role::Amp;
+        return EffectKind::Amp;
     }
-    constexpr std::array<std::pair<std::string_view, Role>, 15> kByName{{
-        {"overdrive", Role::Overdrive},
-        {"distortion", Role::Distortion},
-        {"fuzz", Role::Fuzz},
-        {"graphiceq", Role::GraphicEq},
-        {"rotary", Role::Rotary},
-        {"leslie", Role::Rotary},
-        {"reverb", Role::Reverb},
-        {"chorus", Role::Chorus},
-        {"flanger", Role::Flanger},
-        {"phaser", Role::Phaser},
-        {"tremolo", Role::Tremolo},
-        {"wah", Role::Wah},
-        {"gate", Role::Gate},
-        {"delay", Role::Delay},
-        {"echo", Role::Delay},
-    }};
-    for (const auto& [part, role] : kByName) {
+    // The first part that the name has.
+    constexpr auto kByName = std::to_array<std::pair<std::string_view, EffectKind>>({
+        {"overdrive", EffectKind::Overdrive},
+        {"distortion", EffectKind::Distortion},
+        {"fuzz", EffectKind::Fuzz},
+        {"graphiceq", EffectKind::Equalizer},
+        {"rotary", EffectKind::Rotary},
+        {"leslie", EffectKind::Rotary},
+        {"reverb", EffectKind::Reverb},
+        {"chorus", EffectKind::Chorus},
+        {"flanger", EffectKind::Flanger},
+        {"phaser", EffectKind::Phaser},
+        {"tremolo", EffectKind::Tremolo},
+        {"wah", EffectKind::Wah},
+        {"gate", EffectKind::Gate},
+        {"delay", EffectKind::Delay},
+        {"echo", EffectKind::Delay},
+        {"dynamic", EffectKind::Compressor},
+        {"compressor", EffectKind::Compressor},
+        {"volume", EffectKind::Volume},
+        {"eq", EffectKind::Equalizer},
+    });
+    const std::string name = nameOf(id);
+    for (const auto& [part, kind] : kByName) {
         if (has(name, part)) {
-            return role;
+            return kind;
         }
     }
-    if (has(name, "dynamic") || has(name, "compressor")) {
-        return Role::Compressor;
-    }
-    if (has(name, "volume")) {
-        return Role::Volume;
-    }
-    if (has(name, "eq")) {
-        return Role::PedalEq;
-    }
-    return Role::Unknown;
+    return std::nullopt;
 }
 
 /// Space-separated decimals, those that read.
@@ -143,8 +122,8 @@ bool flat(std::span<const double> values) {
 
 /// The values of an equaliser that are its bands: a graphic one's follow two
 /// leading values and come before its gain, a pedal's come before its level.
-std::span<const double> bandsOf(Role role, const std::vector<double>& values) {
-    if (role == Role::GraphicEq) {
+std::span<const double> bandsOf(std::string_view id, const std::vector<double>& values) {
+    if (isGraphicEq(id)) {
         return values.size() > 3 ? std::span<const double>(values).subspan(2, values.size() - 3)
                                  : std::span<const double>();
     }
@@ -244,26 +223,12 @@ std::vector<Effect> top30(std::span<const double> values) {
     return chain;
 }
 
-/// The effects `role` reads as, with the settings Guitar Pro's values give
-/// them (ADR-0433); none for an effect that is heard as if it were not there.
-std::vector<Effect> effectsOf(Role role, std::string_view id, const std::vector<double>& values) {
-    const auto simple = [](EffectKind kind) {
-        return std::vector<Effect>{Effect::of(kind)};
-    };
-    const auto pedal = [&](EffectKind kind) {
-        Effect effect = Effect::of(kind);
-        if (!values.empty()) {
-            setScaled(effect, core::DrivePedalParameter::kDrive, values[0]);
-        }
-        if (id == "E03_OverdriveScreamer" && values.size() == 3) {
-            setScaled(effect, core::DrivePedalParameter::kTone, values[1]);
-            effect.values[core::DrivePedalParameter::kLevel] =
-                hundredths(24.0 * (unit(values[2]) - 0.5));
-        }
-        return std::vector<Effect>{std::move(effect)};
-    };
-    switch (role) {
-    case Role::Amp: {
+/// The effects that `kind`, which `id` names, reads as, with the settings Guitar
+/// Pro's values give them (ADR-0433); none for an equaliser at rest or one unknown.
+std::vector<Effect> effectsOf(EffectKind kind, std::string_view id,
+                              const std::vector<double>& values) {
+    switch (kind) {
+    case EffectKind::Amp: {
         if (id == "A01_ComboTop30" && values.size() == 8) {
             return top30(values);
         }
@@ -275,13 +240,29 @@ std::vector<Effect> effectsOf(Role role, std::string_view id, const std::vector<
         // The cabinet is the amp's speaker: no file, as GP's responses are not ours.
         return {std::move(amp), Effect::of(EffectKind::Cabinet)};
     }
-    case Role::Overdrive:
-        return pedal(EffectKind::Overdrive);
-    case Role::Distortion:
-        return pedal(EffectKind::Distortion);
-    case Role::Fuzz:
-        return pedal(EffectKind::Fuzz);
-    case Role::GraphicEq: {
+    case EffectKind::Overdrive:
+    case EffectKind::Distortion:
+    case EffectKind::Fuzz: {
+        Effect effect = Effect::of(kind);
+        if (!values.empty()) {
+            setScaled(effect, core::DrivePedalParameter::kDrive, values[0]);
+        }
+        if (id == "E03_OverdriveScreamer" && values.size() == 3) {
+            setScaled(effect, core::DrivePedalParameter::kTone, values[1]);
+            effect.values[core::DrivePedalParameter::kLevel] =
+                hundredths(24.0 * (unit(values[2]) - 0.5));
+        }
+        return {std::move(effect)};
+    }
+    case EffectKind::Equalizer: {
+        if (!isGraphicEq(id)) {
+            // The seven-band pedal: seven bands, then a level.
+            if (values.size() != kPedalBands.size() + 1 || !id.contains("GEq")) {
+                return {};
+            }
+            std::optional<Effect> eq = equaliserOf(kPedalBands, values, 15.0);
+            return eq ? std::vector<Effect>{std::move(*eq)} : std::vector<Effect>{};
+        }
         // Two leading values, the bands, then the gain.
         const std::size_t bands = values.size() >= 2 ? values.size() - 3 : 0;
         const std::span<const double> centres = bands == kFifteenBands.size()
@@ -300,44 +281,15 @@ std::vector<Effect> effectsOf(Role role, std::string_view id, const std::vector<
         }
         return eq ? std::vector<Effect>{std::move(*eq)} : std::vector<Effect>{};
     }
-    case Role::PedalEq: {
-        // The seven-band pedal: seven bands, then a level.
-        if (values.size() == kPedalBands.size() + 1 && id.contains("GEq")) {
-            std::optional<Effect> eq = equaliserOf(kPedalBands, values, 15.0);
-            return eq ? std::vector<Effect>{std::move(*eq)} : std::vector<Effect>{};
-        }
-        return {};
-    }
-    case Role::Compressor:
-        return simple(EffectKind::Compressor);
-    case Role::Gate:
-        return simple(EffectKind::Gate);
-    case Role::Chorus:
-        return simple(EffectKind::Chorus);
-    case Role::Flanger:
-        return simple(EffectKind::Flanger);
-    case Role::Phaser:
-        return simple(EffectKind::Phaser);
-    case Role::Tremolo:
+    case EffectKind::Tremolo:
         if (id == "E23_TremoloOpto" && values.size() == 2) {
             return {opticalTremolo(values[0], values[1])};
         }
-        return simple(EffectKind::Tremolo);
-    case Role::Rotary:
-        return simple(EffectKind::Rotary);
-    case Role::Wah:
-        return simple(EffectKind::Wah);
-    case Role::Volume:
-        return simple(EffectKind::Volume);
-    case Role::Delay:
-        return simple(EffectKind::Delay);
-    case Role::Reverb:
-        return simple(EffectKind::Reverb);
-    case Role::Ignored:
-    case Role::Unknown:
+        break;
+    default:
         break;
     }
-    return {};
+    return {Effect::of(kind)};
 }
 
 } // namespace
@@ -346,11 +298,11 @@ std::optional<core::Rig> legacyRig(const std::string& label) {
     // GP5.1 stores a category and preset name. Use native defaults only
     // when the label identifies a processor. No numeric preset table is
     // shared by all installations.
-    if (label.empty()) {
+    const std::optional<EffectKind> kind = kindOf(label);
+    if (!kind || isInputFader(label)) {
         return std::nullopt;
     }
-    const auto role = roleOf(label);
-    auto effects = effectsOf(role, label, {});
+    auto effects = effectsOf(*kind, label, {});
     if (effects.empty()) {
         return std::nullopt;
     }
@@ -390,18 +342,16 @@ SoundRig readChain(pugi::xml_node chain, std::string name, bool master) {
         if (id.empty()) {
             continue; // an empty slot of the chain
         }
-        const Role role = roleOf(id);
-        if (role == Role::Ignored || (master && role == Role::Volume)) {
+        const std::optional<EffectKind> kind = kindOf(id);
+        if (isInputFader(id) || (master && kind == EffectKind::Volume)) {
             continue;
         }
         const std::vector<double> values = decimals(node.child("Parameters").text().as_string());
-        std::vector<Effect> effects = effectsOf(role, id, values);
+        std::vector<Effect> effects = kind ? effectsOf(*kind, id, values) : std::vector<Effect>{};
         if (effects.empty()) {
             // An equaliser at rest is heard as if it were not there; any other
             // effect with no counterpart is a loss.
-            const bool lost =
-                role == Role::Unknown || ((role == Role::GraphicEq || role == Role::PedalEq) &&
-                                          !flat(bandsOf(role, values)));
+            const bool lost = kind != EffectKind::Equalizer || !flat(bandsOf(id, values));
             if (lost && std::ranges::find(read.dropped, id) == read.dropped.end()) {
                 read.dropped.push_back(id);
             }

@@ -10,9 +10,8 @@
 #include "compressor_editor.hpp"
 #include "effect_chain_editor.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
-#include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QObject>
 #include <QString>
 #include <catch2/catch_approx.hpp>
@@ -29,6 +28,7 @@ using Catch::Approx;
 using ghostnote::app::CompressorEditor;
 using ghostnote::app::EffectChainEditor;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::core::ChainPlace;
 using P = ghostnote::core::CompressorParameter;
@@ -54,16 +54,6 @@ struct CompressorRig {
         return score.song()->effects(ChainPlace::ofTrack(0))[0].values;
     }
 };
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 } // namespace
 

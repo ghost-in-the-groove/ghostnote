@@ -13,9 +13,8 @@
 #include "rig_strip.hpp"
 #include "saturation_split_editor.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
-#include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QString>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -31,6 +30,7 @@ using ghostnote::app::EffectChainEditor;
 using ghostnote::app::RigEditor;
 using ghostnote::app::SaturationSplitEditor;
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 using ghostnote::core::ChainPlace;
 using P = ghostnote::core::SaturationParameter;
@@ -60,16 +60,6 @@ struct SaturationRig {
 
     [[nodiscard]] const std::vector<double>& values() const {
         return score.song()->effects(ChainPlace::ofTrack(0))[0].values;
-    }
-
-    template <typename Done>
-    static bool settle(Done done) {
-        QElapsedTimer clock;
-        clock.start();
-        while (!done() && clock.elapsed() < 15000) {
-            QCoreApplication::processEvents();
-        }
-        return done();
     }
 };
 
@@ -225,7 +215,7 @@ TEST_CASE("Saturation splits: the wheel and the keys settle into one step",
     const double expected = was * std::pow(2.0, 1.9 / 12.0);
     CHECK(view.highSplit() == Approx(expected).epsilon(0.01));
     CHECK(rig.score.undoName() == before);
-    REQUIRE(SaturationRig::settle([&] { return view.held() < 0; }));
+    REQUIRE(settle([&] { return view.held() < 0; }));
     CHECK(rig.values()[P::kHighSplit] == Approx(expected).epsilon(0.01));
     CHECK(rig.score.undoName() == ScoreDocument::tr("Change effect"));
     rig.score.undo(); // the three moves were one step
@@ -300,7 +290,7 @@ TEST_CASE(
     SaturationSplitEditor view;
     view.setEditor(&editor);
     REQUIRE(view.active());
-    REQUIRE(SaturationRig::settle([&] { return view.bands() == 3; }));
+    REQUIRE(settle([&] { return view.bands() == 3; }));
     // The spectrum under the splits is that of the block's own points.
     CHECK(editor.meterPoint(QStringLiteral("track:0"), QStringLiteral("before")) ==
           QStringLiteral("track:0:rig:%1:before:%2").arg(editor.rigId()).arg(editor.openId()));

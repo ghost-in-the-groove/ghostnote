@@ -4,6 +4,7 @@
 // (fretted/keyboard add, replace, remove, tie cleanup, percussion no-op, undo/redo)
 // (ADR-0378, ADR-0497).
 #include <ghostnote/audio/sequence.hpp>
+#include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/edit_session.hpp>
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/instrument.hpp>
@@ -18,6 +19,7 @@
 #include "instrument_view_item.hpp"
 #include "lower_panel.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include <QColor>
 #include <QCoreApplication>
@@ -51,6 +53,7 @@ using ghostnote::app::InstrumentView;
 using ghostnote::app::InstrumentViewKind;
 using ghostnote::app::ScoreDocument;
 using ghostnote::app::TimeAxis;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 
 bool sendMousePress(QQuickItem& item, const QPointF& pos, Qt::MouseButton button) {
@@ -67,16 +70,6 @@ bool hasInk(const QImage& image, QRgb background) {
         }
     }
     return false;
-}
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
 }
 
 void pump(int ms) {
@@ -540,6 +533,29 @@ TEST_CASE("CaretEditor: a key pressed on a neck shown as a keyboard is written o
     CHECK(written() == Notes{{2, 6, 65}});
     press(20); // no string goes so low
     CHECK(written() == Notes{{2, 6, 65}});
+}
+
+TEST_CASE("CaretEditor: a key pressed goes where the hand is, as a note written there",
+          "[app][instrument_view]") {
+    // ADR-0503: after a note at the ninth fret, D4 is not down at the third of the second string.
+    namespace core = ghostnote::core;
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    core::Song working = *doc.song();
+    working.track(0).staff(0).measure(0).voices[0].beats = {
+        core::Beat{.duration = core::Duration(core::NoteValue::Quarter),
+                   .notes = {core::Note{.pitch = core::Pitch::fromMidi(64),
+                                        .position = core::FretPosition{.string = 3, .fret = 9}}}}};
+    REQUIRE(doc.executeEdit(core::replaceMeasures(*doc.song(), working, "Notes")));
+    REQUIRE(loaded.laidOut());
+    doc.caretToNote(0, 0, 0, 0, 1, 2);
+    loaded.editor.toggleInstrumentNote(0, -1, 62);
+    REQUIRE(loaded.laidOut());
+    const auto& beats = doc.song()->track(0).staff(0).measure(0).voices[0].beats;
+    REQUIRE(beats.size() >= 2);
+    REQUIRE(beats[1].notes.size() == 1);
+    CHECK(int{beats[1].notes[0].position->string} == 3);
+    CHECK(int{beats[1].notes[0].position->fret} == 7);
 }
 
 TEST_CASE("InstrumentView: other strings forget the place under the pointer, and keep their name "

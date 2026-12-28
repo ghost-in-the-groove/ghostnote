@@ -4,13 +4,14 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import Ghostnote.App
+import "SearchText.js" as SearchText
 
 ColumnLayout {
     id: root
     required property AudioController playback
-    readonly property string query: search.text.trim().toLowerCase()
+    readonly property string query: SearchText.plain(search.text)
     readonly property var matches: query.length === 0 ? discovery.entries
-        : discovery.entries.filter(entry => entry.path.toLowerCase().includes(query))
+        : discovery.entries.filter(entry => SearchText.plain(entry.path).includes(query))
 
     LibraryDiscovery {
         id: discovery

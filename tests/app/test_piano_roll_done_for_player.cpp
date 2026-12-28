@@ -42,6 +42,7 @@
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -200,7 +201,8 @@ TEST_CASE("Piano roll done for the player: string and fret chosen and manual cho
 
     //    (b) velocity & played timing edits;
     doc.setRollNoteVelocity(0, 0, 0, 0, 0, 0, 108);
-    doc.setRollNoteTiming(0, 0, 0, 0, 0, 0, 24, 420);
+    const std::pair timed{RollNoteRef{}, NoteTiming{.startOffset = 24, .playedLength = 420}};
+    doc.applyRollTimings({&timed, 1}, QStringLiteral("Change note timing"));
     REQUIRE(loaded.laidOut());
     {
         const Note& note = doc.song()->track(0).staff(0).measure(0).voices[0].beats[0].notes[0];
@@ -319,7 +321,8 @@ TEST_CASE("Piano roll done for the player: ties, rests, and beams written and ma
     doc.resizeRollNote(0, 0, 0, 0, 1, 0, 1, 8);
     REQUIRE(loaded.laidOut());
     CHECK(doc.rollLastDuration() == Duration(NoteValue::Eighth));
-    doc.addRollNoteAt(0, 0, 0, 0, 3, 8, 66);
+    // A note the hand holds on the string of the one before: a tie joins one string.
+    doc.addRollNoteAt(0, 0, 0, 0, 3, 8, 63);
     REQUIRE(loaded.laidOut());
     {
         const std::shared_ptr<const DisplayList> page0 = doc.page(0);

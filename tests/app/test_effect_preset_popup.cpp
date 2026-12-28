@@ -5,9 +5,9 @@
 #include "effect_chain_editor.hpp"
 #include "effect_preset_store.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include "songs_to_edit.hpp"
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QMetaObject>
 #include <QObject>
@@ -25,21 +25,10 @@
 
 using ghostnote::app::EffectChainEditor;
 using ghostnote::app::EffectPresetStore;
+using ghostnote::app::testing::settle;
 using ghostnote::app::testing::SongToEdit;
 
-namespace {
-
-template <typename Done>
-bool settle(Done done, int timeoutMs = 15000) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < timeoutMs) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-    return done();
-}
-
-} // namespace
+namespace {} // namespace
 
 TEST_CASE("effect presets: the popup asks before a file is deleted or written over",
           "[app][effects][presets]") {

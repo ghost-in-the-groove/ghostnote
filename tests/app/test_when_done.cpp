@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "settle.hpp"
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QFuture>
 #include <QObject>
 #include <QPromise>
@@ -15,6 +15,7 @@
 #include <string>
 
 using ghostnote::app::whenDone;
+using ghostnote::app::testing::settle;
 
 namespace {
 
@@ -34,16 +35,6 @@ std::string messageOf(const std::exception_ptr& failure) {
 }
 
 // Processes events until `done` holds or a second has gone by.
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
-
 } // namespace
 
 TEST_CASE("whenDone hands over a job that has already finished from the event loop",

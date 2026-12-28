@@ -19,7 +19,7 @@ Rectangle {
     signal foldRequested
 
     function change(offset: int) {
-        const count = look.circuits.length;
+        const count = RigIcons.circuits.length;
         editor.setCircuit(look.block, (look.circuit + offset + count) % count);
     }
 
@@ -92,7 +92,7 @@ Rectangle {
                 id: picker
                 MenuRows {
                     menu: picker
-                    model: root.circuit ? root.look.circuits : []
+                    model: root.circuit ? RigIcons.circuits : []
                     delegate: AppMenuItem {
                         required property string modelData
                         required property int index
@@ -143,7 +143,7 @@ Rectangle {
             width: Math.max(0, actions.x - parent.x - x - 10)
             anchors.verticalCenter: parent.verticalCenter
             leftPadding: 6
-            text: root.circuit ? [qsTr("Clean"), qsTr("Light crunch"), qsTr("Classic crunch"), qsTr("Lead"), qsTr("High gain")][root.look.circuit] : root.look.file || root.look.name
+            text: root.circuit ? RigIcons.circuitHints[root.look.circuit] : root.look.file || root.look.name
             elide: Text.ElideRight
             font.pixelSize: 12
             color: RigIcons.silver

@@ -35,6 +35,7 @@
 #include <cstdint>
 #include <format>
 #include <functional>
+#include <map>
 #include <optional>
 #include <set>
 #include <span>
@@ -229,6 +230,62 @@ core::Track guitarWith(std::string name, std::optional<core::Tuning> tuning, int
     return track;
 }
 
+// Layout settings, a recording and a rig with no member left as it starts.
+core::LayoutSettings chosenLayout() {
+    return {.paperWidth = 215.9,
+            .paperHeight = 279.4,
+            .staffSpace = 1.5,
+            .margin = 12.0,
+            .density = 120,
+            .staffDistance = 5.0,
+            .staffInkGap = 1.5,
+            .systemDistance = 8.0,
+            .systemInkGap = 2.5,
+            .lastSystemFill = 0.8};
+}
+
+core::RecordingAttachment tapedTake() {
+    core::RecordingAttachment take{
+        .path = "take.wav",
+        .volume = 0.5,
+        .muted = true,
+        .followsPlayOrder = true,
+        .referenceA4Hz = 442.0,
+        .syncPoints = {{.recordingSeconds = 0.25},
+                       {.measure = 1, .recordingSeconds = 2.5, .position = 0.5, .occurrence = 1}}};
+    take.sha256.fill(7);
+    return take;
+}
+
+core::Rig wiredRig() {
+    using core::UtilityParameter;
+    const core::Effect utility = gain(-3.0);
+    return {.id = 1,
+            .name = "Wired",
+            .blocks = {{.id = 1, .effect = utility, .from = {core::RigCable::ofInput()}},
+                       {.id = 2,
+                        .effect = utility,
+                        .from = {core::RigCable::ofBlock(1)},
+                        .at = core::BoardCell{.x = 2, .y = 1},
+                        .follows = {{.parameter = UtilityParameter::kWidth,
+                                     .source = core::LaneSource::Wah}}}},
+            .nextBlock = 3,
+            .trim = -3.0,
+            .macros = {{.slot = 1,
+                        .name = "Level",
+                        .value = 0.25,
+                        .targets = {{.block = 1,
+                                     .parameter = UtilityParameter::kMonoBelow,
+                                     .from = 20.0,
+                                     .to = 200.0}},
+                        .changes = {{.measure = 1, .value = 1.0}}}},
+            .snapshots = {{.slot = 1,
+                           .name = "Solo",
+                           .values = {{.block = 1, .value = 6.0}},
+                           .macros = {{.macro = 1, .value = 0.5}},
+                           .switches = {{.block = 2, .bypassed = true}}}}};
+}
+
 // Adds a track whose first measure has one quarter note, so that writers that
 // leave empty tracks out still have it.
 void addTrackWithNote(Song& song, core::Track track) {
@@ -406,26 +463,17 @@ const std::vector<Feature>& kFeatures() {
         }
         push(songFeature(
             "named loop", {"loop"},
-            [](Song& song) { song.setLoops({NamedLoop{.name = "Verse", .first = 0, .last = 1}}); },
+            [](Song& song) { song.setLoops({NamedLoop{.name = "Verse", .first = 1, .last = 1}}); },
             [](const Song& song) {
-                return song.loops().size() == 1 && song.loops()[0].name == "Verse";
+                return song.loops().size() == 1 &&
+                       song.loops()[0] == NamedLoop{.name = "Verse", .first = 1, .last = 1};
             }));
 
         // Layout.
         push(songFeature(
             "layout settings", {"layout", "page"},
-            [](Song& song) {
-                song.setLayoutSettings(LayoutSettings{.paperWidth = 215.9,
-                                                      .paperHeight = 279.4,
-                                                      .density = 120,
-                                                      .lastSystemFill = 0.8});
-            },
-            [](const Song& song) {
-                return song.layoutSettings() == LayoutSettings{.paperWidth = 215.9,
-                                                               .paperHeight = 279.4,
-                                                               .density = 120,
-                                                               .lastSystemFill = 0.8};
-            }));
+            [](Song& song) { song.setLayoutSettings(chosenLayout()); },
+            [](const Song& song) { return song.layoutSettings() == chosenLayout(); }));
         push(songFeature(
             "system break", {"break", "layout"},
             [](Song& song) {
@@ -510,28 +558,47 @@ const std::vector<Feature>& kFeatures() {
             "gradual volume change", {"gradual", "volume"},
             [](Song& song) {
                 song.setMixChanges(0, {MixChange{.measure = 1,
+                                                 .offset = Fraction(1, 2),
                                                  .parameter = MixParameter::Volume,
                                                  .value = 0.25,
                                                  .gradual = true}});
             },
             [](const Track& track) {
-                return std::ranges::any_of(track.mixChanges(),
-                                           [](const MixChange& change) { return change.gradual; });
+                return std::ranges::any_of(track.mixChanges(), [](const MixChange& change) {
+                    return change.gradual && change.offset == Fraction(1, 2);
+                });
             }));
         push(trackFeature(
             "track effects", {"effects dropped"},
-            [](Song& song) { song.setEffects(ChainPlace::ofTrack(0), {gain(-6.0)}); },
-            [](const Track& track) { return !track.effects().empty(); }));
+            [](Song& song) {
+                Effect reverb = Effect::of(EffectKind::Reverb);
+                reverb.bypassed = true;
+                song.setEffects(ChainPlace::ofTrack(0), {gain(-6.0), reverb});
+            },
+            [](const Track& track) {
+                return track.effects().size() == 2 && !track.effects()[0].bypassed &&
+                       track.effects()[1].kind == EffectKind::Reverb && track.effects()[1].bypassed;
+            }));
         push(trackFeature(
             "effect changes", {"effects dropped"},
             [](Song& song) {
                 Effect effect = gain(0.0);
-                effect.changes = {EffectChange{
-                    .measure = 1, .parameter = UtilityParameter::kGain, .value = -12.0}};
+                effect.changes = {{.parameter = UtilityParameter::kWidth, .value = 50.0},
+                                  {.measure = 1,
+                                   .offset = Fraction(1, 2),
+                                   .parameter = UtilityParameter::kWidth,
+                                   .value = 150.0,
+                                   .gradual = true}};
                 song.setEffects(ChainPlace::ofTrack(0), {effect});
             },
             [](const Track& track) {
-                return !track.effects().empty() && !track.effects()[0].changes.empty();
+                return track.effects().size() == 1 && track.effects()[0].changes.size() == 2 &&
+                       track.effects()[0].changes[1] ==
+                           EffectChange{.measure = 1,
+                                        .offset = Fraction(1, 2),
+                                        .parameter = UtilityParameter::kWidth,
+                                        .value = 150.0,
+                                        .gradual = true};
             }));
         push(trackFeature(
             "track rig", {"rig dropped"},
@@ -542,16 +609,26 @@ const std::vector<Feature>& kFeatures() {
             },
             [](const Track& track) { return !track.rigs().empty(); }));
         push(trackFeature(
+            "rig wired by hand", {"rig dropped"}, [](Song& song) { song.setRigs(0, {wiredRig()}); },
+            [](const Track& track) {
+                return track.rigs().size() == 1 && track.rigs()[0] == wiredRig();
+            }));
+        push(trackFeature(
             "rig change", {"rig dropped"},
             [](Song& song) {
                 core::Rig first = core::builtinRigs()[0].rig;
-                core::Rig second = core::builtinRigs()[1].rig;
-                first.id = 1;
-                second.id = 2;
-                song.setRigs(0, {first, second});
-                song.setRigChanges(0, {core::RigChange{.measure = 1, .rig = 2}});
+                first.id = 2;
+                song.setRigs(0, {first, wiredRig()});
+                song.setRigChanges(0, {core::RigChange{.measure = 1,
+                                                       .offset = Fraction(1, 2),
+                                                       .rig = 1,
+                                                       .snapshot = std::uint8_t{1}}});
             },
-            [](const Track& track) { return !track.rigChanges().empty(); }));
+            [](const Track& track) {
+                return track.rigChanges().size() == 1 &&
+                       track.rigChanges()[0].offset == Fraction(1, 2) &&
+                       track.rigChanges()[0].snapshot == std::uint8_t{1};
+            }));
         push(trackFeature(
             "track short name", {"short name"},
             [](Song& song) { song.track(0).setShortName("Gtr"); },
@@ -574,9 +651,8 @@ const std::vector<Feature>& kFeatures() {
             [](Song& song) { song.track(0).setColour(*core::Colour::parse("#123456")); },
             [](const Track& track) { return track.colour().hex() == "#123456"; }));
         push(songFeature(
-            "attached recording", {"recording"},
-            [](Song& song) { song.setRecording(core::RecordingAttachment{.path = "take.wav"}); },
-            [](const Song& song) { return song.recording().has_value(); }));
+            "attached recording", {"recording"}, [](Song& song) { song.setRecording(tapedTake()); },
+            [](const Song& song) { return song.recording() == tapedTake(); }));
         push(trackFeature(
             "reverb send", {"reverb send"},
             [](Song& song) { song.track(0).setSends(TrackSends{.reverb = 0.5}); },
@@ -646,13 +722,14 @@ const std::vector<Feature>& kFeatures() {
             "drum kit mixer", {"mixer"},
             [](Song& song) {
                 addDrumsWithKit(song, [](core::DrumKit& kit) {
-                    kit.levels[static_cast<std::size_t>(core::DrumGroup::Snare)].volume = 60;
+                    kit.levels[static_cast<std::size_t>(core::DrumGroup::Snare)] = {
+                        .volume = 60, .pan = -20, .mute = true, .solo = true};
                 });
             },
             [](const Song& song) {
                 return drumKitHas(song, [](const core::DrumKit& kit) {
-                    return kit.levels[static_cast<std::size_t>(core::DrumGroup::Snare)].volume ==
-                           60;
+                    return kit.levels[static_cast<std::size_t>(core::DrumGroup::Snare)] ==
+                           core::DrumLevel{.volume = 60, .pan = -20, .mute = true, .solo = true};
                 });
             }));
         push(songFeature(
@@ -668,12 +745,14 @@ const std::vector<Feature>& kFeatures() {
             [](Song& song) {
                 addDrumsWithKit(song, [](core::DrumKit& kit) {
                     kit.sources = {
-                        {.piece = "Snare", .technique = "Hit", .midi = 38, .line = 3, .id = 38}};
+                        {.piece = "Snare", .technique = "Rim", .midi = 37, .line = 3, .id = 37}};
                 });
             },
             [](const Song& song) {
-                return drumKitHas(song,
-                                  [](const core::DrumKit& kit) { return !kit.sources.empty(); });
+                return drumKitHas(song, [](const core::DrumKit& kit) {
+                    return kit.sources.size() == 1 && kit.sources[0].midi == 37 &&
+                           kit.sources[0].id == 37;
+                });
             }));
         push(songFeature(
             "drum stroke of its own", {"strokes"},
@@ -838,6 +917,23 @@ const std::vector<Feature>& kFeatures() {
                 return beat.lyrics.hasValue() && !beat.lyrics->empty() &&
                        (*beat.lyrics)[0].text == "la";
             }));
+        const std::pair<const char*, bool Syllable::*> sung[] = {
+            {"hyphen", &Syllable::hyphen},
+            {"extender", &Syllable::extend},
+            {"end of line", &Syllable::lineEnd}};
+        for (const auto& [mark, member] : sung) {
+            push(beatFeature(
+                std::format("lyric {}", mark), {"lyric"},
+                [member](Beat& beat) {
+                    Syllable syllable{.text = "la"};
+                    syllable.*member = true;
+                    beat.lyrics = SharedOptional(std::vector<Syllable>{syllable});
+                },
+                [member](const Beat& beat) {
+                    return beat.lyrics.hasValue() && !beat.lyrics->empty() &&
+                           (*beat.lyrics)[0].*member;
+                }));
+        }
         push(beatFeature(
             "grace note", {"grace"},
             [](Beat& beat) {
@@ -1168,12 +1264,7 @@ struct KnownLosses {
 const std::vector<KnownLosses>& kKnownLosses() {
     static const std::vector<KnownLosses> losses = {
         {"midi",
-         {"drum kit mixer",
-          "drum brushes",
-          "drum kit sources",
-          "drum note source",
-          "Guitar Pro sounds",
-          "drum stroke of its own",
+         {"Guitar Pro sounds",
           "gradual tempo change",
           "double bar",
           "triplet feel eighth",
@@ -1220,12 +1311,7 @@ const std::vector<KnownLosses>& kKnownLosses() {
           "played start offset",
           "played length"}},
         {"midi strings",
-         {"drum kit mixer",
-          "drum brushes",
-          "drum kit sources",
-          "drum note source",
-          "Guitar Pro sounds",
-          "drum stroke of its own",
+         {"Guitar Pro sounds",
           "gradual tempo change",
           "double bar",
           "triplet feel eighth",
@@ -1503,10 +1589,182 @@ auto partsOf(const core::NoteEffects& effects) {
                            dynamic, ornament, fingering, pluck, sticking);
 }
 
+// What the lists of a song, a track and a measure hold.
+auto partsOf(const core::LayoutSettings& settings) {
+    const auto& [width, height, space, margin, density, staves, staffInk, systems, systemInk,
+                 fill] = settings;
+    return std::make_tuple(width, height, space, margin, density, staves, staffInk, systems,
+                           systemInk, fill);
+}
+
+auto partsOf(const core::RecordingAttachment& recording) {
+    const auto& [path, sha256, volume, muted, playOrder, reference, points] = recording;
+    return std::make_tuple(path, sha256, volume, muted, playOrder, reference, points);
+}
+
+auto partsOf(const core::RecordingSyncAnchor& anchor) {
+    const auto& [measure, seconds, position, occurrence] = anchor;
+    return std::make_tuple(measure, seconds, position, occurrence);
+}
+
+auto partsOf(const core::NamedLoop& loop) {
+    const auto& [name, first, last] = loop;
+    return std::make_tuple(name, first, last);
+}
+
+auto partsOf(const core::TempoChange& change) {
+    const auto& [offset, tempo, gradual] = change;
+    return std::make_tuple(offset, tempo, gradual);
+}
+
+auto partsOf(const core::TrackMix& mix) {
+    const auto& [volume, pan, mute, solo] = mix;
+    return std::make_tuple(volume, pan, mute, solo);
+}
+
+auto partsOf(const core::MixChange& change) {
+    const auto& [measure, offset, parameter, value, gradual] = change;
+    return std::make_tuple(measure, offset, parameter, value, gradual);
+}
+
+auto partsOf(const core::TrackSends& sends) {
+    const auto& [reverb, delay] = sends;
+    return std::make_tuple(reverb, delay);
+}
+
+auto partsOf(const core::Effect& effect) {
+    const auto& [kind, bypassed, id, values, changes] = effect;
+    return std::make_tuple(kind, bypassed, id, values, changes);
+}
+
+auto partsOf(const core::EffectChange& change) {
+    const auto& [measure, offset, parameter, value, gradual] = change;
+    return std::make_tuple(measure, offset, parameter, value, gradual);
+}
+
+auto partsOf(const core::Rig& rig) {
+    const auto& [id, name, blocks, nextBlock, trim, macros, snapshots] = rig;
+    return std::make_tuple(id, name, blocks, nextBlock, trim, macros, snapshots);
+}
+
+auto partsOf(const core::RigBlock& block) {
+    const auto& [id, effect, from, at, follows, files, circuit] = block;
+    return std::make_tuple(id, effect, from, at, follows, files, circuit);
+}
+
+auto partsOf(const core::RigMacro& macro) {
+    const auto& [slot, name, value, targets, changes] = macro;
+    return std::make_tuple(slot, name, value, targets, changes);
+}
+
+auto partsOf(const core::MacroTarget& target) {
+    const auto& [block, parameter, from, to] = target;
+    return std::make_tuple(block, parameter, from, to);
+}
+
+auto partsOf(const core::RigSnapshot& snapshot) {
+    const auto& [slot, name, values, macros, switches] = snapshot;
+    return std::make_tuple(slot, name, values, macros, switches);
+}
+
+auto partsOf(const core::RigChange& change) {
+    const auto& [measure, offset, rig, snapshot] = change;
+    return std::make_tuple(measure, offset, rig, snapshot);
+}
+
+auto partsOf(const core::DrumSource& source) {
+    const auto& [piece, technique, midi, line, id] = source;
+    return std::make_tuple(piece, technique, midi, line, id);
+}
+
+auto partsOf(const core::DrumLevel& level) {
+    const auto& [volume, pan, mute, solo] = level;
+    return std::make_tuple(volume, pan, mute, solo);
+}
+
+auto partsOf(const core::ChordSymbol& chord) {
+    const auto& [name, diagram] = chord;
+    return std::make_tuple(name, diagram);
+}
+
+auto partsOf(const core::Syllable& syllable) {
+    const auto& [text, hyphen, extend, lineEnd] = syllable;
+    return std::make_tuple(text, hyphen, extend, lineEnd);
+}
+
 // The members some feature's song gives a value of its own, kind by kind.
 struct Coverage {
     Seen song, track, staff, info, header, instrument, kit, measure, beat, grace, note, beatEffects,
         noteEffects;
+    std::map<std::string_view, Seen> listed; // what the lists hold
+
+    template <typename T>
+    void list(std::string_view kind, const T& value) {
+        listed[kind].note(partsOf(value), partsOf(T{}));
+    }
+
+    void addEffects(const std::vector<core::Effect>& effects) {
+        for (const core::Effect& effect : effects) {
+            list("Effect", effect);
+            for (const core::EffectChange& change : effect.changes) {
+                list("EffectChange", change);
+            }
+        }
+    }
+
+    void addLists(const Song& value) {
+        list("LayoutSettings", value.layoutSettings());
+        std::ranges::for_each(value.loops(), [this](const auto& each) { list("NamedLoop", each); });
+        if (value.recording()) {
+            list("RecordingAttachment", *value.recording());
+            for (const core::RecordingSyncAnchor& anchor : value.recording()->syncPoints) {
+                list("RecordingSyncAnchor", anchor);
+            }
+        }
+        for (std::size_t m = 0; m < value.measureCount(); ++m) {
+            for (const core::TempoChange& change : value.measureHeader(m).tempoChanges) {
+                list("TempoChange", change);
+            }
+        }
+        for (const core::Bus bus : core::enumValues<core::Bus>()) {
+            addEffects(value.effects(core::ChainPlace::ofBus(bus)));
+        }
+        for (std::size_t t = 0; t < value.trackCount(); ++t) {
+            const core::Track& found = value.track(t);
+            list("TrackMix", found.mix());
+            list("TrackSends", found.sends());
+            addEffects(found.effects());
+            for (const core::MixChange& change : found.mixChanges()) {
+                list("MixChange", change);
+            }
+            for (const core::RigChange& change : found.rigChanges()) {
+                list("RigChange", change);
+            }
+            for (const core::Rig& rig : found.rigs()) {
+                list("Rig", rig);
+                for (const core::RigBlock& block : rig.blocks) {
+                    list("RigBlock", block);
+                }
+                for (const core::RigMacro& macro : rig.macros) {
+                    list("RigMacro", macro);
+                    for (const core::MacroTarget& target : macro.targets) {
+                        list("MacroTarget", target);
+                    }
+                }
+                for (const core::RigSnapshot& snapshot : rig.snapshots) {
+                    list("RigSnapshot", snapshot);
+                }
+            }
+            if (const auto& drums = found.instrument().kit) {
+                for (const core::DrumSource& source : drums->sources) {
+                    list("DrumSource", source);
+                }
+                for (const core::DrumLevel& level : drums->levels) {
+                    list("DrumLevel", level);
+                }
+            }
+        }
+    }
 
     void add(const Note& value) {
         note.note(partsOf(value), partsOf(Note{}));
@@ -1520,6 +1778,14 @@ struct Coverage {
         for (const core::Grace& found : value.graces) {
             grace.note(partsOf(found), partsOf(core::Grace{}));
         }
+        if (value.chord) {
+            list("ChordSymbol", *value.chord);
+        }
+        if (value.lyrics) {
+            for (const core::Syllable& syllable : *value.lyrics) {
+                list("Syllable", syllable);
+            }
+        }
     }
 
     // `value` against `start`, the song a feature starts from.
@@ -1527,6 +1793,7 @@ struct Coverage {
         using core::Members;
         song.note(Members::of(value), Members::of(start));
         info.note(partsOf(value.info()), partsOf(core::SongInfo{}));
+        addLists(value);
         for (std::size_t m = 0; m < value.measureCount(); ++m) {
             header.note(partsOf(value.measureHeader(m)), partsOf(core::MeasureHeader{}));
         }
@@ -1580,6 +1847,12 @@ TEST_CASE("Conformance: every member of the model belongs to a feature", "[io][c
                   << seen->missing());
         CHECK(seen->missing().empty());
     }
+    for (const auto& [kind, seen] : coverage.listed) {
+        INFO(kind << " members no feature writes (counted from 1, as bound above):"
+                  << seen.missing());
+        CHECK(seen.missing().empty());
+    }
+    CHECK(coverage.listed.size() == 20); // a kind no feature has is not here at all
 }
 
 namespace {

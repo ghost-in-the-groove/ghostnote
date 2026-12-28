@@ -114,7 +114,7 @@ struct NoteGroupEdit {
 /// the song and any measure repeat, or is refused (NoRoom). It keeps its
 /// length, tuplet and effects, and its string while that reaches the pitch
 /// (NoString or OffTheNeck when its finger is chosen and it does not), else
-/// takes the free string nearest the hand (ADR-0196); a natural harmonic is
+/// takes the free string the staff would write it on (ADR-0503); a natural harmonic is
 /// refused a fret without one (NoNaturalHarmonic). A beat whose every note
 /// moves goes whole, with its effects, text and lyrics; a text where it lands
 /// is kept, before its own.

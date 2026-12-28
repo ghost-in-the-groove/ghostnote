@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "caret_editor.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
+#include "window.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QQmlComponent>
@@ -25,31 +27,8 @@ namespace {
 using Catch::Approx;
 using ghostnote::app::CaretEditor;
 using ghostnote::app::ScoreDocument;
-
-template <typename Done>
-bool settle(Done done, int timeoutMs = 15000) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < timeoutMs) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-    return done();
-}
-
-QQuickItem* findItem(QQuickItem* root, const QString& objectName) {
-    if (root == nullptr) {
-        return nullptr;
-    }
-    if (root->objectName() == objectName) {
-        return root;
-    }
-    for (QQuickItem* child : root->childItems()) {
-        if (QQuickItem* found = findItem(child, objectName)) {
-            return found;
-        }
-    }
-    return nullptr;
-}
+using ghostnote::app::testing::findItem;
+using ghostnote::app::testing::settle;
 
 struct SheetSlot {
     int index = -1;

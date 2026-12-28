@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The preferences the window keeps, each declared once (ADR-0462): its key,
-// its kind, its default, the range or the choices it accepts and the section
-// of Settings it belongs to. WindowState reads, writes, validates and clamps
-// from this table, and shows it to QML so that the dialog and the menus ask
-// it for a default or a range instead of repeating one.
+// its kind, its default and the range or the choices it accepts. WindowState
+// reads, writes, validates and clamps from this table, and shows it to QML so
+// that the dialog and the menus ask it for a default or a range instead of
+// repeating one.
 #pragma once
 
 #include <ghostnote/core/layout_settings.hpp>
@@ -33,11 +33,10 @@ enum class Kind {
 };
 
 /// One preference. `key` is the settings key and the name of the property
-/// WindowState exposes it as; `section` is a category of the Settings dialog
+/// WindowState exposes it as. Where Settings shows it is said there
 /// (PreferencesCatalog.qml).
 struct Preference {
     std::string_view key{};
-    std::string_view section{};
     Kind kind = Kind::Flag;
     int defaultNumber = 0; ///< Flag: 0 or 1; Range and Numbers: the value
     std::string_view defaultText{};
@@ -75,41 +74,25 @@ struct Preference {
     }
 };
 
-constexpr Preference flag(std::string_view key, std::string_view section, bool initial) {
-    return {.key = key, .section = section, .kind = Kind::Flag, .defaultNumber = initial ? 1 : 0};
+constexpr Preference flag(std::string_view key, bool initial) {
+    return {.key = key, .kind = Kind::Flag, .defaultNumber = initial ? 1 : 0};
 }
 
-constexpr Preference range(std::string_view key, std::string_view section, int initial, int low,
-                           int high) {
-    return {.key = key,
-            .section = section,
-            .kind = Kind::Range,
-            .defaultNumber = initial,
-            .low = low,
-            .high = high};
+constexpr Preference range(std::string_view key, int initial, int low, int high) {
+    return {.key = key, .kind = Kind::Range, .defaultNumber = initial, .low = low, .high = high};
 }
 
-constexpr Preference numbers(std::string_view key, std::string_view section, int initial,
-                             std::span<const int> choices) {
-    return {.key = key,
-            .section = section,
-            .kind = Kind::Numbers,
-            .defaultNumber = initial,
-            .numbers = choices};
+constexpr Preference numbers(std::string_view key, int initial, std::span<const int> choices) {
+    return {.key = key, .kind = Kind::Numbers, .defaultNumber = initial, .numbers = choices};
 }
 
-constexpr Preference names(std::string_view key, std::string_view section, std::string_view initial,
+constexpr Preference names(std::string_view key, std::string_view initial,
                            std::span<const std::string_view> choices) {
-    return {.key = key,
-            .section = section,
-            .kind = Kind::Names,
-            .defaultText = initial,
-            .names = choices};
+    return {.key = key, .kind = Kind::Names, .defaultText = initial, .names = choices};
 }
 
-constexpr Preference text(std::string_view key, std::string_view section,
-                          std::string_view initial = {}) {
-    return {.key = key, .section = section, .kind = Kind::Text, .defaultText = initial};
+constexpr Preference text(std::string_view key, std::string_view initial = {}) {
+    return {.key = key, .kind = Kind::Text, .defaultText = initial};
 }
 
 /// The choices that are not a list of their own.
@@ -153,60 +136,56 @@ inline constexpr std::array<std::string_view, notation::kScoreFaces.size()> kFac
     return faces;
 }();
 
-/// The categories of Settings a preference belongs to (PreferencesCatalog.qml).
-inline constexpr std::array<std::string_view, 6> kSections{"general", "appearance", "editor",
-                                                           "score",   "panels",     "playback"};
-
 /// Every preference of the window. Adding one is a line here, a property on
 /// WindowState with that key, and its row in Settings.
 inline constexpr std::array kAll{
-    names("language", "general", "system", kLanguages), // read as the app starts (main.cpp)
-    names("startWith", "general", "welcome", kStarts),
-    names("appearance", "appearance", "system", kAppearances),
-    text("lightTheme", "appearance"),
-    text("darkTheme", "appearance"),
-    text("lightThemePage", "appearance"),
-    text("darkThemePage", "appearance"),
-    numbers("interfaceScale", "appearance", 100, kInterfaceScales),
-    flag("reduceMotion", "appearance", false),
-    numbers("secondDigit", "editor", 700, kSecondDigitTimes),
-    flag("hearOnEntry", "editor", true),
-    flag("extendOnWriteAdvance", "editor", false),
-    flag("showVoiceGaps", "editor", true),
-    flag("fillOnWriteAdvance", "editor", false),
-    flag("writingPreview", "editor", true),
-    flag("writingKeys", "editor", true),
-    names("writingNotices", "editor", "all", kWritingNotices),
-    names("noteDrag", "editor", "chosen", kNoteDrags),
-    names("stringProposal", "editor", "hand", kStringProposals),
-    names("takenString", "editor", "avoid", kTakenStrings),
-    names("overChord", "editor", "point", kOverChords),
-    names("staffDigits", "editor", "string", kStaffDigits),
-    flag("writingAdvance", "editor", true),
-    names("scoreStyle", "score", "Bravura", kFaceNames),
-    names("staffStroke", "score", "auto", notation::kStaffStrokes),
-    text("symbolDrawings", "score"), // notation::SymbolDrawings::toString()
-    text("symbolColours", "score"),  // notation::SymbolColours::toString()
-    text("symbolPalettes", "score"), // the reader's own (SymbolPreferences)
-    names("caretLook", "score", "soft", kCaretLooks),
-    text("scoreMarks", "score"), // the colours of the marks (MarkChoices::toString())
-    range("measureWidth", "score", core::LayoutSettings::kDefaultDensity,
-          core::LayoutSettings::kMinDensity, core::LayoutSettings::kMaxDensity),
-    flag("continuous", "score", false),
-    flag("horizontalReading", "score", false),
-    flag("layoutMarks", "score", false),
-    flag("noteTechniques", "score", true),
-    flag("playedStrokes", "score", false),
-    flag("dimInactiveVoices", "score", true),
-    names("zoomFit", "score", "page", kZoomFits),
-    flag("lowerPanelFullWidth", "panels", true),
-    names("lowerTabStyle", "panels", "line", kLowerTabStyles),
-    names("lowerFoldButton", "panels", "panel", kLowerFoldButtons),
-    flag("lowerPanelFolded", "panels", false),
-    range("lowerPanelHeight", "panels", 460, 48, 4000),
-    names("masterPosition", "panels", "corner", kMasterPositions),
-    range("tracksRowHeight", "panels", 0, 0, 140), // 0: shared out by the tracks
-    range("metronomeVolume", "playback", 70, 0, 100),
+    names("language", "system", kLanguages), // read as the app starts (main.cpp)
+    names("startWith", "welcome", kStarts),
+    names("appearance", "system", kAppearances),
+    text("lightTheme"),
+    text("darkTheme"),
+    text("lightThemePage"),
+    text("darkThemePage"),
+    numbers("interfaceScale", 100, kInterfaceScales),
+    flag("reduceMotion", false),
+    numbers("secondDigit", 700, kSecondDigitTimes),
+    flag("hearOnEntry", true),
+    flag("extendOnWriteAdvance", false),
+    flag("showVoiceGaps", true),
+    flag("fillOnWriteAdvance", false),
+    flag("writingPreview", true),
+    flag("writingKeys", true),
+    names("writingNotices", "all", kWritingNotices),
+    names("noteDrag", "chosen", kNoteDrags),
+    names("stringProposal", "hand", kStringProposals),
+    names("takenString", "avoid", kTakenStrings),
+    names("overChord", "point", kOverChords),
+    names("staffDigits", "string", kStaffDigits),
+    flag("writingAdvance", true),
+    names("scoreStyle", "Bravura", kFaceNames),
+    names("staffStroke", "auto", notation::kStaffStrokes),
+    text("symbolDrawings"), // notation::SymbolDrawings::toString()
+    text("symbolColours"),  // notation::SymbolColours::toString()
+    text("symbolPalettes"), // the reader's own (SymbolPreferences)
+    names("caretLook", "soft", kCaretLooks),
+    text("scoreMarks"), // the colours of the marks (MarkChoices::toString())
+    range("measureWidth", core::LayoutSettings::kDefaultDensity, core::LayoutSettings::kMinDensity,
+          core::LayoutSettings::kMaxDensity),
+    flag("continuous", false),
+    flag("horizontalReading", false),
+    flag("layoutMarks", false),
+    flag("noteTechniques", true),
+    flag("playedStrokes", false),
+    flag("dimInactiveVoices", true),
+    names("zoomFit", "page", kZoomFits),
+    flag("lowerPanelFullWidth", true),
+    names("lowerTabStyle", "line", kLowerTabStyles),
+    names("lowerFoldButton", "panel", kLowerFoldButtons),
+    flag("lowerPanelFolded", false),
+    range("lowerPanelHeight", 460, 48, 4000),
+    names("masterPosition", "corner", kMasterPositions),
+    range("tracksRowHeight", 0, 0, 140), // 0: shared out by the tracks
+    range("metronomeVolume", 70, 0, 100),
 };
 
 /// The preference with this key; nothing when there is none.
@@ -241,7 +220,7 @@ inline constexpr std::array kAll{
 /// is when it fits, clamped into a range, otherwise the default.
 [[nodiscard]] QVariant readBack(const Preference& preference, const QVariant& stored);
 
-/// One preference as a map for QML: `key`, `section`, `kind` ("flag",
+/// One preference as a map for QML: `key`, `kind` ("flag",
 /// "range", "numbers", "names" or "text"), `default`, `min` and `max` for a
 /// range and `choices` for numbers and names.
 [[nodiscard]] QVariantMap describe(const Preference& preference);

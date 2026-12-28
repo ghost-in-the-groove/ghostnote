@@ -9,6 +9,7 @@
 #include <ghostnote/notation/staff_layout.hpp>
 #include <ghostnote/notation/staff_size.hpp>
 
+#include "../common/bravura.hpp"
 #include "layout_memories.hpp"
 #include <catch2/benchmark/catch_benchmark.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -25,6 +26,7 @@ using ghostnote::app::LayoutMemories;
 using ghostnote::app::LayoutMemory;
 using ghostnote::notation::DisplayList;
 using ghostnote::notation::GlyphItem;
+using ghostnote::test::bravura;
 using View = LayoutMemories::View;
 
 namespace {
@@ -135,16 +137,6 @@ TEST_CASE("layout memories: a memory holds its pages once, its layout keeping th
 }
 
 namespace {
-
-const ghostnote::notation::EngravingFont& bravura() {
-    static const ghostnote::notation::EngravingFont font = [] {
-        auto loaded = ghostnote::notation::EngravingFont::fromMetadataFile(
-            std::filesystem::path(GHOSTNOTE_FONT_DIR) / "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return std::move(*loaded);
-    }();
-    return font;
-}
 
 // One track of `measures` measures of four quarter notes, but for the second:
 // 128 sixteenths with accidentals in 32/4, wider than the page (as the smoke

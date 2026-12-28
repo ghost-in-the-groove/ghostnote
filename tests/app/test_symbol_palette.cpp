@@ -5,6 +5,7 @@
 #include "key_map.hpp"
 #include "songs_to_edit.hpp"
 #include "symbol_panel.hpp"
+#include "window.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QKeyEvent>
@@ -27,6 +28,7 @@
 #include <string_view>
 
 using namespace ghostnote::app;
+using ghostnote::app::testing::findItem;
 using ghostnote::app::testing::SongToEdit;
 
 // What Qt's own tests type with (QTest::keyClick), exported by Qt GUI.
@@ -52,18 +54,6 @@ void listen(QtMsgType type, const QMessageLogContext&, const QString& text) {
         !text.startsWith(QStringLiteral("QUnifiedTimer::stopAnimationDriver"))) {
         problems.append(text);
     }
-}
-
-QQuickItem* findItem(QQuickItem* root, const QString& name) {
-    if (root == nullptr || root->objectName() == name) {
-        return root;
-    }
-    for (QQuickItem* child : root->childItems()) {
-        if (QQuickItem* found = findItem(child, name)) {
-            return found;
-        }
-    }
-    return nullptr;
 }
 
 struct Palette {

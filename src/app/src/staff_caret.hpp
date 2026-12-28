@@ -147,7 +147,6 @@ private:
     [[nodiscard]] int stringCount() const;
     /// "F♯5", as the staff writes the step with the key's accidental.
     [[nodiscard]] QString nameOf(int written) const;
-    [[nodiscard]] QString nameOf(const core::Note& note) const;
 
     [[nodiscard]] core::PitchMode modeFor(Way way) const;
     [[nodiscard]] core::StringPlan plan(int written, core::PitchMode mode) const;

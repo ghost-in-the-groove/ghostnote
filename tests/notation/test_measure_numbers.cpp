@@ -6,35 +6,24 @@
 #include <ghostnote/notation/page_layout.hpp>
 #include <ghostnote/notation/smufl.hpp>
 
+#include "../common/bravura.hpp"
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstddef>
-#include <filesystem>
-#include <utility>
 #include <vector>
 
 using Catch::Approx;
 using ghostnote::notation::BeamItem;
 using ghostnote::notation::DisplayList;
-using ghostnote::notation::EngravingFont;
 using ghostnote::notation::LineItem;
 using ghostnote::notation::MeasureNumber;
 using ghostnote::notation::measureNumbers;
 using ghostnote::notation::Role;
 using ghostnote::notation::TextItem;
+using ghostnote::test::bravura;
 
 namespace {
-
-const EngravingFont& bravura() {
-    static const EngravingFont font = [] {
-        auto loaded = EngravingFont::fromMetadataFile(std::filesystem::path(GHOSTNOTE_FONT_DIR) /
-                                                      "Bravura.json");
-        REQUIRE(loaded.has_value());
-        return *std::move(loaded);
-    }();
-    return font;
-}
 
 // Two systems of two measures, the staves at y = 20 and y = 60.
 DisplayList page() {

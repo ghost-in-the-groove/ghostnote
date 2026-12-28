@@ -5,8 +5,7 @@
 #include <ghostnote/audio/output_device.hpp>
 
 #include "output_device_session.hpp"
-#include <QCoreApplication>
-#include <QElapsedTimer>
+#include "settle.hpp"
 #include <QObject>
 #include <QStringList>
 #include <catch2/catch_test_macros.hpp>
@@ -24,21 +23,12 @@
 namespace {
 
 using ghostnote::app::OutputDeviceSession;
+using ghostnote::app::testing::settle;
 using ghostnote::audio::AudioSource;
 using ghostnote::audio::BlockTiming;
 using ghostnote::audio::OutputDevice;
 using ghostnote::audio::OutputDeviceChoice;
 using ghostnote::audio::OutputDeviceInfo;
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 class FakeOutputDevice final : public OutputDevice {
 public:

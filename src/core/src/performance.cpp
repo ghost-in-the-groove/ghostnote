@@ -516,34 +516,6 @@ std::vector<PlayedPlace> playedPlaces(const Song& song, std::size_t measure) {
     return places;
 }
 
-void applyTripletFeel(const Song& song, std::span<SoundingNote> notes) {
-    const std::size_t count = song.measureCount();
-    bool swings = false;
-    std::vector<Fraction> starts(count + 1);
-    for (std::size_t m = 0; m < count; ++m) {
-        const MeasureHeader& header = song.measureHeader(m);
-        swings = swings || header.tripletFeel != TripletFeel::None;
-        starts[m + 1] = starts[m] + header.timeSignature.measureLength();
-    }
-    if (!swings) {
-        return;
-    }
-    // Where `at` is played in the voice of `note`, in its measure or after it;
-    // an end on a measure's barline stays there.
-    const auto played = [&](const SoundingNote& note, const Fraction& at) {
-        std::size_t m = std::min(note.measure, count - 1);
-        while (m + 1 < count && at > starts[m + 1]) {
-            ++m;
-        }
-        return starts[m] + playedOffset(song, note, m, at - starts[m]);
-    };
-    for (SoundingNote& note : notes) {
-        const Fraction start = played(note, note.start);
-        note.length = played(note, note.start + note.length) - start;
-        note.start = start;
-    }
-}
-
 std::vector<SoundingNote> soundingNotes(const Song& song) {
     std::vector<Fraction> starts(song.measureCount());
     Fraction start;

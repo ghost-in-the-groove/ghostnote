@@ -4,6 +4,7 @@
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
+import "SearchText.js" as SearchText
 
 Popup {
     id: root
@@ -15,9 +16,9 @@ Popup {
     readonly property int columns: width >= Theme.scaled(440) ? 2 : 1
     /// The effects found, in groups. Each effect there is has a row, made once:
     /// what is typed shows and hides them.
-    readonly property var groups: grouped(plain(search.text.trim()))
+    readonly property var groups: grouped(SearchText.plain(search.text))
     readonly property var kinds: editor.kinds.map(kind => Object.assign({
-            folded: plain([kind.name, kind.about, kind.group, kind.words].join(" "))
+            folded: SearchText.plain([kind.name, kind.about, kind.group, kind.words].join(" "))
         }, kind))
     readonly property var every: grouped("")
     readonly property var kindsFound: [].concat(...groups.map(group => group.kinds.map(kind => kind.kind)))
@@ -36,10 +37,6 @@ Popup {
         return found;
     }
 
-    /// Without capitals nor accents, so that either is found with or without.
-    function plain(text: string): string {
-        return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    }
     function openFor(from: Item, at: int) {
         slot = at;
         search.clear();

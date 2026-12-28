@@ -10,9 +10,9 @@
 #include "layout_memories.hpp"
 #include "meter_hub.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include <QByteArray>
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QFile>
 #include <QIODevice>
 #include <QQmlComponent>
@@ -33,6 +33,7 @@
 #include <vector>
 
 using ghostnote::app::ScoreDocument;
+using ghostnote::app::testing::settle;
 using ghostnote::core::Beat;
 using ghostnote::core::Clef;
 using ghostnote::core::Duration;
@@ -56,16 +57,6 @@ using TabRhythm = ScoreDocument::TabRhythm;
 using View = ScoreDocument::View;
 
 namespace {
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
 
 std::pair<double, double> tabStaffBand(const DisplayList& page, std::size_t staffIndex) {
     REQUIRE(staffIndex < page.staves.size());

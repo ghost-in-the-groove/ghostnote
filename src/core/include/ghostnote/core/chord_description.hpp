@@ -114,6 +114,11 @@ struct ChordVocabularyEntry {
 /// Convenience wrapper combining parseChordDescription() and describeChord().
 [[nodiscard]] std::optional<ChordAnalysis> describeChordName(std::string_view name);
 
+/// The inversion a chord is in with the tone of `degree` (1 to 7) in the bass:
+/// 0 with its root, 1 with its third or what stands for it, 2 with its fifth
+/// and 3 with its sixth or seventh. None for any other degree.
+[[nodiscard]] std::optional<int> inversionForDegree(int degree) noexcept;
+
 /// `midi` as `chord` writes it: a note of one of its tones takes that tone's
 /// letter and accidentals (Cm's third is Eb, the third of E is G#), any other
 /// note is spelled as `fallback` says. Throws std::invalid_argument outside

@@ -141,7 +141,7 @@ Rectangle {
                 "rig": "rigRailButton",
                 "effects": "effectChainRailButton"
             })[modelData] ?? ""
-        visible: (modelData === "tuner" || root.hasScore)
+        visible: (root.hasScore || entry?.needsSong === false)
                  && !(root.lowerTabs && PanelNames.isLower(modelData) && entry?.place === "bottom" && !entry.detached)
         implicitWidth: Theme.toolSmall
         implicitHeight: Theme.toolSmall

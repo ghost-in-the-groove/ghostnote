@@ -5,9 +5,8 @@
 #include <ghostnote/core/builtin_rigs.hpp>
 
 #include "rig_library.hpp"
-#include <QCoreApplication>
+#include "settle.hpp"
 #include <QDir>
-#include <QElapsedTimer>
 #include <QObject>
 #include <QTemporaryDir>
 #include <catch2/catch_test_macros.hpp>
@@ -18,6 +17,7 @@
 
 namespace core = ghostnote::core;
 using ghostnote::app::RigLibrary;
+using ghostnote::app::testing::settle;
 
 namespace {
 
@@ -34,16 +34,6 @@ QStringList names(const RigLibrary& library) {
         out << entry.name;
     }
     return out;
-}
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
 }
 
 } // namespace

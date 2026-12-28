@@ -6,8 +6,8 @@
 #include "document_set.hpp"
 #include "menu_picture.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QKeyEvent>
 #include <QMetaObject>
 #include <QQmlApplicationEngine>
@@ -28,16 +28,7 @@ namespace {
 
 using ghostnote::app::drawableSvg;
 using ghostnote::app::ScoreDocument;
-
-template <typename Done>
-bool settle(Done done, int timeoutMs = 15000) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < timeoutMs) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-    }
-    return done();
-}
+using ghostnote::app::testing::settle;
 
 struct App {
     QTemporaryDir dir;

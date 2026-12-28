@@ -14,9 +14,8 @@
 #include "../temporary_path.hpp"
 #include "audio_controller.hpp"
 #include "score_document.hpp"
+#include "settle.hpp"
 #include <QByteArray>
-#include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QFile>
 #include <QString>
 #include <QTemporaryDir>
@@ -39,16 +38,7 @@
 namespace {
 
 using ghostnote::app::ScoreDocument;
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
+using ghostnote::app::testing::settle;
 
 class FakeDevice final : public ghostnote::audio::OutputDevice {
 public:

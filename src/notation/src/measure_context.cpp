@@ -3,6 +3,7 @@
 
 #include <ghostnote/core/measure_layout.hpp>
 #include <ghostnote/core/mix_changes.hpp>
+#include <ghostnote/core/song.hpp>
 #include <ghostnote/notation/page_layout.hpp>
 
 #include <algorithm>
@@ -211,12 +212,26 @@ void LayoutChanges::compareStaff(std::size_t i, std::vector<bool>& differs) {
             firstOn_[i] = std::min(firstOn_[i], m);
         }
     }
+    if (firstOn_[i] == kNone && firstHeader_ == kNone) {
+        return;
+    }
+    // Whether what measure m plays differs, read when m is a repeat sign: the
+    // notes after it may be tied to that, from as far back as a run of signs
+    // goes (ADR-0102, ADR-0394).
+    const auto playsOther = [&](std::size_t m) {
+        const std::size_t source = core::repeatSource(now_, is, m);
+        return source != core::repeatSource(before_, was, m) || (flags_[source] & kOwn) != 0;
+    };
     StaffContext wasAt(before_, was);
     StaffContext isAt(now_, is);
     bool carried = false; // whether what carries on into the next measure differs
     for (std::size_t m = 0; m < count; ++m) {
         const std::size_t from = m >= 2 ? m - 2 : 0;
         const std::size_t to = std::min(count, m + 2);
+        if (m > 0 && is.measure(m).repeat == core::MeasureRepeat::None &&
+            is.measure(m - 1).repeat != core::MeasureRepeat::None && playsOther(m - 1)) {
+            flags_[m] |= kContext;
+        }
         const bool near = std::any_of(differs.begin() + static_cast<std::ptrdiff_t>(from),
                                       differs.begin() + static_cast<std::ptrdiff_t>(to),
                                       [](bool d) { return d; });

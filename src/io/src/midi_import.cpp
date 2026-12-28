@@ -4,6 +4,7 @@
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_parameter_facts.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/io/midi.hpp>
 
 #include "archive.hpp"
@@ -2101,7 +2102,8 @@ void writeVoice(const std::vector<Chord>& chords, std::size_t voiceIndex, bool p
                 budget.addNotes(chord.notes.size());
                 Beat beat{.duration = d};
                 for (const auto& [key, velocity, string, rawStart, rawEnd] : chord.notes) {
-                    Note note{.pitch = percussion ? Pitch::fromMidi(key) : measure.key.spell(key)};
+                    Note note = percussion ? core::drumNoteOfKey(key)
+                                           : Note{.pitch = measure.key.spell(key)};
                     if (string > 0 && tuning != nullptr) {
                         if (const auto fret = tuning->fretFor(string, key, staff.capo())) {
                             note.position = core::FretPosition{

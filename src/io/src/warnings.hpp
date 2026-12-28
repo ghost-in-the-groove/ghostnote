@@ -235,6 +235,25 @@ inline bool hasSoundingRig(const core::Track& track) {
     });
 }
 
+/// Adds what a format without a place for `track`'s drum kit (ADR-0458) leaves
+/// out of it: its mixer, its brushes and its map of sources.
+inline void reportDrumKitDropped(const core::Track& track, Warnings& warnings) {
+    const auto& kit = track.instrument().kit;
+    if (!kit) {
+        return;
+    }
+    if (std::ranges::any_of(
+            kit->levels, [](const core::DrumLevel& level) { return level != core::DrumLevel{}; })) {
+        warnings.add(track.name(), "drum kit mixer dropped", 0);
+    }
+    if (kit->brushes) {
+        warnings.add(track.name(), "drum brushes dropped", 0);
+    }
+    if (!kit->sources.empty()) {
+        warnings.add(track.name(), "drum kit sources dropped", 0);
+    }
+}
+
 /// Adds what a format that holds no mixing effects (ADR-0340) leaves out of
 /// `song`: each track's reverb and delay sends, its effects and rigs that
 /// change the sound, and the same of the reverb, delay and master buses. An effect that

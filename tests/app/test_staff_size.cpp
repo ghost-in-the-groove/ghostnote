@@ -10,8 +10,7 @@
 #include <ghostnote/notation/staff_size.hpp>
 
 #include "score_document.hpp"
-#include <QCoreApplication>
-#include <QElapsedTimer>
+#include "settle.hpp"
 #include <QSizeF>
 #include <QString>
 #include <QTemporaryDir>
@@ -29,16 +28,7 @@ namespace {
 
 using Catch::Matchers::WithinAbs;
 using ghostnote::app::ScoreDocument;
-
-template <typename Done>
-bool settle(Done done) {
-    QElapsedTimer clock;
-    clock.start();
-    while (!done() && clock.elapsed() < 15000) {
-        QCoreApplication::processEvents();
-    }
-    return done();
-}
+using ghostnote::app::testing::settle;
 
 bool laidOut(const ScoreDocument& score) {
     return !score.busy() && score.status() == ScoreDocument::Status::Ready && score.pageCount() > 0;

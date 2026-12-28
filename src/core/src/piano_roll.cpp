@@ -6,11 +6,13 @@
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/signature.hpp>
+#include <ghostnote/core/string_choice.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/transpose.hpp>
 #include <ghostnote/core/tuning.hpp>
 
 #include "beat_parts.hpp"
+#include "hand_place.hpp"
 #include "note_edits.hpp"
 
 #include <algorithm>
@@ -28,6 +30,7 @@
 #include <memory>
 #include <numeric>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -166,6 +169,7 @@ private:
     std::map<std::pair<std::size_t, std::size_t>, MeasureWorkspace> staves_{};
 };
 
+using detail::HandWindow;
 using detail::inverse;
 using detail::makeRest;
 using detail::Part;
@@ -219,14 +223,9 @@ void insertNoteInCanonicalOrder(Beat& beat, Note note, const Track& track, const
         return;
     }
     if (isDrumStaff(track, staff)) {
-        const auto pieces = drumPieces();
-        const auto laneOf = [&pieces](const Note& n) {
-            const auto found = std::ranges::find(pieces, drumLaneKey(n), &DrumPiece::key);
-            return static_cast<std::size_t>(found - pieces.begin());
-        };
-        const std::size_t lane = laneOf(note);
+        const std::size_t lane = drumLaneOrder(note);
         const auto lower = std::ranges::find_if(
-            beat.notes, [&](const Note& existing) { return laneOf(existing) > lane; });
+            beat.notes, [&](const Note& existing) { return drumLaneOrder(existing) > lane; });
         beat.notes.insert(lower, std::move(note));
         return;
     }
@@ -298,104 +297,9 @@ void takeOut(StaffWorkspaces& staves, std::span<const RollNoteRef> notes) {
 struct TargetSlice {
     std::size_t measure = 0;
     Fraction offset{};
-    std::vector<int> occupiedStrings{};
-    std::vector<FretPosition> chordPositions{};
+    Fraction length{};
+    std::vector<FretPosition> chord{}; // what the voice sounds there
 };
-
-struct HandEstimate {
-    int fret = 1;
-    bool lowNeck = true;
-};
-
-int medianOf(std::vector<int> values) {
-    const std::size_t mid = values.size() / 2;
-    std::nth_element(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(mid),
-                     values.end());
-    return values[mid];
-}
-
-HandEstimate estimateHandFret(const Song& song, const MeasureWorkspace& ws, std::size_t staffIdx,
-                              std::size_t trackIdx, std::size_t anchorMeasure,
-                              const Fraction& anchorOffset,
-                              const std::vector<FretPosition>& chordPositions) {
-    std::vector<int> chordFrets;
-    for (const FretPosition& pos : chordPositions) {
-        if (pos.fret > 0) {
-            chordFrets.push_back(pos.fret);
-        }
-    }
-    if (!chordFrets.empty()) {
-        return {.fret = medianOf(std::move(chordFrets)), .lowNeck = false};
-    }
-
-    struct FretDist {
-        Fraction distance{};
-        int fret = 0;
-    };
-    const auto collectMeasure = [&](std::size_t m, const Fraction& baseOffset,
-                                    std::vector<FretDist>& out) {
-        const Measure& content = ws.read(m);
-        for (const Voice& voice : content.voices) {
-            Fraction start;
-            for (const Beat& beat : voice.beats) {
-                const Fraction dist = start >= baseOffset ? start - baseOffset : baseOffset - start;
-                for (const Note& note : beat.notes) {
-                    if (note.position && note.position->fret > 0) {
-                        out.push_back({.distance = dist, .fret = note.position->fret});
-                    }
-                }
-                start += beat.duration.length();
-            }
-        }
-    };
-
-    std::vector<FretDist> nearby;
-    collectMeasure(anchorMeasure, anchorOffset, nearby);
-    if (!nearby.empty()) {
-        std::ranges::sort(nearby, [](const FretDist& a, const FretDist& b) {
-            if (a.distance != b.distance) {
-                return a.distance < b.distance;
-            }
-            return a.fret < b.fret;
-        });
-        constexpr std::size_t kWindow = 4;
-        std::vector<int> frets;
-        const std::size_t take = std::min(kWindow, nearby.size());
-        for (std::size_t i = 0; i < take; ++i) {
-            frets.push_back(nearby[i].fret);
-        }
-        return {.fret = medianOf(std::move(frets)), .lowNeck = false};
-    }
-
-    const Staff& staff = song.track(trackIdx).staff(staffIdx);
-    const std::size_t count = staff.measureCount();
-    for (std::size_t delta = 1; delta < count; ++delta) {
-        std::vector<FretDist> adj;
-        if (anchorMeasure >= delta) {
-            const std::size_t leftM = anchorMeasure - delta;
-            const Fraction leftLen = song.measureHeader(leftM).timeSignature.measureLength();
-            collectMeasure(leftM, leftLen, adj);
-        }
-        if (anchorMeasure + delta < count) {
-            collectMeasure(anchorMeasure + delta, Fraction(0), adj);
-        }
-        if (!adj.empty()) {
-            std::ranges::sort(adj, [](const FretDist& a, const FretDist& b) {
-                if (a.distance != b.distance) {
-                    return a.distance < b.distance;
-                }
-                return a.fret < b.fret;
-            });
-            std::vector<int> frets;
-            const std::size_t take = std::min<std::size_t>(4, adj.size());
-            for (std::size_t i = 0; i < take; ++i) {
-                frets.push_back(adj[i].fret);
-            }
-            return {.fret = medianOf(std::move(frets)), .lowNeck = false};
-        }
-    }
-    return {.fret = 1, .lowNeck = true};
-}
 
 struct PlacedStringResult {
     int string = 0;
@@ -409,9 +313,10 @@ struct FretLookup {
 
 PlacedStringResult chooseFrettedString(const Song& song, const MeasureWorkspace& ws,
                                        std::size_t trackIdx, std::size_t staffIdx,
-                                       const std::vector<TargetSlice>& targets, int midiKey,
-                                       const NoteEffects& effects, StringChoice preferredString,
-                                       bool fingerLocked, std::optional<int> sourceFret) {
+                                       std::size_t voice, const std::vector<TargetSlice>& targets,
+                                       int midiKey, const NoteEffects& effects,
+                                       StringChoice preferredString, bool fingerLocked,
+                                       std::optional<int> sourceFret) {
     const Staff& staff = song.track(trackIdx).staff(staffIdx);
     const int capo = staff.capo();
     const auto fretOn = [&](std::size_t measure, int string) -> FretLookup {
@@ -422,7 +327,7 @@ PlacedStringResult chooseFrettedString(const Song& song, const MeasureWorkspace&
         return {.ok = true, .fret = midiKey - tuning->openString(string).midiNumber() - capo};
     };
     const auto occupiedOn = [&](const TargetSlice& slice, int string) {
-        return std::ranges::contains(slice.occupiedStrings, string);
+        return std::ranges::contains(slice.chord, string, &FretPosition::string);
     };
 
     if (fingerLocked && preferredString.present) {
@@ -460,38 +365,13 @@ PlacedStringResult chooseFrettedString(const Song& song, const MeasureWorkspace&
     if (firstTuning == nullptr) {
         return {.refused = Refusal::NoString};
     }
-    const HandEstimate hand =
-        estimateHandFret(song, ws, staffIdx, trackIdx, targets.front().measure,
-                         targets.front().offset, targets.front().chordPositions);
+    const TargetSlice& at = targets.front();
+    const HandWindow hand =
+        detail::handAt([&ws](std::size_t m) -> const Measure& { return ws.read(m); },
+                       staff.measureCount(), at.measure, voice, at.offset);
+    const std::vector<int> heard =
+        detail::stringsHeard(ws.read(at.measure), voice, at.offset, at.offset + at.length);
     const bool preferFretted = !effects.bend.isEmpty() || effects.vibrato != Vibrato::None;
-
-    struct CandidateScore {
-        bool harmonicPenalty = false;
-        bool openPenalty = false;
-        int fretDist = 0;
-        int prefDist = 0;
-        int fret = 0;
-        int string = 0;
-
-        bool operator<(const CandidateScore& other) const noexcept {
-            if (harmonicPenalty != other.harmonicPenalty) {
-                return !harmonicPenalty;
-            }
-            if (openPenalty != other.openPenalty) {
-                return !openPenalty;
-            }
-            if (fretDist != other.fretDist) {
-                return fretDist < other.fretDist;
-            }
-            if (prefDist != other.prefDist) {
-                return prefDist < other.prefDist;
-            }
-            if (fret != other.fret) {
-                return fret < other.fret;
-            }
-            return string < other.string;
-        }
-    };
 
     const auto hasNonHarmonicFret = [&](int string) {
         if (effects.harmonic.kind != HarmonicKind::Natural) {
@@ -506,30 +386,24 @@ PlacedStringResult chooseFrettedString(const Song& song, const MeasureWorkspace&
         return false;
     };
 
-    std::optional<CandidateScore> best;
-    for (int s = 1; s <= firstTuning->stringCount(); ++s) {
-        if (!fitsAll(s)) {
-            continue;
-        }
-        const int fret0 = fretOn(targets.front().measure, s).fret;
-        const int fretDist =
-            hand.lowNeck ? (fret0 <= 3 ? 0 : fret0 - 3) : std::abs(fret0 - hand.fret);
-        const CandidateScore score{
-            .harmonicPenalty = hasNonHarmonicFret(s),
-            .openPenalty = preferFretted && fret0 == 0,
-            .fretDist = fretDist,
-            .prefDist = preferredString.present ? std::abs(s - preferredString.value) : 0,
-            .fret = fret0,
-            .string = s,
-        };
-        if (!best || score < *best) {
-            best = score;
-        }
-    }
-    if (!best) {
+    // A harmonic rings where it has a node; then, as the staff chooses
+    // (ADR-0503): within the easy frets, where no other voice sounds, and
+    // the least effort from where the hand is.
+    const auto rank = [&](int string) {
+        const FretPosition place{.string = static_cast<std::int8_t>(string),
+                                 .fret = static_cast<std::int8_t>(fretOn(at.measure, string).fret)};
+        return std::tuple(hasNonHarmonicFret(string), capo + place.fret > kLastEasyFret,
+                          std::ranges::contains(heard, string), preferFretted && place.fret == 0,
+                          detail::effortWith(at.chord, place, hand),
+                          preferredString.present ? std::abs(string - preferredString.value) : 0);
+    };
+    auto fitting = std::views::iota(1, firstTuning->stringCount() + 1) |
+                   std::views::filter([&](int string) { return fitsAll(string); });
+    const auto best = std::ranges::min_element(fitting, {}, rank);
+    if (best == fitting.end()) {
         return {.refused = Refusal::NoString};
     }
-    return {.string = best->string};
+    return {.string = *best};
 }
 
 // ---- Insertion planner & executor ------------------------------------------
@@ -625,7 +499,7 @@ InsertOutcome insertNoteIntoWorkspace(
 
         PlannedMeasure plan{
             .measure = m, .offset = offsetInM, .sliceDurations = std::move(sliceDurations)};
-        TargetSlice slice{.measure = m, .offset = offsetInM};
+        TargetSlice slice{.measure = m, .offset = offsetInM, .length = sliceLen};
 
         if (offsetInM >= voiceLen) {
             std::size_t tailRestStart = voice.beats.size();
@@ -680,8 +554,7 @@ InsertOutcome insertNoteIntoWorkspace(
                 plan.joinExisting = true;
                 for (const Note& existingNote : existing.notes) {
                     if (existingNote.position) {
-                        slice.occupiedStrings.push_back(existingNote.position->string);
-                        slice.chordPositions.push_back(*existingNote.position);
+                        slice.chord.push_back(*existingNote.position);
                     }
                     if (existingNote.pitch.midiNumber() == midiKey) {
                         if (!staff.isFretted() || !preferredString.present ||
@@ -771,8 +644,8 @@ InsertOutcome insertNoteIntoWorkspace(
     int chosenString = 1;
     if (staff.isFretted()) {
         const PlacedStringResult placed =
-            chooseFrettedString(song, ws, trackIdx, staffIdx, targets, midiKey, attackEffects,
-                                preferredString, fingerLocked, sourceFret);
+            chooseFrettedString(song, ws, trackIdx, staffIdx, voiceIdx, targets, midiKey,
+                                attackEffects, preferredString, fingerLocked, sourceFret);
         if (placed.refused) {
             return {.caret = outCaret, .refused = placed.refused};
         }
@@ -2349,12 +2222,13 @@ NoteGroupEdit rekeyGroup(const Song& song, NoteGroup group, bool falling, std::s
             std::vector<TargetSlice> targets;
             for (const ChainNote& item : note.chain) {
                 RollNoteRef at = tiedAt(note.head, item);
-                TargetSlice& slice = targets.emplace_back(TargetSlice{
-                    .measure = item.measure, .offset = voiceOf(song, at).startOf(item.beat)});
+                TargetSlice& slice =
+                    targets.emplace_back(TargetSlice{.measure = item.measure,
+                                                     .offset = voiceOf(song, at).startOf(item.beat),
+                                                     .length = staves.beat(at).duration.length()});
                 for (const Note& other : staves.beat(at).notes) {
                     if (other.position) {
-                        slice.occupiedStrings.push_back(other.position->string);
-                        slice.chordPositions.push_back(*other.position);
+                        slice.chord.push_back(*other.position);
                     }
                     if (other.pitch.midiNumber() == note.key &&
                         (!staff.isFretted() || !preferred.present ||
@@ -2365,9 +2239,9 @@ NoteGroupEdit rekeyGroup(const Song& song, NoteGroup group, bool falling, std::s
             }
             note.string = 1;
             if (staff.isFretted()) {
-                const PlacedStringResult placed =
-                    chooseFrettedString(song, workspace, note.head.track, note.head.staff, targets,
-                                        note.key, struck.effects, preferred, locked, fret);
+                const PlacedStringResult placed = chooseFrettedString(
+                    song, workspace, note.head.track, note.head.staff, note.head.voice, targets,
+                    note.key, struck.effects, preferred, locked, fret);
                 if (placed.refused) {
                     return {.refused = placed.refused};
                 }

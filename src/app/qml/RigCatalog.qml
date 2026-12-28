@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
 import Ghostnote.App
+import "SearchText.js" as SearchText
 
 Popup {
     id: root
@@ -27,8 +28,8 @@ Popup {
         return blocks;
     }
     readonly property var entries: {
-        const query = search.text.trim().toLowerCase();
-        return blocks.filter(block => [block.name, block.kind, block.family].join(" ").toLowerCase().includes(query));
+        const query = SearchText.plain(search.text);
+        return blocks.filter(block => SearchText.plain([block.name, block.kind, block.family].join(" ")).includes(query));
     }
     function choose(index: int) {
         if (index >= 0 && index < entries.length && !editor.full) {

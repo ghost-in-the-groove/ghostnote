@@ -2280,6 +2280,11 @@ copies, one of them wrong.
 | The view of an effect's kind | Two lists of the same nine kinds | `EffectGraph.qml` |
 | Where the hand is | The piano roll had a hand of its own, which knew nothing of the chord or the other voices | `src/hand_place.hpp`, in core |
 | A panel's row in the View menu | Its name, keys, tick and need of a song, once a row | `PanelAct.qml` |
+| Whether a tie continues a note | Both staves asked the notes themselves, and neither knew a short measure cuts it | `core::TieChains`, as playback |
+| The recording of a Guitar Pro score | A second reader in its controller, with a worker and rules of its own, that only tests called | The importer |
+| The beams of a group, and a tuplet's number on them | Once a staff | `StaffWriter::groupBeams()`, `numberOnBeam()` |
+| The window of a rig's block | Once a view, one without the theme's colours | `RigDetails.qml` |
+| The wait of the app's tests, and their music font | 61 and 51 copies | `tests/app/settle.hpp`, `tests/common/bravura.hpp` |
 
 The conformance suite binds every kind a song holds down to a rig's block and
 a drum's level, and a test holds the layout cache to each part of a track the
@@ -2294,3 +2299,4 @@ staves read.
   and the compact notation: they agree, and it pays only beside another change
   there.
 - Steps for quantize and humanize: a feature, not a deepening.
+- "m:ss", written seven times: a line or two each, and they agree.

@@ -11,6 +11,8 @@ Item {
     property bool reading: true
     property bool tuned: false
     property real cents: -12
+    /// How far from the note is in tune, green on the scale.
+    property real inTuneCents: 5
     property string name: "A"
     property string octave: "2"
     property string frequency
@@ -39,7 +41,7 @@ Item {
         property color centre: Theme.successInk
         property int design: root.style
         property bool numbers: root.marks
-        property real tolerance: 5
+        property real tolerance: root.inTuneCents
         onTickChanged: requestPaint()
         onCentreChanged: requestPaint()
         onDesignChanged: requestPaint()

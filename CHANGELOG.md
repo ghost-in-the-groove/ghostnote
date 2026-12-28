@@ -17,6 +17,7 @@ writes songs.
   boxes asked for the accent.
 - With no song open, View ▸ Panels no longer ticks panels that cannot be shown.
 - Settings ▸ Score ▸ Strokes of the playing style shows them: its switch did nothing.
+- A block opened from the rig's quick view or pedalboard has the theme's colours.
 - The menus, made again. There are nine, by what a command changes: File, Edit, View, Note,
   Measure, Track, Layout, Sound and Help. Beside the list, a drawing shows what the row
   under the pointer does: for what writes music, your own measures as they would be left.

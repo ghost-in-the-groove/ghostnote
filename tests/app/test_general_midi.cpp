@@ -153,6 +153,11 @@ TEST_CASE("general MIDI: every preset and program maps to an instrument icon") {
                          ghostnote::core::Clef::Bass8vb, 5) == QStringLiteral("five-string-bass"));
     CHECK(instrumentIcon(ghostnote::core::InstrumentKind::Fretted, 35,
                          ghostnote::core::Clef::Bass8vb, 4) == QStringLiteral("fretless-bass"));
+    // A slap bass has frets.
+    CHECK(instrumentIcon(ghostnote::core::InstrumentKind::Fretted, 36,
+                         ghostnote::core::Clef::Bass8vb, 4) == QStringLiteral("bass"));
+    CHECK(instrumentIcon(ghostnote::core::InstrumentKind::Pitched, 37, ghostnote::core::Clef::Bass,
+                         0) == QStringLiteral("bass"));
     CHECK(instrumentIcon(ghostnote::core::InstrumentKind::Fretted, 24,
                          ghostnote::core::Clef::Treble, 4) == QStringLiteral("ukulele"));
     CHECK(instrumentIcon(ghostnote::core::InstrumentKind::Fretted, 25,

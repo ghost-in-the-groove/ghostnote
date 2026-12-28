@@ -123,6 +123,11 @@ read = '{out}/melody-measure-3.svg'
 stdout = '@font-face\{font-family:"Bravura";src:url\("[^"]*fonts/Bravura\.otf".*<text class="keySignature"'
 
 [[case]]
+name = 'render_rejects_no_measures'
+run = 'render {corpus}/musicxml/melody.musicxml --count 0'
+exit = 2
+
+[[case]]
 name = 'render_rejects_missing_track'
 run = 'render {corpus}/musicxml/melody.musicxml --track 3'
 exit = 2

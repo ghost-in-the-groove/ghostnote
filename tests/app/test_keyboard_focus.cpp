@@ -664,17 +664,26 @@ struct SmallWindow {
     }
 };
 
-void pressAt(QWindow* window, const QPointF& at) {
+// With nothing drawn or run after it.
+void click(QWindow* window, const QPointF& at) {
     const QPointF global = window->mapToGlobal(at);
     qt_handleMouseEvent(window, at, global, Qt::LeftButton, Qt::LeftButton,
                         QEvent::MouseButtonPress, Qt::NoModifier, 0);
     qt_handleMouseEvent(window, at, global, Qt::NoButton, Qt::LeftButton,
                         QEvent::MouseButtonRelease, Qt::NoModifier, 0);
+}
+
+void pressAt(QWindow* window, const QPointF& at) {
+    click(window, at);
     QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
 }
 
+QPointF sceneCentre(const QQuickItem* item) {
+    return item->mapToScene(QPointF(item->width() / 2.0, item->height() / 2.0));
+}
+
 void press(QWindow* window, const QQuickItem* item) {
-    pressAt(window, item->mapToScene(QPointF(item->width() / 2.0, item->height() / 2.0)));
+    pressAt(window, sceneCentre(item));
 }
 
 } // namespace
@@ -1270,6 +1279,14 @@ TEST_CASE("Keyboard: a number typed goes into its song before its card or its so
                  QString(QLatin1Char(*digit)));
         }
     };
+    // Its card is under the tiles from the start: until the next frame, a press on
+    // another tile would be taken for one in the box.
+    const QQuickItem* tile = item("songTempoTile");
+    click(app.window, sceneCentre(tile));
+    const QQuickItem* box = shownIn(app.window->contentItem(), QStringLiteral("songTempo"));
+    REQUIRE(box != nullptr);
+    CHECK(box->mapToScene(QPointF()).y() >= tile->mapToScene(QPointF(0, tile->height())).y());
+    press(app.window, tile);
     // Another tile, which changes the card, and its own, which closes it.
     typeTempo("137");
     press(app.window, item("songTimeTile"));

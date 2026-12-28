@@ -26,6 +26,9 @@ Column {
 
     function toggle(part: string) {
         editing = editing === part ? "" : part;
+        // Until the next frame its card would lie over the tiles, where a press on
+        // one is taken for a press in the card.
+        forceLayout();
         if (editing === "tempo")
             (card.item as TempoCard)?.start();
     }

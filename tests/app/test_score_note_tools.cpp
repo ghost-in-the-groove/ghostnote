@@ -193,7 +193,7 @@ TEST_CASE("app.score a harmonic dragged to another string says the fret it goes 
     core::Song working = *document.editedSong();
     core::Note note{.pitch = core::Pitch::fromMidi(45),
                     .position = core::FretPosition{.string = 6, .fret = 5}};
-    note.effects.harmonic.kind = core::HarmonicKind::Natural;
+    note.effects.harmonic = {.kind = core::HarmonicKind::Natural, .fretTenths = 50};
     working.track(0).staff(0).measure(0).voices[0].beats = {
         core::Beat{.duration = core::Duration(core::NoteValue::Whole), .notes = {note}}};
     REQUIRE(

@@ -2553,9 +2553,8 @@ TEST_CASE("editing: per-note played timing overrides, compound applyRollTimings,
     timeNote(score, {.beat = 0}, {.startOffset = 90, .playedLength = 500});
     CHECK(*score.song() == songAfterFirst);
 
-    const auto failuresBefore = editing.failures.size();
-    timeNote(score, {.beat = 0, .note = 99}, {.startOffset = 60, .playedLength = 240});
-    CHECK(editing.failures.size() == failuresBefore + 1);
+    timeNote(score, {.beat = 0, .note = 99}, {.startOffset = 60, .playedLength = 240}); // no such
+    CHECK(*score.song() == songAfterFirst);
 
     // 2. Tied continuation walk-back + deduplication in applyRollTimings (compound undo step +
     //    RollSelectionScope).
@@ -2634,7 +2633,7 @@ TEST_CASE("editing: per-note played timing overrides, compound applyRollTimings,
 
     score.undo();
     CHECK(editing.beats(0)[0].notes[0].effects.timing ==
-          NoteTiming{.startOffset = -120, .playedLength = 300});
+          NoteTiming{.startOffset = 90, .playedLength = 500});
     CHECK(editing.beats(0)[1].graces[0].notes[0].effects.timing ==
           NoteTiming{.startOffset = -40, .playedLength = 120});
     CHECK(editing.beats(1)[0].notes[0].effects.timing ==

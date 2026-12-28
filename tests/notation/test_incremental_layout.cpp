@@ -628,11 +628,20 @@ TEST_CASE("What the staves read of their track besides its measures lays them ou
     // Each part the drawing of a staff reads (sameTracks()): one left out of
     // what the cache compares would hand back the pages of the track as it was.
     namespace core = ghostnote::core;
-    const std::shared_ptr<const Song> before = open("gp/band.gp", 24);
+    Song song = *open("gp/band.gp", 24);
     std::size_t guitar = 0;
-    while (!before->track(guitar).staff(0).isFretted()) {
+    while (!song.track(guitar).staff(0).isFretted()) {
         ++guitar;
     }
+    // A note with no string of its own is drawn where the capo leaves it, and
+    // a track is named beside another.
+    for (Beat& beat : song.track(guitar).staff(0).measure(0).voices[0].beats) {
+        for (Note& note : beat.notes) {
+            note.position.reset();
+        }
+    }
+    const std::size_t tracks[] = {guitar, guitar == 0 ? std::size_t{1} : 0};
+    const auto before = std::make_shared<const Song>(std::move(song));
     const PageLayoutOptions options{.width = 120.0, .height = 90.0};
     const std::pair<const char*, std::function<void(Track&)>> changes[] = {
         {"name", [](Track& track) { track.setName("Another name"); }},
@@ -659,7 +668,7 @@ TEST_CASE("What the staves read of their track besides its measures lays them ou
     };
     std::map<std::string, bool> shown;
     for (const TrackView view : {TrackView::Standard, TrackView::Tablature}) {
-        auto staves = selectTracks(*before, std::span(&guitar, 1), view);
+        auto staves = selectTracks(*before, tracks, view);
         for (StaffSelection& staff : staves) {
             staff.drawings.playedStrokes = true;
         }

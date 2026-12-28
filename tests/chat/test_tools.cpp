@@ -88,7 +88,7 @@ TEST_CASE("chat: the answer to an edit fits what was asked for and still says wh
     // Forty measures left short, each an issue: more than the reply holds.
     std::string steps = R"("append-measures 40")";
     for (int measure = 0; measure < 40; ++measure) {
-        steps += std::format(R"(,"caret 0 {} 0","write E4 1/4")", measure);
+        steps += std::format(R"(,"caret 0 {} 0 1","fret 5")", measure);
     }
     for (const bool json : {true, false}) {
         CAPTURE(json);

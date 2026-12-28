@@ -2287,6 +2287,11 @@ copies, one of them wrong.
 | The ink of a symbol on paper | SVG knew the strokes nobody wrote are faint; PDF printed them black | `SymbolColours::onPaper()` |
 | The options of `chord` | Two structures and three ways to open the song, one deaf to `--min-fret` and one to `--capo` | `ChordOptions`, `openChordSong()` |
 | The picture of a rig's block | Two maps that disagreed on nine kinds; the circuits' names, four times | `RigIcons.skin()` |
+| The place of a change in the song | Checked five times over on every save, a rig's change called a mix change | `checkPlace()` in `well_formed.cpp` |
+| What the marks over and under a column reach | Three pairs of numbers, and three walks that spaced them | `MarkInk`, `spaceMarks()` |
+| What a Guitar Pro effect id says | A list of kinds beside ours, with a case each | `EffectKind`, from one table |
+| The timing of a note played by hand | Nudged by the keys and by the mouse, for its start and its length: four loops | `NotesLaneView::shiftPlayed()` |
+| The note a tempo counts | The measure's popup knew no sixty-fourth | `beatUnitSymbol()` |
 | The wait of the app's tests, and their music font | 61 and 51 copies | `tests/app/settle.hpp`, `tests/common/bravura.hpp` |
 | The window of the app's tests | An item by its name 16 times, a key eight, QML's warnings seven | `tests/app/window.hpp` |
 

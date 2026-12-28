@@ -49,13 +49,16 @@ QtObject {
             free: { writingPreview: false, writingKeys: false, writingNotices: "none", noteDrag: "any", takenString: "replace" }
         })
 
-    // One of the window's own (preferences.hpp), by its key.
-    function own(key: string): var {
-        return {
-            read: () => windowSettings[key],
-            write: value => windowSettings[key] = value,
-            standard: windowSettings.preference(key).default
-        };
+    // Each of the window's own (preferences.hpp), by its key.
+    function own(): var {
+        const rows = {};
+        for (const {key, default: standard} of windowSettings.preferences())
+            rows[key] = {
+                read: () => windowSettings[key],
+                write: value => windowSettings[key] = value,
+                standard: standard
+            };
+        return rows;
     }
 
     function mixer(property: string, standard: var): var {
@@ -117,9 +120,8 @@ QtObject {
         return source;
     }
 
-    readonly property var table: ({
-        "language": own("language"),
-        "startWith": own("startWith"),
+    /// The window's own, and those kept elsewhere or read another way.
+    readonly property var table: Object.assign(own(), {
         "checkUpdatesAtStart": {
             read: () => updateCheck.checkAtStart,
             write: value => updateCheck.checkAtStart = value,
@@ -158,58 +160,36 @@ QtObject {
             write: value => Themes.darkThemePage = value,
             standard: ""
         },
-        "interfaceScale": own("interfaceScale"),
-        "reduceMotion": own("reduceMotion"),
         "rowDensity": {
             read: () => Theme.compactSettings,
             write: value => Theme.compactSettings = value,
             standard: false
         },
-        "caretLook": own("caretLook"),
         "markMeasure": mark("measure"),
         "markCaret": mark("caret"),
         "markSelection": mark("selection"),
         "markPlayback": mark("playback"),
-        "secondDigit": own("secondDigit"),
         "insertMode": song({
             read: () => document?.insertMode ?? false,
             write: value => document.insertMode = value,
             standard: false
         }),
-        "hearOnEntry": own("hearOnEntry"),
         "writingHelp": {
             read: () => Object.keys(writingHelp)
                 .find(mode => Object.keys(writingHelp[mode]).every(key => windowSettings[key] === writingHelp[mode][key])) ?? "",
             write: mode => Object.assign(windowSettings, writingHelp[mode]),
             standard: "guided"
         },
-        "writingPreview": own("writingPreview"),
-        "writingKeys": own("writingKeys"),
-        "writingNotices": own("writingNotices"),
-        "noteDrag": own("noteDrag"),
-        "stringProposal": own("stringProposal"),
-        "takenString": own("takenString"),
-        "overChord": own("overChord"),
-        "staffDigits": own("staffDigits"),
-        "writingAdvance": own("writingAdvance"),
-        "extendOnWriteAdvance": own("extendOnWriteAdvance"),
-        "fillOnWriteAdvance": own("fillOnWriteAdvance"),
-        "showVoiceGaps": own("showVoiceGaps"),
         "keyPreset": {
             read: () => KeyMap.preset,
             write: value => KeyMap.preset = value,
             standard: KeyMap.presets()[0]
         },
-        "scoreStyle": own("scoreStyle"),
-        "staffStroke": own("staffStroke"),
         "symbols": {
             read: () => symbols.palette,
             write: value => symbols.usePalette(value),
             standard: "notes"
         },
-        "measureWidth": own("measureWidth"),
-        "continuous": own("continuous"),
-        "horizontalReading": own("horizontalReading"),
         "scoreView": {
             read: () => {
                 if (!hasSong || document.mixedViews)
@@ -228,7 +208,6 @@ QtObject {
             why: () => !hasSong ? needsSong
                      : document.hasTablature ? "" : qsTr("No track of this song has strings to write tablature on.")
         },
-        "dimInactiveVoices": own("dimInactiveVoices"),
         "zoomFit": {
             read: () => view ? view.fit : windowSettings.zoomFit,
             write: value => {
@@ -250,12 +229,6 @@ QtObject {
                 view.setZoom(value / 100);
             }
         }),
-        "noteTechniques": own("noteTechniques"),
-        "layoutMarks": own("layoutMarks"),
-        "lowerTabStyle": own("lowerTabStyle"),
-        "lowerFoldButton": own("lowerFoldButton"),
-        "lowerPanelFullWidth": own("lowerPanelFullWidth"),
-        "masterPosition": own("masterPosition"),
         "leftHanded": {
             read: () => /(^|;)left=1(;|$)/.test(lanes?.instrumentOptions ?? ""),
             write: value => {
@@ -312,7 +285,6 @@ QtObject {
             write: value => document.metronome = value,
             standard: false
         }),
-        "metronomeVolume": own("metronomeVolume"),
         "countIn": {
             read: () => playback.countInMeasures,
             write: value => playback.countInMeasures = value,

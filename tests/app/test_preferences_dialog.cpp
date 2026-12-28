@@ -8,6 +8,7 @@
 #include "audio_controller.hpp"
 #include "document_set.hpp"
 #include "key_map.hpp"
+#include "preferences.hpp"
 #include "recovery_store.hpp"
 #include "score_document.hpp"
 #include "score_style_settings.hpp"
@@ -412,6 +413,14 @@ TEST_CASE("Settings: every option has its row, its words and a drawing for each 
             CHECK(controls.problems().isEmpty());
         }
         CHECK(app.item(QStringLiteral("prefControl-") + id) != nullptr);
+        const QString kind = entry.value(QStringLiteral("kind")).toString();
+        if (kind != QStringLiteral("action") && kind != QStringLiteral("info") &&
+            !id.startsWith(QStringLiteral("symbol-"))) {
+            QVariant value;
+            REQUIRE(QMetaObject::invokeMethod(values, "read", Q_RETURN_ARG(QVariant, value),
+                                              Q_ARG(QString, id)));
+            CHECK(value.isValid()); // else its control shows and changes nothing
+        }
 
         app.dialog->setProperty("onStage", id);
         app.dialog->setProperty("trial", QVariant());
@@ -424,6 +433,13 @@ TEST_CASE("Settings: every option has its row, its words and a drawing for each 
         for (const QVariant& choice : plain(choices).toList()) {
             tries.append(choice.toMap().value(QStringLiteral("value")));
             CHECK_FALSE(choice.toMap().value(QStringLiteral("name")).toString().isEmpty());
+        }
+        // What the dialog offers is what the table takes.
+        if (const auto* row = ghostnote::app::preferences::find(id.toStdString())) {
+            for (const QVariant& offered : std::as_const(tries)) {
+                CAPTURE(offered.toString().toStdString());
+                CHECK(ghostnote::app::preferences::readBack(*row, offered) == offered);
+            }
         }
         if (entry.value(QStringLiteral("kind")) == QStringLiteral("switch")) {
             tries = {true, false};

@@ -18,8 +18,9 @@ when one of them said 900.
 ## Decision
 
 **A table declares each preference once** (`src/app/src/preferences.hpp`,
-`preferences::kAll`): its key, its kind, its default, the range or the choices
-it accepts and the section of Settings it belongs to.
+`preferences::kAll`): its key, its kind, its default and the range or the
+choices it accepts. (Until 2026-12-28 also the section of Settings it belongs
+to, which nothing read since the catalogue of ADR-0490 says it.)
 
 - The key is the settings key and the name of the `Q_PROPERTY` of
   `WindowState` that holds it. The kinds are `Flag`, `Range` (a whole number,
@@ -33,7 +34,7 @@ it accepts and the section of Settings it belongs to.
   `kStaffStrokes`, so the engraving styles are declared once for the table and
   the notation module alike.
 - QML asks for a row through `WindowState.preference(key)`, or for all of them
-  through `preferences()`: a map with `key`, `section`, `kind`, `default`,
+  through `preferences()`: a map with `key`, `kind`, `default`,
   `min` and `max` of a range and `choices`. Settings and the menus can show a
   default or a range from it instead of repeating one.
 - `tests/app/test_preferences_table.cpp` walks the table: each row is well

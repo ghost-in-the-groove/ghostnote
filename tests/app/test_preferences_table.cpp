@@ -102,7 +102,6 @@ TEST_CASE("Preferences table: each row is well formed", "[app][preferences]") {
         CHECK(!preference.key.empty());
         CHECK(!keys.contains(keyOf(preference)));
         keys.insert(keyOf(preference));
-        CHECK(std::ranges::find(prefs::kSections, preference.section) != prefs::kSections.end());
         CHECK(prefs::find(preference.key) == &preference);
 
         switch (preference.kind) {
@@ -275,7 +274,6 @@ TEST_CASE("Preferences table: QML reads defaults, ranges and choices from Window
     REQUIRE(digit.isObject());
     CHECK(digit.property(QStringLiteral("default")).toInt() == 700);
     CHECK(digit.property(QStringLiteral("kind")).toString() == QStringLiteral("numbers"));
-    CHECK(digit.property(QStringLiteral("section")).toString() == QStringLiteral("editor"));
     CHECK(digit.property(QStringLiteral("choices")).toVariant().toList().size() == 3);
 
     const QJSValue height = engine.evaluate(QStringLiteral("state.preference('lowerPanelHeight')"));

@@ -21,11 +21,6 @@ Rectangle {
     readonly property int touched: view.item?.touchedPlace ?? -1
     /// The equaliser's bands, while it is one.
     readonly property var bands: view.item?.bands ?? null
-    readonly property var views: ({
-        "eq": eqView, "compressor": compressorView, "limiter": limiterView, "multiband": multibandView,
-        "reverb": reverbView, "delay": delayView, "saturation": enabled ? saturationView : waveSketch,
-        "transient-shaper": transientView, "utility": enabled ? utilityView : fanSketch
-    })
     /// It has a drawing, not only its picture.
     readonly property bool draws: view.item?.draws ?? view.sourceComponent !== null
 
@@ -35,11 +30,19 @@ Rectangle {
     radius: Theme.radiusCard
     clip: true
 
-    Loader {
+    EffectGraph {
         id: view
         anchors.fill: parent
         opacity: root.editor.openBypassed ? 0.75 : 1
-        sourceComponent: root.editor.open < 0 ? null : root.views[root.editor.openKind] ?? shapeView
+        editor: root.editor
+        meters: root.meters
+        chainPoint: root.chainPoint
+        tint: root.tint
+        compact: true
+        sourceComponent: root.editor.open < 0 ? null
+            : !root.enabled && kind === "saturation" ? waveSketch
+            : !root.enabled && kind === "utility" ? fanSketch
+            : views[kind] ?? shapeView
     }
     Binding {
         target: view.item
@@ -162,96 +165,6 @@ Rectangle {
                     sweepAngle: 2 * fan.half
                 }
             }
-        }
-    }
-    Component {
-        id: eqView
-        EqView {
-            editor: root.editor
-            meters: root.meters
-            chainPoint: root.chainPoint
-            tint: root.tint
-            compact: true
-        }
-    }
-    Component {
-        id: compressorView
-        CompressorView {
-            editor: root.editor
-            meters: root.meters
-            chainPoint: root.chainPoint
-            tint: root.tint
-            compact: true
-        }
-    }
-    Component {
-        id: limiterView
-        LimiterView {
-            editor: root.editor
-            meters: root.meters
-            chainPoint: root.chainPoint
-            tint: root.tint
-            compact: true
-        }
-    }
-    Component {
-        id: multibandView
-        MultibandView {
-            editor: root.editor
-            meters: root.meters
-            chainPoint: root.chainPoint
-            tint: root.tint
-            compact: true
-        }
-    }
-    Component {
-        id: reverbView
-        ReverbView {
-            editor: root.editor
-            meters: root.meters
-            chainPoint: root.chainPoint
-            tint: root.tint
-            compact: true
-        }
-    }
-    Component {
-        id: delayView
-        DelayView {
-            editor: root.editor
-            meters: root.meters
-            chainPoint: root.chainPoint
-            tint: root.tint
-            compact: true
-        }
-    }
-    Component {
-        id: saturationView
-        SaturationView {
-            editor: root.editor
-            meters: root.meters
-            chainPoint: root.chainPoint
-            tint: root.tint
-            compact: true
-        }
-    }
-    Component {
-        id: transientView
-        TransientView {
-            editor: root.editor
-            meters: root.meters
-            chainPoint: root.chainPoint
-            tint: root.tint
-            compact: true
-        }
-    }
-    Component {
-        id: utilityView
-        UtilityView {
-            editor: root.editor
-            meters: root.meters
-            chainPoint: root.chainPoint
-            tint: root.tint
-            compact: true
         }
     }
     Component {

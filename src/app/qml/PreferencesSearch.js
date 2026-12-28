@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 .pragma library
+.import "SearchText.js" as SearchText
 // The search of Settings (ADR-0490). An option scores by the best match of each
 // word typed, and every word has to match: a whole word counts more than a
 // beginning, that more than a word mistyped and that more than a piece of one,
@@ -16,7 +17,7 @@ const LEAST = 0.34;
 const WORD = /[^a-z0-9%]+/;
 
 function wordsOf(text) {
-    return String(text).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(WORD).filter(Boolean);
+    return SearchText.plain(text).split(WORD).filter(Boolean);
 }
 
 /// Whether `a` becomes `b` with at most `most` letters added, taken away,

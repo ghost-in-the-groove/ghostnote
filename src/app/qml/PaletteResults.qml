@@ -4,6 +4,7 @@
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
+import "SearchText.js" as SearchText
 
 Column {
     id: root
@@ -50,10 +51,9 @@ Column {
 
     // The word looked for, in the accent within the name.
     function marked(name: string): string {
-        const plain = text => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
         const escape = text => text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-        const word = plain(text).trim().split(/\s+/)[0] ?? "";
-        const at = word.length > 0 ? plain(name).indexOf(word) : -1;
+        const word = SearchText.plain(text).split(/\s+/)[0] ?? "";
+        const at = word.length > 0 ? SearchText.plain(name).indexOf(word) : -1;
         return at < 0 ? escape(name)
                       : escape(name.slice(0, at)) + "<b><font color=\"" + Theme.accentInk + "\">"
                         + escape(name.slice(at, at + word.length)) + "</font></b>"

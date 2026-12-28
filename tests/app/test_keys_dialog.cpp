@@ -524,6 +524,16 @@ TEST_CASE("Keys dialog: a row shows a key as it is given, and a menu's own keys 
     REQUIRE(row != nullptr);
     CHECK(row->property("chosen").toBool());
 
+    // An accent typed or left out says nothing.
+    auto* findField = visualChild(window->contentItem(), QStringLiteral("keysFind"));
+    REQUIRE(findField != nullptr);
+    setFilter(findField, QStringLiteral(" n\u00c9w "));
+    const QVariantList found = dialog->property("rows").toList();
+    CHECK(std::ranges::any_of(found, [&command](const QVariant& each) {
+        return each.toMap().value(QStringLiteral("command")).toString() == command;
+    }));
+    setFilter(findField, QString());
+
     if (!QKeySequence::mnemonic(QStringLiteral("&File")).isEmpty()) {
         REQUIRE(QMetaObject::invokeMethod(dialog, "catchKeys", Q_ARG(QString, command)));
         sendKey(window, Qt::Key_F, Qt::AltModifier);

@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
 import QtCore
+import "SearchText.js" as SearchText
 
 // The Effects tab (ADR-0484): every channel of the song side by side, each with
 // its effects, its sends and its mix, and the chosen effect in an inspector
@@ -953,8 +954,8 @@ FocusScope {
                 reuseItems: true
                 model: FoundRows {
                     rows: {
-                        const term = search.text.trim().toLowerCase();
-                        return finder.channels.filter(n => !term || root.nameOf(n).toLowerCase().includes(term)
+                        const term = SearchText.plain(search.text);
+                        return finder.channels.filter(n => !term || SearchText.plain(root.nameOf(n)).includes(term)
                             || (n >= 0 && String(n + 1) === term));
                     }
                     onRowsChanged: {

@@ -5,6 +5,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Dialogs as Dialogs
 import Ghostnote.App
+import "SearchText.js" as SearchText
 
 Popup {
     id: root
@@ -68,8 +69,8 @@ Popup {
         return list;
     }
     readonly property var entries: {
-        const term = search.text.trim().toLowerCase();
-        return models.filter(item => (item.name + " " + item.hint).toLowerCase().includes(term));
+        const term = SearchText.plain(search.text);
+        return models.filter(item => SearchText.plain(item.name + " " + item.hint).includes(term));
     }
     signal portrait(int block, int skin)
     property int pendingSkin: -1

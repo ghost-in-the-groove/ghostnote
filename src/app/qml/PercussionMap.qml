@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Ghostnote.App
+import "SearchText.js" as SearchText
 
 ColumnLayout {
     id: root
@@ -142,7 +143,7 @@ ColumnLayout {
         model: FoundRows {
             key: "code"
             rows: {
-                const query = search.text.trim().toLowerCase();
+                const query = SearchText.plain(search.text);
                 return root.editor.strokes.filter(row => {
                     if (family.visible && family.currentIndex > 0 && row.family !== family.currentText)
                         return false;
@@ -152,7 +153,7 @@ ColumnLayout {
                         return false;
                     if (filter.currentIndex === 3 && (row.code < 35 || row.code > 81))
                         return false;
-                    return (row.code + " " + row.name + " " + row.family + " " + row.source).toLowerCase().includes(query);
+                    return SearchText.plain(row.code + " " + row.name + " " + row.family + " " + row.source).includes(query);
                 });
             }
             onPlacesChanged: list.positionViewAtBeginning()

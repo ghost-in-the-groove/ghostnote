@@ -1783,6 +1783,7 @@ int runTrainer(bool json, const TrainerOptions& options) {
         }
     }
     audio::Player player(kRate, kBlock);
+    player.setSoundBank(audio::levelledBank(nullptr));
     player.load(song, *sequence);
     if (recording && recordingStream) {
         audio::RecordingSyncMap syncMap(song, recording->syncPoints, recording->referenceA4Hz,
@@ -1816,6 +1817,11 @@ int runTrainer(bool json, const TrainerOptions& options) {
     played.reserve(static_cast<std::size_t>(std::min<std::uint64_t>(passes, 4096)));
     std::vector<float> left(kBlock);
     std::vector<float> right(kBlock);
+    // The peak of the block's samples from `from` up to `to`, of either channel.
+    const auto peakOf = [&](std::size_t from, std::size_t to) {
+        return std::max(audio::peakLevel(std::span(left).subspan(from, to - from)),
+                        audio::peakLevel(std::span(right).subspan(from, to - from)));
+    };
     std::uint64_t ended = player.loopPasses(); // the passes ended before this one
     // The first block takes the song and the seek: the pass starts at A. The
     // recording's stream serves the seeks blocks post (the start, each loop
@@ -1824,7 +1830,7 @@ int runTrainer(bool json, const TrainerOptions& options) {
     waitRecordingReady();
     double position = player.position();
     pass.played = position - pass.from;
-    pass.peak = audio::peakLevel(left);
+    pass.peak = peakOf(0, kBlock);
     handOver();
     while (player.isPlaying()) {
         player.render(left, right);
@@ -1832,7 +1838,7 @@ int runTrainer(bool json, const TrainerOptions& options) {
         const double now = player.position();
         if (player.loopPasses() == ended) {
             pass.played += now - position;
-            pass.peak = std::max(pass.peak, audio::peakLevel(left));
+            pass.peak = std::max(pass.peak, peakOf(0, kBlock));
             position = now;
             continue;
         }
@@ -1840,7 +1846,7 @@ int runTrainer(bool json, const TrainerOptions& options) {
         const auto split = std::min(kBlock, static_cast<std::size_t>(std::max(
                                                 0.0, std::round((pass.to - position) * kRate))));
         pass.played += pass.to - position;
-        pass.peak = std::max(pass.peak, audio::peakLevel(std::span(left).first(split)));
+        pass.peak = std::max(pass.peak, peakOf(0, split));
         played.push_back(pass);
         if (played.size() == passes) {
             break;
@@ -1853,7 +1859,7 @@ int runTrainer(bool json, const TrainerOptions& options) {
             pass.handedOver = false;
         }
         pass.played = now - pass.from;
-        pass.peak = audio::peakLevel(std::span(left).subspan(split));
+        pass.peak = peakOf(split, kBlock);
         position = now;
         handOver();
         ended = player.loopPasses();

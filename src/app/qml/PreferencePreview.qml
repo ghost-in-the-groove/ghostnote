@@ -1227,7 +1227,7 @@ Loader {
     readonly property var mouseGestures: [
         [qsTr("Score"), qsTr("Click"), qsTr("Takes the cursor to that beat and that string. On a symbol, it edits it."), "left"],
         [qsTr("Staff"), qsTr("Click, and click again"), qsTr("Marks the note there, and then writes it, as Enter or its letter does. A letter with Shift joins the chord."), "left"],
-        [qsTr("Score"), qsTr("Drag"), qsTr("From inside a staff, selects the beats it goes over. From outside, or with Shift, it draws a box round the notes."), "drag"],
+        [qsTr("Score"), qsTr("Drag"), qsTr("From a staff or its tablature, selects the beats it goes over, and Play loops them. From outside, or with Shift, it draws a box round the notes."), "drag"],
         [qsTr("Score"), qsTr("Right click"), qsTr("Selects the beat and opens the menu of the measure."), "right"],
         [qsTr("Score"), qsTr("Ctrl + wheel"), qsTr("Brings it nearer or takes it further. The wheel alone moves the pages."), "wheel"],
         [qsTr("Score, with “Layout adjustments”"), qsTr("Drag a handle"), qsTr("Moves the barline or the gap. With a double click you type the exact value."), "drag"],

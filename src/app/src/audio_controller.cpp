@@ -1083,6 +1083,7 @@ void AudioController::togglePlayback() {
 // The player plays the song it has from where it is, after a measure of
 // clicks when asked.
 void AudioController::playLoaded() {
+    loopPassage();
     if (countIn()) {
         // From the end it plays from the start, and is counted in there.
         const double from = player_->position();
@@ -1100,6 +1101,7 @@ void AudioController::playLoaded() {
 }
 
 void AudioController::stopPlayback() {
+    passageNew_ = false;
     playWhenOpen_ = false;
     playWhenLoaded_ = false;
     endListening(false);
@@ -1117,6 +1119,7 @@ void AudioController::stopPlayback() {
 
 void AudioController::seek(double seconds) {
     endListening(false); // the transport is somewhere else now
+    passageNew_ = false;
     if (player_ && loaded_) {
         player_->seek(seconds);
         transportTimer_.start();
@@ -1356,6 +1359,7 @@ void AudioController::markLoop() {
     dropNextPass();
     switch (loop_) {
     case Loop::None:
+    case Loop::Passage:
         loop_ = Loop::Marked;
         loopFrom_ = position_;
         break;
@@ -1411,6 +1415,48 @@ void AudioController::clearLoop() {
     applyLoop();
     emit loopChanged();
     setTrainerPass(0);
+}
+
+void AudioController::setPassage(const QVariantList& passage) {
+    if (passage == passage_) {
+        return;
+    }
+    passage_ = passage;
+    passageNew_ = true;
+    emit passageChanged();
+    if (loop_ == Loop::Passage && player_ && player_->isPlaying()) {
+        loopPassage();
+    }
+}
+
+void AudioController::loopPassage() {
+    if (loop_ == Loop::Marked || loop_ == Loop::Looping || listen_) {
+        return;
+    }
+    const auto sequence = document_ ? document_->sequence() : nullptr;
+    if (passage_.size() != 2 || !sequence || !loaded_) {
+        clearLoop();
+        return;
+    }
+    const double from =
+        ghostnote::audio::carriedPosition(*sequence, passage_[0].toDouble(), *loaded_);
+    const double to =
+        ghostnote::audio::carriedPosition(*sequence, passage_[1].toDouble(), *loaded_);
+    const auto outside = [&] {
+        const double at = player_->position();
+        return at < from - 1e-3 || at >= to;
+    };
+    if (std::exchange(passageNew_, false) && outside()) {
+        player_->seek(from);
+    }
+    if (outside()) {
+        clearLoop();
+        return;
+    }
+    loop_ = Loop::Passage;
+    loopFrom_ = from;
+    loopTo_ = to;
+    applyLoop();
 }
 
 // ---- A rig heard before it is chosen (ADR-0441, section 4) ----------------------
@@ -1832,10 +1878,10 @@ void AudioController::carryLoop(const ghostnote::audio::Sequence& from,
     }
     const double a = ghostnote::audio::carriedPosition(from, loopFrom_, to);
     const double b =
-        loop_ == Loop::Looping ? ghostnote::audio::carriedPosition(from, loopTo_, to) : 0.0;
+        loop_ != Loop::Marked ? ghostnote::audio::carriedPosition(from, loopTo_, to) : 0.0;
     // Its measures went from the end of the song: nothing of it is left to play,
     // or only the last notes ringing on.
-    if (loop_ == Loop::Looping &&
+    if (loop_ != Loop::Marked &&
         (b - a < 1e-3 || (!to.measures().empty() && a >= to.measures().back().end - 1e-3))) {
         clearLoop();
         return;
@@ -1852,7 +1898,7 @@ void AudioController::applyLoop() {
         return;
     }
     // A Listen plays its passage once, whatever loops.
-    if (loop_ == Loop::Looping && !listen_) {
+    if ((loop_ == Loop::Looping || loop_ == Loop::Passage) && !listen_) {
         player_->setLoop(loopFrom_, loopTo_);
     } else {
         player_->setLoop(0.0, 0.0);

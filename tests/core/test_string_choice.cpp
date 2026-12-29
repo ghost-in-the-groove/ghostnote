@@ -167,6 +167,29 @@ TEST_CASE("String choice: what a chord may lose is a rule", "[core][entry][strin
     CHECK(plan(far, at(0), "G5", true).fit == StringFit::Stretched);
 }
 
+TEST_CASE("String choice: a tapped beat has both hands to reach its frets",
+          "[core][entry][strings]") {
+    // The third fret of the last string under the fifteenth of the first.
+    Song song = guitar({{{1, 15}}});
+    const StringPlan one = plan(song, at(0), "G3", true, {.string = 6});
+    CHECK(one.fit == StringFit::Stretched);
+    CHECK(one.stretch == 12);
+
+    Beat& beat = song.track(0).staff(0).measure(0).voices[0].beats[0];
+    beat.effects.bassTechnique = BassTechnique::Tap;
+    const StringPlan both = plan(song, at(0), "G3", true, {.string = 6});
+    CHECK(both.fit == StringFit::Good);
+    CHECK(text(both) == "6:3");
+    CHECK(both.stretch == 0);
+
+    // The fretting hand's own notes are as far apart as ever, and tapping with
+    // that hand is no help.
+    beat.notes.push_back(song.track(0).staff(0).frettedNote(4, 9));
+    CHECK(plan(song, at(0), "G3", true, {.string = 6}).stretch == 6);
+    beat.effects.bassTechnique = BassTechnique::LeftTap;
+    CHECK(plan(song, at(0), "G3", true, {.string = 6}).stretch == 12);
+}
+
 TEST_CASE("String choice: the string asked for wins", "[core][entry][strings]") {
     SECTION("free, and too high for most necks") {
         CHECK(plan(guitar(), at(0), "E5", false, {.string = 6}).fit == StringFit::Good);

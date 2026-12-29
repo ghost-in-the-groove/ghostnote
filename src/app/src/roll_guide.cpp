@@ -210,7 +210,11 @@ void addHand(std::vector<HandSpan>& hand, std::span<const PlayedBeat> together) 
         hand.push_back({.start = start, .low = low, .high = high});
     }
     hand.back().end = std::max(hand.back().end, end);
-    hand.back().wide = hand.back().wide || high - low >= kHandJump;
+    // The picking hand takes the far frets of what is tapped.
+    const bool tapped = std::ranges::any_of(together, [](const PlayedBeat& played) {
+        return played.beat->effects.bassTechnique == core::BassTechnique::Tap;
+    });
+    hand.back().wide = hand.back().wide || (high - low >= kHandJump && !tapped);
 }
 
 } // namespace

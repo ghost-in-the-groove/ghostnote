@@ -28,7 +28,7 @@ constexpr double kNumbersTop = 2.1; // over the staff
 // How far a selection and what is dimmed go over and under a system's staves.
 constexpr double kSelectionAir = 0.55;
 constexpr double kVeilAir = 0.3;
-// A drag starts inside a staff this near its lines, and this far out of its
+// A drag starts on a staff this near its lines, and this far out of its
 // system's ends.
 constexpr double kStaffReach = 0.7;
 constexpr double kSystemReach = 0.6;
@@ -193,9 +193,12 @@ void ScoreGestures::setDocument(ScoreDocument* score) {
     if (document_) {
         connect(document_, &ScoreDocument::selectionChanged, this, &ScoreGestures::checkBeats);
         connect(document_, &ScoreDocument::caretChanged, this, &ScoreGestures::checkBeats);
+        connect(document_, &ScoreDocument::selectionChanged, this, &ScoreGestures::passageChanged);
+        connect(document_, &ScoreDocument::sequenceChanged, this, &ScoreGestures::passageChanged);
     }
     setBeats(std::nullopt);
     emit documentChanged();
+    emit passageChanged();
 }
 
 QVariantList ScoreGestures::measureNumbers(int page) const {
@@ -360,9 +363,13 @@ bool ScoreGestures::onStaff(int page, double x, double y) const {
            x < system->x + system->width + kSystemReach &&
            std::ranges::any_of(
                list->staves,
-               [&](const notation::StaffBox& staff) {
-                   return isIn(staff, *system) && y > staff.y - kStaffReach &&
-                          y < staff.y + staff.height + kStaffReach;
+               [&](const notation::StaffBox& over) {
+                   return isIn(over, *system) && y > over.y - kStaffReach &&
+                          std::ranges::any_of(list->staves, [&](const notation::StaffBox& under) {
+                              return under.track == over.track && under.staff == over.staff &&
+                                     isIn(under, *system) &&
+                                     y < under.y + under.height + kStaffReach;
+                          });
                });
 }
 
@@ -507,7 +514,74 @@ void ScoreGestures::setBeats(std::optional<Beats> beats) {
         beats_ = std::move(beats);
         ++beatsRevision_;
         emit beatsChanged();
+        emit passageChanged();
     }
+}
+
+QVariantList ScoreGestures::passage() const {
+    const core::Song* song = document_ ? document_->editedSong() : nullptr;
+    const auto sequence = document_ ? document_->sequence() : nullptr;
+    if (song == nullptr || !sequence) {
+        return {};
+    }
+    if (document_->hasSelection()) {
+        return document_->loopSpan(document_->selectionFirst(), document_->selectionLast());
+    }
+    const auto lengthOf = [&](std::size_t measure) {
+        return song->measureHeader(measure).timeSignature.measureLength();
+    };
+    std::optional<Beat> first;
+    std::optional<Beat> last;
+    core::Fraction end; // in the last one's measure
+    if (beats_) {
+        if (!startOf(*song, beats_->lastAt)) {
+            return {}; // an edit took them away
+        }
+        first = beats_->first;
+        last = beats_->last;
+        end = lengthOf(last->measure);
+        // Up to the next beat of any voice, as it shows.
+        for (const core::Voice& voice :
+             song->track(beats_->track).staff(beats_->staff).measure(last->measure).voices) {
+            core::Fraction start;
+            for (const core::Beat& beat : voice.beats) {
+                if (start > last->start) {
+                    end = std::min(end, start);
+                    break;
+                }
+                start += beat.duration.length();
+            }
+        }
+    } else {
+        const std::vector<core::RollNoteRef>& notes = document_->rollSelection();
+        if (notes.size() < 2) {
+            return {};
+        }
+        const auto [low, high] = std::ranges::minmax(notes, {}, &core::RollNoteRef::measure);
+        for (const core::RollNoteRef& note : notes) {
+            const bool opens = note.measure == low.measure;
+            const bool closes = note.measure == high.measure;
+            const auto start = opens || closes ? startOf(*song, note) : std::nullopt;
+            const auto after = closes ? startOf(*song, {note.track, note.staff, note.measure,
+                                                        note.voice, note.beat + 1, 0})
+                                      : std::nullopt;
+            if (start && opens) {
+                first =
+                    std::min(first.value_or(Beat{note.measure, *start}), {note.measure, *start});
+            }
+            if (start && after) {
+                last = std::max(last.value_or(Beat{note.measure, *start}), {note.measure, *start});
+                end = std::max(end, *after);
+            }
+        }
+    }
+    if (!first || !last || *first == *last) {
+        return {};
+    }
+    const auto span = sequence->passage(first->measure, last->measure,
+                                        (first->start / lengthOf(first->measure)).toDouble(),
+                                        (end / lengthOf(last->measure)).toDouble());
+    return span ? QVariantList{span->first, span->second} : QVariantList{};
 }
 
 void ScoreGestures::checkBeats() {

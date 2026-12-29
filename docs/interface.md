@@ -223,8 +223,8 @@ and holds a little at 100 % and at the width of the measure before it, which its
 label says; the lines round it wait until it is let go. A selection moves once a
 frame and the panels follow it at its end.
 
-A drag selects by where it starts: inside a staff, the beats it goes over, as
-text is, and whole measures once it has every beat of them; anywhere else, or
+A drag selects by where it starts: inside a staff, or between it and its
+tablature, the beats it goes over, as text is, and whole measures once it has every beat of them; anywhere else, or
 with Shift, the notes in a box. A double click selects a measure, Shift and a
 click extends it, Ctrl and a click add or take a note. What a click would take
 lights up under the pointer: a note, or its whole chord on the stem. In a chord,
@@ -232,6 +232,10 @@ a drag up or down chooses some of its notes, Shift and an arrow the next one, an
 one drawn small offers its notes in a list. The ends of a selection can be
 dragged. Delete takes
 out what is selected: the notes, or every note of the measures.
+
+Play loops what is selected from its start, a beat alone aside, with no A-B loop
+made: the selection is what shows it. Playback put somewhere else, or an A-B loop,
+goes before it, and with the selection gone playback goes on.
 
 ## Colours
 

@@ -21,6 +21,15 @@ Item {
         document: root.document
     }
 
+    // Play loops what is selected, once a drag that selects is over.
+    Binding {
+        target: root.chordAudio
+        property: "passage"
+        value: scoreGestures.passage
+        when: root.chordAudio && !selectionDrag.dragging
+        restoreMode: Binding.RestoreNone
+    }
+
     function loopMeasures(first: int, last: int) {
         const span = document.loopSpan(first, last);
         if (span.length === 2 && chordAudio)
@@ -212,12 +221,13 @@ Item {
 
     /// Hides the cursor while playback is stopped, after taking playback to
     /// `seconds` when that is a time in the song: the caret marks the place.
+    /// With a passage selected it goes to its start, from where Play loops it.
     function parkAt(seconds: real) {
         if (playing)
             return;
         parking = true;
         if (seconds >= 0)
-            seekRequested(seconds);
+            seekRequested(scoreGestures.passage[0] ?? seconds);
         parking = false;
         parkedAt = cursorSeconds;
         cursorParked = true;
@@ -1272,9 +1282,10 @@ Item {
     readonly property bool numberRow: !layoutMarks
 
     // Selecting with the mouse (ADR-0491): beat by beat, as text is, when the
-    // drag starts inside a staff; the notes a box takes in when it starts
-    // anywhere else, or with Shift. It stays on the view, so that the page it
-    // started on may be scrolled away and unloaded meanwhile.
+    // drag starts inside a staff, or between it and its tablature; the notes a
+    // box takes in when it starts anywhere else, or with Shift. It stays on the
+    // view, so that the page it started on may be scrolled away and unloaded
+    // meanwhile.
     Item {
         id: selectionDrag
 
@@ -1364,7 +1375,7 @@ Item {
                 if (selectionDrag.stale)
                     selectionDrag.extend();
                 selectionDrag.end();
-                if (!selectionDrag.boxed)
+                if (!selectionDrag.boxed || scoreGestures.passage.length > 0)
                     root.touched(); // it plays from where the selection starts
                 // Twice in a run is enough to learn it.
                 if (selectionDrag.fromNote && root.settings?.writingNotices === "all" && selectionDrag.told < 2) {

@@ -37,7 +37,8 @@ hands it to the views, so no view mixes a wash of its own.
 ADR-0173 (the first), the caret's string filled in, and everything else dimmed
 under a veil of the paper.
 
-**A drag that starts inside a staff selects beats**, across measures and systems,
+**A drag that starts inside a staff, or between it and its tablature, selects
+beats**, since the two are one staff to whoever reads them, across measures and systems,
 scrolling at the edges. It is whole measures only once it has every beat of them.
 A drag that starts anywhere else draws a box and takes the notes in it, and so
 does one with Shift. Where it starts is enough to tell them apart, as in a text

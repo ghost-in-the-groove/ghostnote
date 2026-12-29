@@ -51,6 +51,7 @@ add_library(ghostnote_io STATIC
   src/gp_rig.cpp
   src/gpx_container.cpp
   src/import_finish.cpp
+  src/midi_beat.cpp
   src/midi_export.cpp
   src/midi_import.cpp
   src/smf.cpp

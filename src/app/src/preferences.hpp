@@ -177,6 +177,7 @@ inline constexpr std::array kAll{
     flag("noteTechniques", true),
     flag("playedStrokes", false),
     flag("dimInactiveVoices", true),
+    flag("voiceColours", true),
     names("zoomFit", "page", kZoomFits),
     flag("lowerPanelFullWidth", true),
     names("lowerTabStyle", "line", kLowerTabStyles),

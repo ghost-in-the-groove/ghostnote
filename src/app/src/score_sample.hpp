@@ -65,6 +65,8 @@ class ScoreSampleItem : public QQuickPaintedItem {
     Q_PROPERTY(QColor staff MEMBER staff_ NOTIFY coloursChanged)
     /// The voice written in, 1 to 4, the others softened; 0 for none.
     Q_PROPERTY(int activeVoice MEMBER activeVoice_ NOTIFY coloursChanged)
+    /// The inks of voices 2 to 4 while none is softened; none, the notes'.
+    Q_PROPERTY(QList<QColor> voiceInks MEMBER voiceInks_ NOTIFY coloursChanged)
 
     /// What is on show, in staff spaces: all of it, its measures and systems and
     /// the gap of a short voice, to draw over them.
@@ -105,6 +107,7 @@ private:
     QColor ink_{Qt::black};
     QColor staff_;
     int activeVoice_ = 0;
+    QList<QColor> voiceInks_;
     /// Laid out when first asked for, and again when the sample changes.
     mutable std::shared_ptr<const ScoreSample> laid_;
 };

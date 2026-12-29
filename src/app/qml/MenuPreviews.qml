@@ -290,6 +290,10 @@ QtObject {
                                            + [0, 1, 2, 3].map(i => art.dot(60 + i * 56, 60 - i % 2 * 2, 3.6, "" + Theme.pageInk) + art.path(`M${63.4 + i * 56} ${60 - i % 2 * 2}v-20`, art.paperInk, 1.2)).join("")
                                            + [0, 1].map(i => art.dot(60 + i * 112, 72, 3.6, item.chosen ? art.paperAccent : art.paperStaff) + art.path(`M${56.6 + i * 112} 72v20`, item.chosen ? art.paperAccent : art.paperStaff, 1.2)).join("")),
                                    item.chosen ? qsTr("Every voice, each in its colour") : qsTr("The voice you write in"), qsTr("The others show pale while this is off.")],
+        "view.voiceColours": item => [art.art(art.box(24, 30, 240, 72, art.paper, art.line, 3) + art.staves(24, 62, 240, 1, 0)
+                                              + [0, 1, 2, 3].map(i => art.dot(60 + i * 56, 60 - i % 2 * 2, 3.6, "" + Theme.pageInk) + art.path(`M${63.4 + i * 56} ${60 - i % 2 * 2}v-20`, art.paperInk, 1.2)).join("")
+                                              + [0, 1].map(i => art.dot(60 + i * 112, 72, 3.6, item.chosen ? "" + Theme.voiceHue(2, true) : "" + Theme.pageInk) + art.path(`M${56.6 + i * 112} 72v20`, item.chosen ? "" + Theme.voiceHue(2, true) : art.paperInk, 1.2)).join("")),
+                                      item.chosen ? qsTr("Every voice, each in its colour") : qsTr("Every voice in the ink of the notes"), qsTr("As a printed score, while this is off.")],
         "view.noteTechniques": item => [art.art(art.box(24, 22, 240, 48, art.paper, art.line, 3) + art.staves(24, 42, 240, 1, 0) + art.dot(144, 46, 4, art.paperAccent)
                                                 + (item.chosen ? art.box(84, 80, 120, 28, art.surface, art.line, 6) + ["P.M.", "~", "H/P", "↗"].map((sign, i) => art.text(101 + i * 29, 98, sign, 11, art.ink, art.mid)).join("") : "")),
                                         item.chosen ? qsTr("The most used, at hand") : qsTr("Hidden"), qsTr("The strip under the caret's note.")],

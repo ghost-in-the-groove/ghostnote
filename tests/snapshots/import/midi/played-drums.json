@@ -1,0 +1,972 @@
+{
+ "format": "midi",
+ "out": null,
+ "warnings": [
+  "measures laid on the beat the notes were played on: 124 bpm"
+ ],
+ "song": {
+  "format": "ghostnote",
+  "formatVersion": 1,
+  "generator": "Ghostnote",
+  "info": {
+   "title": "Corpus Played Drums"
+  },
+  "tempo": {
+   "bpm": 124
+  },
+  "measures": [
+   {},
+   {},
+   {},
+   {}
+  ],
+  "tracks": [
+   {
+    "name": "Drums",
+    "colour": "#1f9e93",
+    "instrument": {
+     "name": "Drums",
+     "kind": "percussion"
+    },
+    "staves": [
+     {
+      "clef": "percussion",
+      "measures": [
+       [
+        [
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "C#3",
+            "effects": {
+             "accent": "accent",
+             "velocity": {
+              "mode": "value",
+              "value": 114
+             }
+            }
+           },
+           {
+            "pitch": "F#2"
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 87
+             },
+             "timing": {
+              "startOffset": -3
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 84
+             },
+             "timing": {
+              "startOffset": 9
+             }
+            }
+           },
+           {
+            "pitch": "D2",
+            "effects": {
+             "accent": "accent",
+             "velocity": {
+              "mode": "value",
+              "value": 111
+             },
+             "timing": {
+              "startOffset": 1
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 86
+             },
+             "timing": {
+              "startOffset": -7
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 85
+             },
+             "timing": {
+              "startOffset": -6
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 84
+             },
+             "timing": {
+              "startOffset": 5
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 83
+             },
+             "timing": {
+              "startOffset": -6
+             }
+            }
+           },
+           {
+            "pitch": "D2",
+            "effects": {
+             "accent": "accent",
+             "velocity": {
+              "mode": "value",
+              "value": 112
+             },
+             "timing": {
+              "startOffset": 5
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 83
+             },
+             "timing": {
+              "startOffset": 4
+             }
+            }
+           }
+          ]
+         }
+        ],
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C2",
+            "effects": {
+             "accent": "accent",
+             "velocity": {
+              "mode": "value",
+              "value": 102
+             },
+             "timing": {
+              "startOffset": 7
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8"
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "C2",
+            "effects": {
+             "accent": "accent",
+             "velocity": {
+              "mode": "value",
+              "value": 104
+             },
+             "timing": {
+              "startOffset": 4
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C2",
+            "effects": {
+             "accent": "accent",
+             "velocity": {
+              "mode": "value",
+              "value": 103
+             },
+             "timing": {
+              "startOffset": 2
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "4"
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 88
+             },
+             "timing": {
+              "startOffset": 9
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 82
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 79
+             },
+             "timing": {
+              "startOffset": -5
+             }
+            }
+           },
+           {
+            "pitch": "D2",
+            "effects": {
+             "accent": "accent",
+             "velocity": {
+              "mode": "value",
+              "value": 109
+             },
+             "timing": {
+              "startOffset": -5
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 87
+             },
+             "timing": {
+              "startOffset": 6
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 85
+             },
+             "timing": {
+              "startOffset": -2
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 82
+             },
+             "timing": {
+              "startOffset": -7
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 85
+             },
+             "timing": {
+              "startOffset": -7
+             }
+            }
+           },
+           {
+            "pitch": "D2",
+            "effects": {
+             "accent": "accent",
+             "velocity": {
+              "mode": "value",
+              "value": 111
+             },
+             "timing": {
+              "startOffset": 7
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "A#2",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 94
+             },
+             "timing": {
+              "startOffset": 3
+             }
+            }
+           }
+          ]
+         }
+        ],
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C2",
+            "effects": {
+             "accent": "accent",
+             "velocity": {
+              "mode": "value",
+              "value": 101
+             },
+             "timing": {
+              "startOffset": -6
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8"
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "C2",
+            "effects": {
+             "accent": "accent",
+             "velocity": {
+              "mode": "value",
+              "value": 110
+             },
+             "timing": {
+              "startOffset": 3
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "C2",
+            "effects": {
+             "accent": "accent",
+             "velocity": {
+              "mode": "value",
+              "value": 105
+             },
+             "timing": {
+              "startOffset": -1
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "C2",
+            "effects": {
+             "accent": "accent",
+             "velocity": {
+              "mode": "value",
+              "value": 108
+             },
+             "timing": {
+              "startOffset": -2
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "4"
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "C#3",
+            "effects": {
+             "accent": "accent",
+             "velocity": {
+              "mode": "value",
+              "value": 115
+             },
+             "timing": {
+              "startOffset": -4
+             }
+            }
+           },
+           {
+            "pitch": "F#2",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 85
+             },
+             "timing": {
+              "startOffset": -5
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "timing": {
+              "startOffset": 5
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 90
+             },
+             "timing": {
+              "startOffset": 3
+             }
+            }
+           },
+           {
+            "pitch": "D2",
+            "effects": {
+             "accent": "accent",
+             "velocity": {
+              "mode": "value",
+              "value": 106
+             },
+             "timing": {
+              "startOffset": -3
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 89
+             },
+             "timing": {
+              "startOffset": -2
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 88
+             },
+             "timing": {
+              "startOffset": -8
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 87
+             },
+             "timing": {
+              "startOffset": -8
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 86
+             },
+             "timing": {
+              "startOffset": -2
+             }
+            }
+           },
+           {
+            "pitch": "D2",
+            "effects": {
+             "accent": "accent",
+             "velocity": {
+              "mode": "value",
+              "value": 115
+             },
+             "timing": {
+              "startOffset": 8
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "velocity": {
+              "mode": "value",
+              "value": 83
+             },
+             "timing": {
+              "startOffset": 4
+             }
+            }
+           }
+          ]
+         }
+        ],
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C2",
+            "effects": {
+             "accent": "accent",
+             "velocity": {
+              "mode": "value",
+              "value": 105
+             },
+             "timing": {
+              "startOffset": -1
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8"
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "C2",
+            "effects": {
+             "accent": "accent",
+             "velocity": {
+              "mode": "value",
+              "value": 109
+             },
+             "timing": {
+              "startOffset": -2
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C2",
+            "effects": {
+             "accent": "accent",
+             "velocity": {
+              "mode": "value",
+              "value": 107
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "4"
+         }
+        ]
+       ],
+       [
+        [
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "ghost": true,
+             "dynamic": "ff",
+             "timing": {
+              "startOffset": -8
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "ghost": true,
+             "dynamic": "ff",
+             "velocity": {
+              "mode": "value",
+              "value": 82
+             },
+             "timing": {
+              "startOffset": -8
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "ghost": true,
+             "dynamic": "ff",
+             "velocity": {
+              "mode": "value",
+              "value": 78
+             },
+             "timing": {
+              "startOffset": -2
+             }
+            }
+           },
+           {
+            "pitch": "D2",
+            "effects": {
+             "dynamic": "ff",
+             "velocity": {
+              "mode": "value",
+              "value": 116
+             },
+             "timing": {
+              "startOffset": 3
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "F#2",
+            "effects": {
+             "ghost": true,
+             "dynamic": "ff",
+             "velocity": {
+              "mode": "value",
+              "value": 84
+             },
+             "timing": {
+              "startOffset": 3
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "D2",
+            "effects": {
+             "dynamic": "ff",
+             "velocity": {
+              "mode": "value",
+              "value": 106
+             },
+             "timing": {
+              "startOffset": -3
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "16",
+          "notes": [
+           {
+            "pitch": "D2",
+            "effects": {
+             "dynamic": "ff",
+             "velocity": {
+              "mode": "value",
+              "value": 110
+             },
+             "timing": {
+              "startOffset": -3
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "16",
+          "notes": [
+           {
+            "pitch": "D2",
+            "effects": {
+             "dynamic": "ff",
+             "velocity": {
+              "mode": "value",
+              "value": 108
+             },
+             "timing": {
+              "startOffset": 5
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "A2",
+            "effects": {
+             "dynamic": "ff",
+             "velocity": {
+              "mode": "value",
+              "value": 109
+             },
+             "timing": {
+              "startOffset": 6
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "A2",
+            "effects": {
+             "dynamic": "ff",
+             "velocity": {
+              "mode": "value",
+              "value": 113
+             },
+             "timing": {
+              "startOffset": 4
+             }
+            }
+           }
+          ]
+         }
+        ],
+        [
+         {
+          "duration": "4",
+          "notes": [
+           {
+            "pitch": "C2",
+            "effects": {
+             "dynamic": "ff",
+             "velocity": {
+              "mode": "value",
+              "value": 105
+             },
+             "timing": {
+              "startOffset": 7
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "8"
+         },
+         {
+          "duration": "8",
+          "notes": [
+           {
+            "pitch": "C2",
+            "effects": {
+             "dynamic": "ff",
+             "velocity": {
+              "mode": "value",
+              "value": 111
+             },
+             "timing": {
+              "startOffset": -4
+             }
+            }
+           }
+          ]
+         },
+         {
+          "duration": "2"
+         }
+        ]
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "durationSeconds": 7.7419,
+ "issues": []
+}

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "caret_editor.hpp"
+#include "notes_in_view.hpp"
 #include "score_document.hpp"
 #include "score_page.hpp"
 #include "settle.hpp"
@@ -280,4 +281,18 @@ TEST_CASE(
     page.setActiveVoice(2);
     REQUIRE(settle([&] { return ScorePage::paintingCount() == 0; }));
     CHECK(ScorePage::paintCount() > paintsMulti);
+}
+
+TEST_CASE("Score page: the voices have a colour each only while all show and it is asked for",
+          "[app][voices]") {
+    ghostnote::app::testing::ViewWithSettings fx;
+    const auto inks = [&fx] {
+        return fx.view->property("voiceInks").toList().size();
+    };
+    CHECK(inks() == 0); // the others are dimmed
+    fx.view->setProperty("dimInactiveVoices", false);
+    CHECK(inks() == 3);
+    fx.view->setProperty("voiceColours", false);
+    CHECK(inks() == 0);
+    CHECK(fx.warnings.isEmpty());
 }

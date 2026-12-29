@@ -20,6 +20,7 @@
 #include <array>
 #include <cstddef>
 #include <map>
+#include <ranges>
 #include <span>
 #include <string>
 #include <vector>
@@ -260,6 +261,7 @@ void ScoreSampleItem::paint(QPainter* painter) {
                       .symbols = notation::SymbolColours::parse(colours_.toStdString())
                                      .value_or(notation::SymbolColours{}),
                       .measureNumbers = sample_.toStdString() == kPage};
+    std::ranges::copy(voiceInks_ | std::views::take(inks.voiceInks.size()), inks.voiceInks.begin());
     ScoreDocument::painter().paint(
         *painter, sample->list, scale, inks,
         notation::ScoreStyle::named(engraving_.toStdString(), stroke_.toStdString())

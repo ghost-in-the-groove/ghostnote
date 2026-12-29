@@ -12,6 +12,7 @@
 #include "import_finish.hpp"
 #include "import_sends.hpp"
 #include "key_index.hpp"
+#include "midi_beat.hpp"
 #include "midi_shared.hpp"
 #include "mix_settling.hpp"
 #include "parallel.hpp"
@@ -2635,10 +2636,11 @@ std::expected<ImportResult, FormatError> importMidi(std::span<const std::uint8_t
                                                     const MidiOptions& options) {
     return detail::finishImport("MIDI", [&]() -> std::expected<ImportResult, FormatError> {
         Warnings warnings;
-        const auto file = detail::readSmf(bytes, warnings, detail::kDefaultImportBudget);
+        auto file = detail::readSmf(bytes, warnings, detail::kDefaultImportBudget);
         if (!file) {
             return std::unexpected(file.error());
         }
+        detail::followPlayedBeat(*file, warnings);
         return importParsed(*file, warnings, options, detail::kDefaultImportBudget);
     });
 }

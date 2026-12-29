@@ -417,3 +417,37 @@ TEST_CASE("notation.voices: a mark over the staff is of the voice that has it",
     // One mark for both is neither's.
     CHECK(voicesOf(laid(twoVoices({ringing(high)}, {ringing(low)}))) == std::vector<int>{0, 0});
 }
+
+TEST_CASE("notation.voices: a rest that every voice has is written once, in the middle",
+          "[notation][voices]") {
+    const auto restsOf = [](const Song& song) {
+        return glyphsOf(laid(song), Role::Rest);
+    };
+    SECTION("where both rest as long, and only there") {
+        const auto rests = restsOf(twoVoices({beat({"E5"}), rest(), rest(), beat({"E5"})},
+                                             {rest(), rest(), beat({"C4"}), beat({"C4"})}));
+        REQUIRE(rests.size() == 3); // the lower voice's, the one of both, the upper voice's
+        const auto shared = std::ranges::find(rests, std::uint8_t{0}, &GlyphItem::voice);
+        REQUIRE(shared != rests.end());
+        CHECK(shared->origin.y == 2.0);
+        CHECK(std::ranges::count(rests, std::uint8_t{0}, &GlyphItem::voice) == 1);
+    }
+    SECTION("rests of other lengths stay on the side of their voice") {
+        const auto rests =
+            restsOf(twoVoices({rest(NoteValue::Half), beat({"E5"}, NoteValue::Half)},
+                              {rest(), beat({"C4"}), beat({"C4"}, NoteValue::Half)}));
+        REQUIRE(rests.size() == 2);
+        CHECK(rests[0].voice + rests[1].voice == 3);
+    }
+    SECTION("a third voice that plays keeps the others' apart") {
+        Song song = twoVoices({rest()}, {rest()});
+        song.track(0).staff(0).measure(0).voices[2].beats = {beat({"B4"})};
+        CHECK(restsOf(song).size() == 2);
+    }
+    SECTION("a measure's rest too") {
+        const auto rests = restsOf(twoVoices({rest(NoteValue::Whole)}, {rest(NoteValue::Whole)}));
+        REQUIRE(rests.size() == 1);
+        CHECK(rests[0].origin.y == 1.0);
+        CHECK(rests[0].voice == 0);
+    }
+}

@@ -29,9 +29,12 @@ Rectangle {
     property bool compactVoices: false
     /// Whether inactive voices are dimmed on the score and piano roll.
     property bool dimInactiveVoices: true
+    /// Whether voices 2 to 4 have a colour each while none is dimmed.
+    property bool voiceColours: true
 
     /// Toggle dimming of inactive voices from the voice menu.
     signal dimInactiveVoicesToggled
+    signal voiceColoursToggled
     /// The measure button: the caret's measure, its signatures and length.
     signal measureRequested
     /// The chord button: the chord symbol of the caret's beat (ADR-0080).
@@ -851,6 +854,16 @@ Rectangle {
                     previewTitle: chosen ? qsTr("Dim inactive voices") : text
                     previewIcon: chosen ? Icons.eyeOff : Icons.eye
                     onTriggered: root.dimInactiveVoicesToggled()
+                }
+                AppMenuItem {
+                    objectName: "voiceColoursEntry"
+                    command: "view.voiceColours"
+                    text: qsTr("A colour for each voice")
+                    disabledReason: qsTr("Turn on Show all voices first.")
+                    enabled: !root.dimInactiveVoices
+                    chosen: root.voiceColours
+                    previewTitle: chosen ? qsTr("Every voice in the ink of the notes") : text
+                    onTriggered: root.voiceColoursToggled()
                 }
             }
         }

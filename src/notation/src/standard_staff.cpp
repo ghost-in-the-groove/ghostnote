@@ -913,8 +913,9 @@ private:
             return;
         }
         for (const Chord& chord : chords_) {
-            if (chord.measureRest) {
-                const ScopedVoice scopedVoice(*this, static_cast<std::uint8_t>(chord.voice + 1));
+            const RestOf of = restOf(chord);
+            if (chord.measureRest && of != RestOf::Another) {
+                const ScopedVoice scopedVoice(*this, ownerOf(chord, of));
                 const BoundingBox& box = metrics(Glyph::RestWhole).box;
                 const double left = (start + barline - box.width()) / 2;
                 const double y = restY(chord, Glyph::RestWhole, left);
@@ -1931,12 +1932,39 @@ private:
         return m.anchor(Anchor::StemDownNW).value_or(Point{m.box.southWest.x, 0.0});
     }
 
+    // Whose a rest is: its voice's or, when every voice of the measure rests
+    // there as long, that of all of them, written once with the first (ADR-0518).
+    enum class RestOf : std::uint8_t { Voice, All, Another };
+
+    [[nodiscard]] RestOf restOf(const Chord& chord) const {
+        if (!chord.rest || voiceCount_ < 2) {
+            return RestOf::Voice;
+        }
+        std::size_t alike = 0;
+        std::size_t first = chord.voice;
+        for (const Chord& other : chords_) {
+            if (other.rest && other.start == chord.start && other.duration == chord.duration) {
+                ++alike;
+                first = std::min(first, other.voice);
+            }
+        }
+        return alike < voiceCount_    ? RestOf::Voice
+               : first == chord.voice ? RestOf::All
+                                      : RestOf::Another;
+    }
+
+    // The voice that the rest of `chord` is drawn as: none when it is of all, so
+    // that it is never dimmed nor coloured as one of them.
+    [[nodiscard]] static std::uint8_t ownerOf(const Chord& chord, RestOf of) {
+        return of == RestOf::Voice ? static_cast<std::uint8_t>(chord.voice + 1) : 0;
+    }
+
     // Where the rest of `chord` goes, its ink from `left`: in the middle of the
     // staff or, with several voices, two spaces to the side of its voice, and as
     // many more as leave it clear of what the other voices have there.
     [[nodiscard]] double restY(const Chord& chord, Glyph rest, double left) const {
         double y = rest == Glyph::RestWhole || rest == Glyph::RestDoubleWhole ? 1.0 : kMiddleLine;
-        if (voiceCount_ < 2) {
+        if (voiceCount_ < 2 || restOf(chord) != RestOf::Voice) {
             return y;
         }
         const bool up = voiceUp_[chord.voice];
@@ -1978,8 +2006,7 @@ private:
             return std::nullopt;
         }
         if (other.rest || other.heads.empty()) {
-            // Two voices at rest for as long share their rest.
-            if (!other.rest || other.voice > chord.voice || other.duration == chord.duration) {
+            if (!other.rest || other.voice > chord.voice) {
                 return std::nullopt;
             }
             return Extents{.top = other.inkTop, .bottom = other.inkBottom};
@@ -2413,10 +2440,15 @@ private:
         if (chord.rest) {
             const Glyph rest = restFor(chord.duration.value());
             const double y = restY(chord, rest, x);
-            glyph(rest, x - metrics(rest).box.southWest.x, y, Role::Rest);
-            restLedger(rest, x, y);
             chord.inkTop = y - metrics(rest).box.northEast.y;
             chord.inkBottom = y - metrics(rest).box.southWest.y;
+            const RestOf of = restOf(chord);
+            if (of == RestOf::Another) {
+                return;
+            }
+            const ScopedVoice scopedVoice(*this, ownerOf(chord, of));
+            glyph(rest, x - metrics(rest).box.southWest.x, y, Role::Rest);
+            restLedger(rest, x, y);
             dots(x + chord.headRight, std::array{y - 0.5}, chord.duration.dots());
             return;
         }

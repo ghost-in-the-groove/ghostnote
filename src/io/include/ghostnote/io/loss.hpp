@@ -141,6 +141,7 @@ inline constexpr auto kLossPhrases = std::to_array<std::string_view>({
     "measure repeats that do not count dropped",
     "measure spacing dropped",
     "measures beyond the first part dropped",
+    "measures laid on the beat the notes were played on: {} bpm",
     "meter changes inside a measure moved to the next measure",
     "modes other than major and minor read as major",
     "mordents and turns dropped",

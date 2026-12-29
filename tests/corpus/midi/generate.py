@@ -348,8 +348,31 @@ def mix_changes() -> bytes:
     return smf(1, q, [track(conductor), track(guitar), track(kit)])
 
 
+def played_drums() -> bytes:
+    """A rock beat of four measures played at 124 without a click, starting 50 ms
+    late, in a file that says 120: hands and feet off by up to 8 ms."""
+    q = 480
+    jitter = Jitter(124)
+    lines = [
+        (42, 84, "x.x.x.x.x.x.x.x. x.x.x.x.x.x.x... x.x.x.x.x.x.x.x. x.x.x.x........."),
+        (46, 92, "................ ..............x. ................ ................"),
+        (49, 118, "x............... ................ x............... ................"),
+        (38, 112, "....x.......x... ....x.......x... ....x.......x... ....x...x.xx...."),
+        (45, 108, "................ ................ ................ ............x.x."),
+        (36, 106, "x.....x.x....... x.....x.x.x..... x.....x.x....... x.....x........."),
+    ]
+    drums = [(0, text(0x03, "Corpus Played Drums")), (0, tempo(120))]
+    for key, velocity, line in lines:
+        for step, mark in enumerate(line.replace(" ", "")):
+            if mark == "x":
+                start = round(48 + step * q / 4 * 120 / 124) + jitter.next(-8, 8)
+                note(drums, 9, start, q // 8, key, velocity + jitter.next(-6, 6))
+    return smf(0, q, [track(drums)])
+
+
 FILES = {
     "played-piano.mid": played_piano,
+    "played-drums.mid": played_drums,
     "drums.mid": drums,
     "band-format0.mid": band_format0,
     "karaoke.kar": karaoke,

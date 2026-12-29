@@ -81,6 +81,7 @@ pseudo-random sequence, not a recording.
 | File | Exercises |
 |---|---|
 | `played-piano.mid` | Format 1 with a conductor track (title, copyright, D major); two hands played without quantization (starts off by up to 24 ticks, early and late releases, uneven velocities) split at middle C into two staves; a last note released just after the barline; sustain pedal (reported) |
+| `played-drums.mid` | Four measures of a rock beat, hands and feet, played at 124 bpm off by up to 8 ms and starting 50 ms late in a file that says 120: written on its own beat (ADR-0517) |
 | `drums.mid` | Channel 10 at 96 ticks per quarter note with short drum-machine notes: crash, closed and open hi-hat, snare and kick on the hands' and feet's voices, pedal hi-hat |
 | `band-format0.mid` | Format 0 with three channels becoming three tracks named by program (fingered bass, steel guitar, flute); 3/4 then 6/8; B-flat major spelling; triplet eighths; a tempo change; a lyric on the flute, the highest of the notes it starts with |
 | `guitar-strings.mid` | A MIDI guitar in mono mode (ADR-0257): string 1 on channel 1 to string 6 on channel 6 of one track, no program; an E minor chord; notes that could lie on other strings (E4 on the B string, G4 on the B and the E string, A3 on the D string, A2 on the low E); a bend on the G string as pitch bend (reported); a string's note released 20 ticks into its next one |

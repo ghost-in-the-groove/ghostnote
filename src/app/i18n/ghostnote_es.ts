@@ -5515,6 +5515,18 @@
         <translation>Atenuar voces inactivas</translation>
     </message>
     <message>
+        <source>A colour for each voice</source>
+        <translation>Un color para cada voz</translation>
+    </message>
+    <message>
+        <source>Turn on Show all voices first.</source>
+        <translation>Activa antes Ver todas las voces.</translation>
+    </message>
+    <message>
+        <source>Every voice in the ink of the notes</source>
+        <translation>Todas las voces en la tinta de las notas</translation>
+    </message>
+    <message>
         <source>Customize entry tools</source>
         <translation>Personalizar herramientas de edición</translation>
     </message>
@@ -8396,6 +8408,14 @@
         <translation>En la partitura</translation>
     </message>
     <message>
+        <source>A colour for each voice</source>
+        <translation>Un color para cada voz</translation>
+    </message>
+    <message>
+        <source>Turn on Show all voices first.</source>
+        <translation>Activa antes Ver todas las voces.</translation>
+    </message>
+    <message>
         <source>Place the panels</source>
         <translation>Colocar los paneles</translation>
     </message>
@@ -9981,6 +10001,14 @@
     <message>
         <source>The others show pale while this is off.</source>
         <translation>Las otras se ven pálidas mientras esté apagado.</translation>
+    </message>
+    <message>
+        <source>Every voice in the ink of the notes</source>
+        <translation>Todas las voces en la tinta de las notas</translation>
+    </message>
+    <message>
+        <source>As a printed score, while this is off.</source>
+        <translation>Como en una partitura impresa, mientras esto está desactivado.</translation>
     </message>
     <message>
         <source>The most used, at hand</source>
@@ -14397,6 +14425,22 @@
     <message>
         <source>Every voice looks the same.</source>
         <translation>Todas las voces se ven igual.</translation>
+    </message>
+    <message>
+        <source>A colour for each voice</source>
+        <translation>Un color para cada voz</translation>
+    </message>
+    <message>
+        <source>How the voices look while they all show in full.</source>
+        <translation>Cómo se ven las voces cuando se muestran todas.</translation>
+    </message>
+    <message>
+        <source>Voices 2 to 4 have a colour of their own.</source>
+        <translation>Las voces 2 a 4 tienen un color propio.</translation>
+    </message>
+    <message>
+        <source>Every voice in the ink of the notes, as a printed score.</source>
+        <translation>Todas las voces en la tinta de las notas, como en una partitura impresa.</translation>
     </message>
     <message>
         <source>Zoom as it opens</source>
@@ -24682,6 +24726,10 @@
     <message>
         <source>measures beyond the first part dropped</source>
         <translation>compases más allá de la primera parte descartados</translation>
+    </message>
+    <message>
+        <source>measures laid on the beat the notes were played on: {} bpm</source>
+        <translation>compases ajustados al pulso con el que se tocaron las notas: {} ppm</translation>
     </message>
     <message>
         <source>meter changes inside a measure moved to the next measure</source>

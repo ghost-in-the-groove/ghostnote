@@ -13,6 +13,12 @@ writes songs.
 
 ### Interface
 
+- Play loops what is selected, measures, beats or notes, without marking an A-B loop. It
+  starts where the selection does, and lets go of it once nothing is selected.
+- A drag that starts between a staff and its tablature selects the beats it goes over, as
+  one inside them does. It drew a box.
+- A note written far from the chord's others is no longer called a stretch when its beat is
+  marked as tapping, which has both hands. One no hand reaches says that tapping would.
 - Typing in a filter without accents finds every command, effect, rig, sound and drum:
   some boxes asked for the accent.
 - With no song open, View ▸ Panels no longer ticks panels that cannot be shown.

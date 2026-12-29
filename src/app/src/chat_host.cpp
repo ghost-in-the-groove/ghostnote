@@ -289,6 +289,7 @@ chat::Reply ChatHost::window(std::string_view tool, std::string_view arguments) 
     if (loop.toBool()) {
         audio_->setLoop(from, to);
     } else {
+        audio_->setPassage({}); // what is selected does not hold it
         audio_->seek(from);
         if (last < score.measureCount() - 1) {
             // Follow the existing transport notifications, in written time

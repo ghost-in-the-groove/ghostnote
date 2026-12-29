@@ -12772,8 +12772,8 @@
         <translation>Demasiado grave para la cuerda %1</translation>
     </message>
     <message>
-        <source>From inside a staff, selects the beats it goes over. From outside, or with Shift, it draws a box round the notes.</source>
-        <translation>Desde dentro de un pentagrama selecciona los tiempos por los que pasas. Desde fuera, o con Mayús, dibuja un cuadro alrededor de las notas.</translation>
+        <source>From a staff or its tablature, selects the beats it goes over, and Play loops them. From outside, or with Shift, it draws a box round the notes.</source>
+        <translation>Desde un pentagrama o su tablatura selecciona los tiempos por los que pasas, y Reproducir los repite en bucle. Desde fuera, o con Mayús, dibuja un cuadro alrededor de las notas.</translation>
     </message>
     <message>
         <source>Right click</source>
@@ -29577,6 +29577,10 @@
     <message>
         <source> and </source>
         <translation> y </translation>
+    </message>
+    <message>
+        <source>A stretch of %1 frets: tapping?</source>
+        <translation>Estirón de %1 trastes: ¿tapping?</translation>
     </message>
     <message>
         <source>A stretch of %1 frets</source>

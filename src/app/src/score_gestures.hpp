@@ -28,6 +28,10 @@ class ScoreGestures : public QObject {
     Q_PROPERTY(bool hasBeats READ hasBeats NOTIFY beatsChanged)
     /// Counts the beats selected, for a view to ask again what they cover.
     Q_PROPERTY(int beatsRevision READ beatsRevision NOTIFY beatsChanged)
+    /// The seconds what is selected plays from and to, the first time it does,
+    /// for playback to loop: the measures, the beats with their rests, or the
+    /// notes from the first to the end of the last. Empty for a single beat.
+    Q_PROPERTY(QVariantList passage READ passage NOTIFY passageChanged)
 
 public:
     using QObject::QObject;
@@ -63,7 +67,8 @@ public:
 
     /// Whether beats are selected, whole measures not.
     [[nodiscard]] bool hasBeats() const { return beats_.has_value(); }
-    /// Whether a drag from (x, y) selects beats: inside a staff's lines.
+    /// Whether a drag from (x, y) selects beats: inside a staff's lines, or
+    /// between its notation and its tablature.
     Q_INVOKABLE bool onStaff(int page, double x, double y) const;
     /// Selects the beats between `from`, on a staff of page `fromPage`, and
     /// `to`, wherever it is.
@@ -82,10 +87,12 @@ public:
     Q_INVOKABLE int creditUnder(int page, double x, double y) const;
 
     [[nodiscard]] int beatsRevision() const { return beatsRevision_; }
+    [[nodiscard]] QVariantList passage() const;
 
 signals:
     void documentChanged();
     void beatsChanged();
+    void passageChanged();
 
 private:
     /// A beat of a staff: any voice's.

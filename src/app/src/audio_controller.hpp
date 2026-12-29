@@ -118,6 +118,12 @@ class AudioController : public QObject {
     Q_PROPERTY(bool looping READ looping NOTIFY loopChanged)
     Q_PROPERTY(double loopFrom READ loopFrom NOTIFY loopChanged)
     Q_PROPERTY(double loopTo READ loopTo NOTIFY loopChanged)
+    // What is selected (ScoreGestures::passage), which Play loops while there
+    // is no A-B loop: it goes to its start, unless playback was put elsewhere
+    // since, and playing from outside it loops nothing. Selecting something
+    // else as it loops takes the loop there, and nothing ends it. None of this
+    // is looping(): the selection alone shows it.
+    Q_PROPERTY(QVariantList passage READ passage WRITE setPassage NOTIFY passageChanged)
     // The speed trainer (ADR-0195): while the loop plays, each pass at the
     // speed the trainer gives it.
     Q_PROPERTY(bool trainer READ trainer WRITE setTrainer NOTIFY trainerChanged)
@@ -292,6 +298,8 @@ public:
     /// `from`.
     Q_INVOKABLE void setLoop(double from, double to);
     Q_INVOKABLE void clearLoop();
+    [[nodiscard]] QVariantList passage() const { return passage_; }
+    void setPassage(const QVariantList& passage);
 
     /// The speed trainer (ADR-0195): while it is on and the loop plays, the
     /// speed of each pass steps from trainerFrom() towards trainerTo() by
@@ -553,6 +561,7 @@ signals:
     void hearEntriesChanged();
     void countingInChanged();
     void loopChanged();
+    void passageChanged();
     void trainerChanged();
     void trainerPassChanged();
     void autoGpChanged();
@@ -635,6 +644,7 @@ private:
     void followDeviceRate();
     void carryLoop(const ghostnote::audio::Sequence& from, const ghostnote::audio::Sequence& to);
     void applyLoop();
+    void loopPassage();
     void changeTrainer(ghostnote::audio::SpeedTrainer trainer);
     void startTraining();
     void followTrainer();
@@ -644,7 +654,7 @@ private:
     void dropNextPass();
     void setTrainerPass(int pass);
 
-    enum class Loop : std::uint8_t { None, Marked, Looping };
+    enum class Loop : std::uint8_t { None, Marked, Looping, Passage };
 
     // A sound the tracks can play through: the SoundFont, or an SFZ
     // instrument, with the file it came from.
@@ -791,6 +801,8 @@ private:
     Loop loop_ = Loop::None;
     double loopFrom_ = 0.0;
     double loopTo_ = 0.0;
+    QVariantList passage_;    ///< in the document's sequence, not in loaded_
+    bool passageNew_ = false; ///< playback has not been moved since it was selected
     ghostnote::audio::SpeedTrainer trainer_{.from = 60, .to = 100, .step = 5, .every = 1};
     bool training_ = false;
     int trainerPass_ = 0;

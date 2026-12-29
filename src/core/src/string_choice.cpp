@@ -50,9 +50,19 @@ Stopped stoppedOf(std::span<const FretPosition> places) {
     return found;
 }
 
-int spanWith(std::vector<FretPosition> places, const FretPosition& one) {
-    places.push_back(one);
-    return stoppedOf(places).span();
+// The frets a hand opens over to stop `places`. On a tapped beat the picking
+// hand takes the highest of them, from wherever that leaves both the least.
+int spanOf(std::span<const FretPosition> places, bool tapped) {
+    int span = stoppedOf(places).span();
+    for (std::size_t n = 0; tapped && n < places.size(); ++n) {
+        Stopped fretting;
+        Stopped picking;
+        for (const FretPosition& place : places) {
+            (place.fret < places[n].fret ? fretting : picking).add(place.fret);
+        }
+        span = std::min(span, std::max(fretting.span(), picking.span()));
+    }
+    return span;
 }
 
 // How hard `places` are to play with the hand at `hand`; the lower, the better.
@@ -102,12 +112,13 @@ struct Regroup {
     const std::vector<std::vector<FretPosition>>& ways;
     const std::vector<FretPosition>& kept;
     const HandWindow& hand;
+    bool tapped = false;
     std::vector<FretPosition> now{};
     std::vector<FretPosition> best{};
     std::int64_t cost = 0;
 
     void search(std::size_t at, int moved) {
-        if (stoppedOf(now).span() > kReach) {
+        if (spanOf(now, tapped) > kReach) {
             return;
         }
         if (at == ways.size()) {
@@ -237,11 +248,17 @@ StringPlan planString(const Song& song, const Caret& at, const Pitch& pitch, boo
     const bool onBeat = caret.beat < beats.size();
     static const std::vector<Note> kNone;
     const std::vector<Note>& notes = joins && onBeat ? beats[caret.beat].notes : kNone;
+    const bool tapped = onBeat && beats[caret.beat].effects.bassTechnique == BassTechnique::Tap;
     std::vector<FretPosition> kept;
     kept.reserve(notes.size());
     for (const Note& note : notes) {
         kept.push_back(note.position.value_or(FretPosition{.string = 0}));
     }
+    const auto spanWith = [&](const FretPosition& place) {
+        std::vector<FretPosition> places = kept;
+        places.push_back(place);
+        return spanOf(places, tapped);
+    };
     const auto isTaken = [&](const FretPosition& place) {
         return std::ranges::contains(kept, place.string, &FretPosition::string);
     };
@@ -272,22 +289,21 @@ StringPlan planString(const Song& song, const Caret& at, const Pitch& pitch, boo
         for (std::size_t n = 0; n < notes.size(); ++n) {
             ways.push_back(bound[n] ? std::vector{kept[n]} : waysOf(notes[n].pitch));
         }
-        Regroup search{.ways = ways, .kept = kept, .hand = hand};
+        Regroup search{.ways = ways, .kept = kept, .hand = hand, .tapped = tapped};
         search.search(0, 0);
         if (search.best.empty()) {
             return std::nullopt;
         }
         return StringPlan{.fit = StringFit::Regrouped,
                           .position = search.best.front(),
-                          .stretch = stoppedOf(search.best).span(),
+                          .stretch = spanOf(search.best, tapped),
                           .others = {search.best.begin() + 1, search.best.end()}};
     };
     const auto planned = [&](StringFit fit, const FretPosition& place) {
-        return StringPlan{.fit = fit, .position = place, .stretch = spanWith(kept, place)};
+        return StringPlan{.fit = fit, .position = place, .stretch = spanWith(place)};
     };
     const auto reached = [&](const FretPosition& place) {
-        return !kept.empty() && spanWith(kept, place) > kReach ? StringFit::Stretched
-                                                               : StringFit::Good;
+        return !kept.empty() && spanWith(place) > kReach ? StringFit::Stretched : StringFit::Good;
     };
 
     // The string asked for wins.
@@ -322,8 +338,7 @@ StringPlan planString(const Song& song, const Caret& at, const Pitch& pitch, boo
     };
     std::vector<FretPosition> within = free;
     if (!kept.empty()) {
-        std::erase_if(within,
-                      [&](const FretPosition& place) { return spanWith(kept, place) > kReach; });
+        std::erase_if(within, [&](const FretPosition& place) { return spanWith(place) > kReach; });
     }
     if (!within.empty()) {
         const FretPosition best = *std::ranges::min_element(within, {}, rank);
@@ -350,10 +365,7 @@ StringPlan planString(const Song& song, const Caret& at, const Pitch& pitch, boo
         }
     }
     if (!free.empty()) {
-        return planned(StringFit::Stretched,
-                       *std::ranges::min_element(free, {}, [&](const FretPosition& place) {
-                           return spanWith(kept, place);
-                       }));
+        return planned(StringFit::Stretched, *std::ranges::min_element(free, {}, spanWith));
     }
     if (!open.empty()) {
         return planned(StringFit::OtherVoice, *std::ranges::min_element(open, {}, rank));

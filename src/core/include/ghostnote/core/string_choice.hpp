@@ -29,7 +29,8 @@ struct StringPlan {
     StringFit fit = StringFit::OutOfReach;
     /// Its string and fret; string 0 when no string takes it.
     FretPosition position{.string = 0};
-    /// The frets between the lowest and the highest one the chord stops with it.
+    /// The frets between the lowest and the highest one the chord stops with it;
+    /// of those one hand stops, on a beat tapped with the other.
     int stretch = 0;
     /// `Regrouped`: where each note of the beat goes, in the beat's order.
     std::vector<FretPosition> others{};

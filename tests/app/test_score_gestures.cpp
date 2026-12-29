@@ -125,6 +125,9 @@ TEST_CASE("Score gestures: a drag inside a staff selects beats as text is") {
     REQUIRE(gestures.onStaff(0, second.x(), second.y()));
     REQUIRE(gestures.onStaff(0, second.x(), song.note(0, 1, false).y()));
     const QRectF ink = gestures.systemInk(0, 0);
+    // Between the notation and its tablature too, but not outside them.
+    const double between = (song.note(0, 1, false).y() + second.y()) / 2;
+    CHECK(gestures.onStaff(0, second.x(), between));
     CHECK_FALSE(gestures.onStaff(0, second.x(), ink.top() - 4.0));
     CHECK_FALSE(gestures.onStaff(0, 0.5, second.y()));
 
@@ -175,6 +178,50 @@ TEST_CASE("Score gestures: a drag inside a staff selects beats as text is") {
     CHECK_FALSE(gestures.hasBeats());
     CHECK_FALSE(score.hasSelection());
     CHECK(gestures.selectedAreas(0).isEmpty());
+}
+
+TEST_CASE("Score gestures: what is selected is a passage to loop, its rests included") {
+    Quarters song;
+    auto& score = song.score;
+    auto& gestures = song.gestures;
+    const double quarter = score.duration() / score.measureCount() / 4;
+    const auto plays = [&](double from, double to) {
+        const QVariantList span = gestures.passage();
+        return span.size() == 2 && std::abs(span[0].toDouble() - from * quarter) < 1e-6 &&
+               std::abs(span[1].toDouble() - to * quarter) < 1e-6;
+    };
+    const auto select = [&](QPointF first, QPointF last) {
+        gestures.selectBeats(0, first - QPointF(1.0, 0.0), 0, last + QPointF(1.0, 0.0));
+    };
+    CHECK(gestures.passage().isEmpty());
+    select(song.note(0, 1, true), song.note(0, 2, true));
+    CHECK(plays(1, 3));
+    select(song.note(0, 2, true), song.note(1, 0, true));
+    CHECK(plays(2, 5));
+    // Whole measures.
+    select(song.note(0, 0, true), song.note(0, 3, true));
+    REQUIRE(score.hasSelection());
+    CHECK(plays(0, 4));
+    // Up to the end of the rest, which has no note to select.
+    const double y = song.note(0, 0, true).y();
+    select(song.note(1, 3, true), QPointF(score.measureBox(0, 2).center().x(), y));
+    CHECK(plays(7, 12));
+    // One beat is no group.
+    select(song.note(0, 1, true), song.note(0, 1, true));
+    REQUIRE(gestures.hasBeats());
+    CHECK(gestures.passage().isEmpty());
+
+    // Notes chosen one by one, whatever lies between them.
+    score.clearSelection();
+    CHECK(gestures.passage().isEmpty());
+    score.setRollSelection({{0, 0, 0, 0, 1, 0}});
+    CHECK(gestures.passage().isEmpty());
+    score.setRollSelection({{0, 0, 0, 0, 1, 0}, {0, 0, 1, 0, 1, 0}});
+    CHECK(plays(1, 6));
+    // It keeps its place as the song is played slower.
+    score.setSpeed(50);
+    REQUIRE(song.laidOut());
+    CHECK(plays(2, 12));
 }
 
 TEST_CASE("Score gestures: beats selected are let go with their notes") {

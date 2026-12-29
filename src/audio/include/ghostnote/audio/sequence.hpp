@@ -348,9 +348,10 @@ public:
     /// When written measures `first` to `last` play as a passage, a named
     /// loop's (ADR-0197): from the first time `first` starts to the end of
     /// the first `last` played from then on; nothing when either never plays
-    /// then.
-    [[nodiscard]] std::optional<std::pair<double, double>> passage(std::size_t first,
-                                                                   std::size_t last) const noexcept;
+    /// then. `from` and `to` are how far into each it starts and ends, from 0
+    /// to 1.
+    [[nodiscard]] std::optional<std::pair<double, double>>
+    passage(std::size_t first, std::size_t last, double from = 0.0, double to = 1.0) const noexcept;
 
     /// Equal when they play the same notes, written in the same places
     /// (ADR-0211): a song whose mix or title changed plays as before, so

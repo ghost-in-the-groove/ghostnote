@@ -28,6 +28,7 @@ constexpr int kStaffSteps = 8; // from the top line to the bottom one
 constexpr int kOctave = 7;
 // How near a beat the pointer offers its strings, in staff spaces.
 constexpr double kStringReach = 1.6;
+constexpr int kWidestHand = 8; // frets no hand opens over, but two do
 
 int stepUnderTop(const notation::NotePlace& place) {
     return static_cast<int>(std::lround((place.head.y - place.top) / (place.space / 2)));
@@ -244,7 +245,9 @@ StaffCaret::Notice StaffCaret::remark(const core::StringPlan& plan, core::PitchM
                 .level = warning};
     }
     case core::StringFit::Stretched:
-        return {.text = tr("A stretch of %1 frets").arg(plan.stretch),
+        return {.text = (plan.stretch > kWidestHand ? tr("A stretch of %1 frets: tapping?")
+                                                    : tr("A stretch of %1 frets"))
+                            .arg(plan.stretch),
                 .level = warning,
                 .important = false};
     case core::StringFit::HighFret:

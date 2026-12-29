@@ -2169,16 +2169,17 @@ std::optional<double> Sequence::secondsAt(std::size_t measure, double fraction) 
     return secondsIn(static_cast<std::size_t>(played - measures_.begin()), fraction);
 }
 
-std::optional<std::pair<double, double>> Sequence::passage(std::size_t first,
-                                                           std::size_t last) const noexcept {
-    const auto from = std::ranges::find(measures_, first, &PlayedMeasure::measure);
-    const auto to = std::find_if(from, measures_.end(), [last](const PlayedMeasure& played) {
+std::optional<std::pair<double, double>> Sequence::passage(std::size_t first, std::size_t last,
+                                                           double from, double to) const noexcept {
+    const auto head = std::ranges::find(measures_, first, &PlayedMeasure::measure);
+    const auto tail = std::find_if(head, measures_.end(), [last](const PlayedMeasure& played) {
         return played.measure == last;
     });
-    if (to == measures_.end()) {
+    if (tail == measures_.end()) {
         return std::nullopt;
     }
-    return std::pair{from->start, to->end};
+    return std::pair{secondsIn(static_cast<std::size_t>(head - measures_.begin()), from),
+                     secondsIn(static_cast<std::size_t>(tail - measures_.begin()), to)};
 }
 
 std::size_t Sequence::playedMeasureAt(double seconds) const noexcept {

@@ -92,6 +92,12 @@ TEST_CASE("Roll guide: the hand stays while five frets are enough, open strings 
     CHECK(guide.hand[2].high == 19);
     CHECK(guide.hand[2].wide);
     CHECK(guide.hand[2].end == Approx(3.5)); // the rest is not the hand's
+
+    // Tapped, the far fret is the other hand's.
+    Song tapped = song;
+    tapped.track(0).staff(0).measure(1).voices[0].beats[2].effects.bassTechnique =
+        ghostnote::core::BassTechnique::Tap;
+    CHECK_FALSE(rollGuide(Sequence(tapped), tapped, 0, 0).hand[2].wide);
 }
 
 TEST_CASE("Roll guide: palm mute and let ring run together while they are written",

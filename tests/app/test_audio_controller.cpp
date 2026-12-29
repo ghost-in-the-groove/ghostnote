@@ -848,6 +848,62 @@ TEST_CASE("transport: another speed plays on from the same place in the music, l
     CHECK(rig.audio.playingSong());
 }
 
+TEST_CASE("transport: Play loops what is selected, with no A-B loop made") {
+    Rig rig;
+    AudioController& audio = rig.audio;
+    audio.setPassage({1.0, 2.0});
+    CHECK(audio.position() == 0.0); // nothing moves until Play
+    audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    CHECK(rig.reaches(1.0));
+    rig.device.play(1.5);
+    CHECK(rig.reaches(1.5));
+    CHECK_FALSE(audio.looping());
+    CHECK_FALSE(audio.loopMarked());
+
+    // It goes on from where it is paused, and to what is selected meanwhile.
+    audio.togglePlayback();
+    audio.togglePlayback();
+    REQUIRE(audio.playingSong());
+    rig.device.play(1.0);
+    CHECK(rig.reaches(1.5));
+    audio.setPassage({4.0, 5.0});
+    rig.device.play(1.25);
+    CHECK(rig.reaches(4.25));
+
+    // The same music at half the speed, told in its seconds before it plays so.
+    QObject::connect(&rig.score, &ScoreDocument::sequenceChanged, &audio,
+                     [&audio] { audio.setPassage({8.0, 10.0}); });
+    rig.score.setSpeed(50);
+    REQUIRE(rig.reaches(8.5));
+    rig.device.play(2.0);
+    CHECK(rig.reaches(8.5));
+
+    // With nothing selected it plays on.
+    audio.setPassage({});
+    rig.device.play(2.0);
+    CHECK(rig.reaches(10.5));
+}
+
+TEST_CASE("transport: a selection does not hold playback put elsewhere, nor an A-B loop") {
+    Rig rig;
+    AudioController& audio = rig.audio;
+    audio.setPassage({1.0, 2.0});
+    audio.seek(0.5);
+    audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    rig.device.play(2.0);
+    CHECK(rig.reaches(2.5));
+    audio.togglePlayback();
+
+    audio.setLoop(3.0, 4.0);
+    audio.setPassage({1.0, 1.5});
+    audio.togglePlayback();
+    rig.device.play(1.25);
+    CHECK(rig.reaches(3.25));
+    CHECK(audio.looping());
+}
+
 TEST_CASE("transport: another song starts from the beginning, without the loop") {
     Rig rig;
     rig.audio.togglePlayback();

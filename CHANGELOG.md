@@ -529,6 +529,8 @@ writes songs.
 
 ### Files
 
+- A MIDI performance recorded without a click is written on the beat it was played on,
+  with its own tempo, and no longer as a shower of short rests, dots and triplets.
 - On Linux and macOS in a language that writes decimals with a comma, the knobs of a Guitar
   Pro file's amps and pedals, and the tempos of a MusicXML file, keep their decimals.
 - A shaker, a surdo and the other small percussion come back from a MIDI file as
@@ -697,6 +699,10 @@ writes songs.
 
 ### Notation
 
+- A rest that every voice of a staff has at once is written once, in the middle: hands and
+  feet of a drum part no longer show it twice.
+- With all the voices shown, View ▸ A colour for each voice can be turned off: everything
+  is then in the ink of the notes, as on paper.
 - A tie that continues no note, as after a measure left short, is drawn as it is played: a
   note struck, with its fret number and no arc. One that continues what a measure repeat
   plays shows its arc on the staff too.

@@ -70,6 +70,7 @@ Loader {
             horizontalReading: pages,
             scoreView: scoreView,
             dimInactiveVoices: voices,
+            voiceColours: voices,
             caretLook: marks,
             markMeasure: marks,
             markCaret: marks,
@@ -1375,7 +1376,9 @@ Loader {
             look: root.look
             score.sample: "voices"
             score.view: "standard"
-            score.activeVoice: root.value ? 1 : 0
+            score.activeVoice: root.prefId === "dimInactiveVoices" && root.value ? 1 : 0
+            score.voiceInks: root.prefId === "voiceColours" && !root.value
+                             ? [] : [2, 3, 4].map(voice => Theme.voiceHue(voice, true))
         }
     }
     Component {

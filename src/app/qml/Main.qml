@@ -2652,6 +2652,16 @@ ApplicationWindow {
                     }
                     MenuAct {
                         turns: true
+                        objectName: "voiceColoursItem"
+                        command: "view.voiceColours"
+                        text: qsTr("A colour for each voice")
+                        disabledReason: qsTr("Turn on Show all voices first.")
+                        enabled: !windowState.dimInactiveVoices
+                        chosen: windowState.voiceColours
+                        onTurned: windowState.voiceColours = !windowState.voiceColours
+                    }
+                    MenuAct {
+                        turns: true
                         objectName: "noteTechniquesItem"
                         command: "view.noteTechniques"
                         text: qsTr("Techniques beside the note")
@@ -4561,6 +4571,8 @@ ApplicationWindow {
                 compactVoices: window.width < 1040
                 dimInactiveVoices: windowState.dimInactiveVoices
                 onDimInactiveVoicesToggled: windowState.dimInactiveVoices = !windowState.dimInactiveVoices
+                voiceColours: windowState.voiceColours
+                onVoiceColoursToggled: windowState.voiceColours = !windowState.voiceColours
                 // Tools for the caret: there is none before a staff is shown.
                 enabled: score.caretPage >= 0
                 opacity: enabled ? 1.0 : 0.38
@@ -4819,6 +4831,7 @@ ApplicationWindow {
             showVoiceGaps: windowState.showVoiceGaps
             extendOnWriteAdvance: windowState.extendOnWriteAdvance
             dimInactiveVoices: windowState.dimInactiveVoices
+            voiceColours: windowState.voiceColours
             // The cursor shows while playing and where playback stopped, until
             // the score is touched: then the caret marks the place (ADR-0173).
             cursorSeconds: audio.playingSong || audio.position > 0 ? audio.position : -1

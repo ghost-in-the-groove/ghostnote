@@ -144,6 +144,9 @@ class WindowState : public QObject {
     /// Softens voices other than the caret's on the score and Piano roll.
     Q_PROPERTY(bool dimInactiveVoices READ dimInactiveVoices WRITE setDimInactiveVoices NOTIFY
                    dimInactiveVoicesChanged)
+    /// Whether voices 2 to 4 have a colour each while none is softened; off,
+    /// all are in the ink of the notes.
+    Q_PROPERTY(bool voiceColours MEMBER voiceColours_ NOTIFY voiceColoursChanged)
     Q_PROPERTY(bool extendOnWriteAdvance READ extendOnWriteAdvance WRITE setExtendOnWriteAdvance
                    NOTIFY extendOnWriteAdvanceChanged)
     Q_PROPERTY(
@@ -334,6 +337,7 @@ signals:
     void playedStrokesChanged();
     void interfaceScaleChanged();
     void dimInactiveVoicesChanged();
+    void voiceColoursChanged();
     void extendOnWriteAdvanceChanged();
     void showVoiceGapsChanged();
     void fillOnWriteAdvanceChanged();
@@ -409,6 +413,7 @@ private:
     bool noteTechniques_ = preferences::get("noteTechniques").defaultFlag();
     bool playedStrokes_ = preferences::get("playedStrokes").defaultFlag();
     bool dimInactiveVoices_ = preferences::get("dimInactiveVoices").defaultFlag();
+    bool voiceColours_ = preferences::get("voiceColours").defaultFlag();
     bool extendOnWriteAdvance_ = preferences::get("extendOnWriteAdvance").defaultFlag();
     bool showVoiceGaps_ = preferences::get("showVoiceGaps").defaultFlag();
     WritingAids writing_; // its own defaults are the table's

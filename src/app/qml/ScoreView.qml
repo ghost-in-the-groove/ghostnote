@@ -51,7 +51,9 @@ Item {
     property bool showVoiceGaps: true
     property bool fillOnWriteAdvance: false
     property bool dimInactiveVoices: true
-    readonly property list<color> voiceInks: dimInactiveVoices
+    /// Off, they show in the ink of the notes instead.
+    property bool voiceColours: true
+    readonly property list<color> voiceInks: dimInactiveVoices || !voiceColours
                                              ? []
                                              : [Theme.voiceHue(2, true), Theme.voiceHue(3, true),
                                                 Theme.voiceHue(4, true)]

@@ -263,7 +263,7 @@ TEST_CASE("Window state: a window goes back onto the screens there are", "[app][
     CHECK(screens[1].contains(place));
 }
 
-TEST_CASE("Window state: dimInactiveVoices defaults on and persists", "[app][window]") {
+TEST_CASE("Window state: how the voices show defaults on and persists", "[app][window]") {
     QTemporaryDir dir;
     REQUIRE(dir.isValid());
     const QString file = dir.filePath(QStringLiteral("settings.ini"));
@@ -272,13 +272,16 @@ TEST_CASE("Window state: dimInactiveVoices defaults on and persists", "[app][win
         state.setSettingsFile(file);
         state.setRemember(true);
         CHECK(state.dimInactiveVoices());
+        CHECK(state.property("voiceColours").toBool());
         state.setProperty("dimInactiveVoices", false);
+        state.setProperty("voiceColours", false);
         state.save();
     }
     WindowState next;
     next.setSettingsFile(file);
     next.setRemember(true);
     CHECK_FALSE(next.dimInactiveVoices());
+    CHECK_FALSE(next.property("voiceColours").toBool());
 }
 
 TEST_CASE("Window state: a value set while the window is open is announced alone and kept",

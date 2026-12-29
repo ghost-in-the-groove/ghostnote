@@ -789,6 +789,19 @@ QtObject {
             keywords: "voice voices inactive grey polyphony layer dim voz voces inactivas gris polifonía polifonia capa atenuar"
         },
         {
+            prefId: "voiceColours",
+            categoryId: "score",
+            section: qsTr("View"),
+            title: qsTr("A colour for each voice"),
+            description: qsTr("How the voices look while they all show in full."),
+            kind: "switch",
+            scope: "window",
+            command: "view.voiceColours",
+            on: qsTr("Voices 2 to 4 have a colour of their own."),
+            off: qsTr("Every voice in the ink of the notes, as a printed score."),
+            keywords: "voice voices colour color white black ink polyphony drums voz voces colores blanco negro tinta polifonía polifonia batería bateria"
+        },
+        {
             prefId: "zoomFit",
             categoryId: "score",
             section: qsTr("View"),

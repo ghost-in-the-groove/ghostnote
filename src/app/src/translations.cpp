@@ -519,6 +519,8 @@ constexpr std::array kLossTexts{
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "measure spacing dropped"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "measures beyond the first part dropped"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses",
+                      "measures laid on the beat the notes were played on: {} bpm"),
+    QT_TRANSLATE_NOOP("ghostnote::app::Losses",
                       "meter changes inside a measure moved to the next measure"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "modes other than major and minor read as major"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "mordents and turns dropped"),

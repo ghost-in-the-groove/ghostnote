@@ -185,7 +185,8 @@ beat of a short voice. A hatched wash marks the remaining time in the
 caret's voice. Only a staff with multiple nonempty voices in that measure
 also shows numbered bars above the staff for voices 1 and 3 and below for
 2 and 4, with inactive voices outlined. These marks never print. Show all voices (the four dots after the voices, or the voice
-menu) paints every voice in full, voices 2 to 4 in their colours, and every
+menu) paints every voice in full, voices 2 to 4 in their colours (or all in the
+ink of the notes, with A colour for each voice off: ADR-0518), and every
 gap as strong as the caret's. Measure ▸ Fill with rests (Ctrl+Shift+R) fills
 the short voices of the selected measures, or of the caret's. Edit ▸ Insert
 mode (Ctrl+Shift+I) makes a fret or a note name typed on a beat go on a new

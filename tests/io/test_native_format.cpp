@@ -388,6 +388,21 @@ TEST_CASE("Room is written in staff spaces and checked as it is read", "[io][nat
     CHECK(error(R"("wide")").starts_with(path));
 }
 
+TEST_CASE("The drummer style of trial builds reads as the human touch", "[io][native]") {
+    core::Song song;
+    song.addTrack(preset("drum-kit"));
+    song.appendMeasures(1);
+    song.track(0).setHumanTouch(true);
+    std::string json = songToJson(song);
+    const std::string_view written = R"("humanTouch":true)";
+    const auto at = json.find(written);
+    REQUIRE(at != std::string::npos);
+    json.replace(at, written.size(), R"("playingStyle":"drummer")");
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == song);
+}
+
 TEST_CASE("Unknown keys are ignored for forward compatibility", "[io][native]") {
     const auto loaded = songFromJson(
         R"({"format":"ghostnote","formatVersion":1,"futureFeature":{"x":1},"info":{"title":"T","mood":"calm"}})");
@@ -709,6 +724,27 @@ TEST_CASE("Every mix parameter's change survives the native format at both ends 
         CHECK(refused(row.low - 1.0));
         CHECK(refused(row.high + 1.0));
     }
+}
+
+TEST_CASE("The microphones of a drum track are read one by one, in order", "[io][native]") {
+    const auto read = [](const std::string& microphones) {
+        return songFromJson(
+            R"({"format":"ghostnote","formatVersion":1,"measures":[{}],"tracks":[)"
+            R"({"name":"D","instrument":{"kind":"percussion","drumKit":{"microphones":)" +
+            microphones + R"(}},"staves":[{"clef":"percussion"}]}]})");
+    };
+    const auto song = read(R"([{"controller":23,"level":0},{"controller":25,"level":127}])");
+    REQUIRE(song.has_value());
+    CHECK(song->track(0).instrument().kit->microphones ==
+          std::vector<core::DrumMicrophone>{{.controller = 23, .level = 0},
+                                            {.controller = 25, .level = 127}});
+    CHECK_FALSE(read(R"([{"controller":23,"level":128}])").has_value());
+    CHECK_FALSE(read(R"([{"controller":128,"level":1}])").has_value());
+    CHECK_FALSE(read(R"([{"controller":23}])").has_value());
+    CHECK_FALSE(read("[23]").has_value());
+    // Twice the same, or out of order.
+    CHECK_FALSE(read(R"([{"controller":25,"level":1},{"controller":25,"level":2}])").has_value());
+    CHECK_FALSE(read(R"([{"controller":25,"level":1},{"controller":23,"level":2}])").has_value());
 }
 
 TEST_CASE("Program changes are written apart from the volume and pan changes", "[io][native]") {

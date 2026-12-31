@@ -185,6 +185,48 @@ TEST_CASE("symbol panel: with notes chosen it is about them, not the caret") {
     CHECK(score.hasSelection());
 }
 
+TEST_CASE("symbol panel: a palm mute has part of the palm, or opens over the notes chosen") {
+    Panel test;
+    ScoreDocument& score = test.song.score;
+    for (const int fret : {7, 8}) {
+        score.moveCaret(ScoreDocument::CaretMove::NextBeat);
+        score.typeDigit(fret);
+    }
+    score.caretToMeasure(0);
+    REQUIRE(test.song.laidOut());
+    const QString palm = QStringLiteral("palm-mute");
+    const auto palms = [&score] {
+        std::vector<int> all;
+        for (const ghostnote::core::Beat& beat :
+             score.editedSong()->track(0).staff(0).measure(0).voices[0].beats) {
+            for (const ghostnote::core::Note& note : beat.notes) {
+                all.push_back(note.effects.palmMute.percent);
+            }
+        }
+        return all;
+    };
+    test.panel.apply(palm, QStringLiteral("50"));
+    CHECK(palms() == std::vector{50, 0, 0});
+    CHECK(test.at("palm-mute").form() == QStringLiteral("50"));
+
+    // One note has nothing to open over.
+    QStringList refused;
+    QObject::connect(&score, &ScoreDocument::editFailed,
+                     [&refused](const QString& text) { refused += text; });
+    test.panel.apply(palm, QStringLiteral("opening"));
+    CHECK(refused.size() == 1);
+    CHECK(palms() == std::vector{50, 0, 0});
+
+    score.setRollSelection({{.beat = 0}, {.beat = 1}, {.beat = 2}});
+    test.panel.apply(palm, QStringLiteral("opening"));
+    CHECK(palms() == std::vector{100, 50, 0});
+    test.panel.apply(palm, QStringLiteral("closing"));
+    CHECK(palms() == std::vector{0, 50, 100});
+    score.undo();
+    score.undo();
+    CHECK(palms() == std::vector{50, 0, 0});
+}
+
 TEST_CASE("symbol panel: with notes chosen it refuses only what none of them can have") {
     Panel test;
     ScoreDocument& score = test.song.score;

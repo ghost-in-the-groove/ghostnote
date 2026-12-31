@@ -39,6 +39,9 @@ class DynamicsLaneView : public LaneItem {
     Q_PROPERTY(ghostnote::app::TimeAxis* axis READ axis WRITE setAxis NOTIFY axisChanged)
     Q_PROPERTY(ghostnote::app::ScoreDocument* document READ document WRITE setDocument NOTIFY
                    documentChanged)
+    /// How far open each hi-hat is struck, in place of how loud the notes are
+    /// (ADR-0508).
+    Q_PROPERTY(bool hatOpenings MEMBER hatOpenings_ NOTIFY documentChanged)
     Q_PROPERTY(QColor hue READ hue WRITE setHue NOTIFY coloursChanged)
     /// With colours, one per string from the first, each head takes its own;
     /// empty, they are all as the track.
@@ -89,7 +92,12 @@ public:
     Q_INVOKABLE void applyContextDynamic(int dynamic);
     Q_INVOKABLE void applyContextHairpin(int hairpin);
     Q_INVOKABLE void applyContextResetVelocity();
-    /// Where the names fff, mf and ppp of the scale beside a lane `height`
+    /// Where the pedal of the hi-hat under the menu goes while it rings (ADR-0511),
+    /// -1 when it stays.
+    [[nodiscard]] Q_INVOKABLE int contextHatEnd() const;
+    Q_INVOKABLE void applyContextHatEnd(int pedal);
+    /// Where the names fff, mf and ppp of the scale, or those of an open, a
+    /// half-open and a shut hi-hat, beside a lane `height`
     /// pixels tall stand (dynamicsScaleYs()).
     Q_INVOKABLE [[nodiscard]] QList<double> scaleYs(double height) const;
 
@@ -129,6 +137,15 @@ private:
         bool hasCustomVelocity = false;
         std::optional<HairpinWedge> wedge{};
         bool onWedge = false;
+
+        [[nodiscard]] core::RollNoteRef ref() const noexcept {
+            return {.track = track,
+                    .staff = staff,
+                    .measure = measure,
+                    .voice = voice,
+                    .beat = beat,
+                    .note = noteIndex.value_or(0)};
+        }
     };
 
     [[nodiscard]] bool hasSongAndSequence() const noexcept;
@@ -146,6 +163,8 @@ private:
     void updateHover();
     void setDragging(bool dragging);
     void cancelDrag();
+    /// What the pill beside a value says: the number, or the stroke it opens to.
+    [[nodiscard]] QString valueText(int value) const;
     void openContextAt(double x, double y);
 
     void drawSelectionBand(QPainter* painter) const;
@@ -164,6 +183,7 @@ private:
     QColor inkSoft_{Qt::darkGray};
     QColor accent_{Qt::blue};
     QFont font_;
+    bool hatOpenings_ = false;
 
     int lastCaretTrack_ = -1;
     mutable DynamicsLaneGeometry geometry_{};

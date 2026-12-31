@@ -518,6 +518,9 @@ public:
         if (track_.mix().mute || track_.mix().solo) {
             warnings_.add(track_.name(), "mute and solo dropped");
         }
+        if (track_.mix().mono) {
+            warnings_.add(track_.name(), "mono dropped");
+        }
         const InstrumentKind readBack = kindReadBack();
         if (readBack != track_.instrument().kind && song_.measureCount() > 0) {
             warnings_.addWith(
@@ -2239,6 +2242,9 @@ private:
         // A half-open hat sounds the open one's key: its mark tells them apart.
         constexpr int kHalfOpenHat = 92;
         const bool halfOpen = percussion_ && core::drumId(note) == kHalfOpenHat;
+        if (percussion_ && fx.hatPedal.isSet()) { // its stroke is written, not how far
+            warn("hi-hat openings dropped", place.measure);
+        }
         const bool technical = tapped || golpe || wah || halfOpen ||
                                (firstNote && beatFx.pickStroke != PickStroke::None) ||
                                fx.sticking != core::Sticking::None || fx.legatoFromPrevious ||
@@ -2376,6 +2382,9 @@ private:
             writeLyrics(xml, place);
         }
         if (fx.palmMute) {
+            if (fx.palmMute.partial()) {
+                warn("how much of the palm is on dropped", place.measure);
+            }
             xml.open("play");
             xml.text("mute", "palm");
             xml.close("play");

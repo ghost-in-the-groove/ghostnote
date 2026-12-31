@@ -82,13 +82,15 @@ class Resolved final : public SoundBank {
 public:
     explicit Resolved(Bank base) : base_(std::move(base)) {}
     std::vector<Route> routes;
-    // The levels a track gives its drums choose no sound.
+    // The levels a track gives its drums and their microphones choose no sound.
     static bool sameButLevels(const core::Instrument& a, const core::Instrument& b) {
-        if (!a.kit || !b.kit || a.kit->levels == b.kit->levels) {
+        if (!a.kit || !b.kit ||
+            (a.kit->levels == b.kit->levels && a.kit->microphones == b.kit->microphones)) {
             return a == b;
         }
         core::DrumKit kit = *b.kit;
         kit.levels = a.kit->levels;
+        kit.microphones = a.kit->microphones;
         core::Instrument levelled = b;
         levelled.kit = core::SharedOptional(std::move(kit));
         return a == levelled;
@@ -128,8 +130,10 @@ public:
         // What each preset plays, in order, then what a kit leaves its hits to.
         choice.sources.clear();
         const auto from = [&](const SoundBank& bank) {
-            const auto made = bank.choose(inst).sources;
-            choice.sources.insert(choice.sources.end(), made.begin(), made.end());
+            const SoundChoice made = bank.choose(inst);
+            choice.sources.insert(choice.sources.end(), made.sources.begin(), made.sources.end());
+            choice.asPlayed = choice.asPlayed || made.asPlayed;
+            choice.stereo = choice.stereo || made.stereo;
         };
         for (std::size_t i = 0; i < route->banks.size(); ++i) {
             if (route->selected[i]) {

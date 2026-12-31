@@ -204,6 +204,9 @@ void WindowState::setLayoutMarks(bool on) {
 void WindowState::setDimInactiveVoices(bool on) {
     set(dimInactiveVoices_, on, &WindowState::dimInactiveVoicesChanged);
 }
+void WindowState::setMouseWriting(bool on) {
+    set(writing_.mouse, on, &WindowState::writingChanged);
+}
 void WindowState::setWritingPreview(bool on) {
     set(writing_.preview, on, &WindowState::writingChanged);
 }

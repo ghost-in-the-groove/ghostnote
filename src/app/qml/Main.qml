@@ -42,9 +42,11 @@ ApplicationWindow {
     property bool showTuning: false
     /// A SoundFont to play through (from the command line).
     property string initialSoundFont
-    /// SFZ instruments for the guitars and the basses (from the command line).
+    /// SFZ instruments for the guitars, the basses and the drums (from the
+    /// command line).
     property string initialGuitarSfz
     property string initialBassSfz
+    property string initialDrumSfz
     /// Whether choices such as the SoundFont are kept for the next start; off
     /// for checks and screenshots.
     property bool rememberSettings: true
@@ -218,13 +220,15 @@ ApplicationWindow {
         }
         audio.rememberSound = rememberSettings;
         if (initialSoundFont.length > 0 || initialGuitarSfz.length > 0
-                || initialBassSfz.length > 0) {
+                || initialBassSfz.length > 0 || initialDrumSfz.length > 0) {
             if (initialSoundFont.length > 0)
                 audio.setSoundFont(initialSoundFont);
             if (initialGuitarSfz.length > 0)
                 audio.setSfz("guitars", initialGuitarSfz);
             if (initialBassSfz.length > 0)
                 audio.setSfz("basses", initialBassSfz);
+            if (initialDrumSfz.length > 0)
+                audio.setSfz("percussion", initialDrumSfz);
         } else if (rememberSettings) {
             audio.restoreSound();
         }
@@ -1543,11 +1547,13 @@ ApplicationWindow {
     FileDialog {
         id: sfzDialog
 
-        /// "guitars" or "basses": the tracks the instrument chosen plays.
+        /// "guitars", "basses" or "percussion": the tracks the instrument
+        /// chosen plays.
         property string tracks: "guitars"
 
         title: tracks === "guitars" ? qsTr("Choose an SFZ instrument for the guitars")
-                                    : qsTr("Choose an SFZ instrument for the basses")
+             : tracks === "basses" ? qsTr("Choose an SFZ instrument for the basses")
+                                   : qsTr("Choose an SFZ instrument for the drums")
         nameFilters: [qsTr("SFZ instruments (*.sfz)")]
         onAccepted: audio.setSfz(tracks, selectedFile)
     }
@@ -1984,6 +1990,10 @@ ApplicationWindow {
             }
             onChooseBassSfzRequested: {
                 sfzDialog.tracks = "basses";
+                sfzDialog.open();
+            }
+            onChooseDrumSfzRequested: {
+                sfzDialog.tracks = "percussion";
                 sfzDialog.open();
             }
         }
@@ -4162,19 +4172,12 @@ ApplicationWindow {
                     AppMenuHeading { title: qsTr("Loop") }
                     MenuAct {
                         command: "sound.loop"
-                        text: ActionLabels.loop(audio.loopMarked, audio.looping)
-                        readonly property string paletteWords: "A-B loop repeat start end bucle repetir inicio fin"
-                        readonly property string paletteNote: ActionLabels.loopHelp(audio.loopMarked, audio.looping)
+                        text: ActionLabels.loop(audio)
+                        readonly property string paletteWords: "A-B loop selection repeat start end bucle selección repetir inicio fin"
+                        readonly property string paletteNote: ActionLabels.loopHelp(audio)
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         onTurned: audio.markLoop()
-                    }
-                    AppMenuItem {
-                        objectName: "loopSelectionItem"
-                        disabledReason: menuBar.selectionHint
-                        text: qsTr("Loop selection")
-                        enabled: score.hasSelection
-                        onTriggered: scoreView.loopMeasures(score.selectionFirst, score.selectionLast)
                     }
                     // The song's named loops (ADR-0197): choosing one loops
                     // its measures at once.
@@ -4280,10 +4283,11 @@ ApplicationWindow {
                             text: qsTr("Use the built-in synthesizer")
                             disabledReason: audio.loadingSoundFont ? qsTr("Wait for the instrument to finish loading.") : qsTr("This sound is already in use.")
                             enabled: (audio.soundFont.length > 0 || audio.guitarSfz.length > 0
-                                      || audio.bassSfz.length > 0) && !audio.loadingSoundFont
+                                      || audio.bassSfz.length > 0 || audio.drumSfz.length > 0)
+                                     && !audio.loadingSoundFont
                             onTriggered: audio.useBuiltinSound()
                         }
-                        AppMenuHeading { title: qsTr("Guitars and basses") }
+                        AppMenuHeading { title: qsTr("Guitars, basses and drums") }
                         AppMenuItem {
                             command: "sound.guitarSfz"
                             text: audio.guitarSfzName.length > 0
@@ -4316,6 +4320,18 @@ ApplicationWindow {
                             enabled: !audio.loadingSoundFont
                             onTriggered: {
                                 sfzDialog.tracks = "basses";
+                                sfzDialog.open();
+                            }
+                        }
+                        AppMenuItem {
+                            command: "sound.drumSfz"
+                            text: audio.drumSfzName.length > 0
+                                  ? qsTr("Drums: %1").arg(audio.drumSfzName)
+                                  : qsTr("Choose an SFZ instrument for the drums…")
+                            disabledReason: qsTr("Wait for the instrument to finish loading.")
+                            enabled: !audio.loadingSoundFont
+                            onTriggered: {
+                                sfzDialog.tracks = "percussion";
                                 sfzDialog.open();
                             }
                         }
@@ -5063,6 +5079,10 @@ ApplicationWindow {
                         document: score
                         onCloseRequested: window.showSongPane = false
                         onMeasureRequested: measure => commandPalette.goToMeasure(measure)
+                        onSectionRequested: (first, last) => {
+                            commandPalette.goToMeasure(first);
+                            scoreView.selectMeasures(first, last);
+                        }
                         onLoopRequested: (first, last) => scoreView.loopMeasures(first, last)
                     }
                 }
@@ -5298,6 +5318,7 @@ ApplicationWindow {
                 meters: meterHub
                 recordingController: recording
                 dimInactiveVoices: windowState.dimInactiveVoices
+                mouseWriting: windowState.mouseWriting
                 masterPosition: windowState.masterPosition
                 onMasterPositionChosen: position => windowState.masterPosition = position
                 onSettingsRequested: option => window.made(preferencesDialogLoader).openPreference(option)
@@ -5309,8 +5330,11 @@ ApplicationWindow {
                     if (!playing && !score.busy)
                         scoreView.revealCaret(true);
                 }
-                onNoteAuditionRequested: midi => caretEditor.caretOnDrums ? audio.auditionDrum(midi)
-                                                                          : audio.auditionMidi(midi)
+                drumKeys: audio.drumKeys
+                drumMicrophones: audio.drumMicrophones
+                onMicrophoneMoved: (controller, level) => audio.previewMicrophone(controller, level)
+                onNoteAuditionRequested: (midi, ofKit) => caretEditor.caretOnDrums ? audio.auditionDrum(midi, ofKit)
+                                                                                   : audio.auditionMidi(midi)
                 onInstrumentNoteRequested: (midi, string, fret, rings, soft) => audio.auditionNote(midi, string, fret, rings, soft)
                 cursorSeconds: audio.playingSong || audio.position > 0 ? audio.position : -1
                 cursorSpeed: audio.positionSpeed

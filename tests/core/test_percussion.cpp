@@ -73,6 +73,38 @@ TEST_CASE("Percussion: solo is scoped to the kit and gain and pan can be undone"
     doc.undo();
     CHECK_FALSE(drumMix(doc.song().track(0).instrument(), 38).mute);
 }
+TEST_CASE("Percussion: a track keeps the microphones it moves, and no other",
+          "[core][percussion]") {
+    auto doc = kitDocument();
+    const auto before = doc.song();
+    const auto levels = [&doc](std::size_t track = 0) {
+        const auto all = drumMicrophones(doc.song().track(track).instrument());
+        return std::vector<DrumMicrophone>(all.begin(), all.end());
+    };
+    doc.execute(mixMicrophone(doc.song(), 0, 25, 90));
+    CHECK_FALSE(doc.lastChanges().sound); // what rings goes on
+    doc.execute(mixMicrophone(doc.song(), 0, 23, 0));
+    CHECK(levels() == std::vector<DrumMicrophone>{{23, 0}, {25, 90}});
+    CHECK(mixMicrophone(doc.song(), 0, 25, 90) == nullptr);
+    CHECK(mixMicrophone(doc.song(), 0, 24, std::nullopt) == nullptr);
+
+    // One track more from the kit has the same microphones.
+    put(doc, 63);
+    doc.execute(extractDrums(doc.song(), 0, DrumGroup::Congas, "Congas"));
+    CHECK(levels(1) == levels(0));
+    doc.undo();
+    doc.undo();
+
+    doc.execute(mixMicrophone(doc.song(), 0, 25, 40));
+    CHECK(levels() == std::vector<DrumMicrophone>{{23, 0}, {25, 40}});
+    doc.execute(mixMicrophone(doc.song(), 0, 25, std::nullopt));
+    doc.execute(mixMicrophone(doc.song(), 0, 23, std::nullopt));
+    CHECK(doc.song() == before); // a kit with nothing set is none
+    doc.undo();
+    CHECK(levels() == std::vector<DrumMicrophone>{{23, 0}});
+    CHECK_THROWS_AS(mixMicrophone(doc.song(), 0, 128, 1), std::invalid_argument);
+    CHECK_THROWS_AS(mixMicrophone(doc.song(), 0, 23, 128), std::invalid_argument);
+}
 TEST_CASE("Percussion: the lane follows the hand while Enter leaves the pedal alone",
           "[core][percussion]") {
     auto doc = kitDocument();

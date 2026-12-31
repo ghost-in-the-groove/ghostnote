@@ -2042,6 +2042,31 @@ TEST_CASE("sampler benchmarks", "[benchmark][audio][sfz]") {
     BENCHMARK("1 s of 32 sampled voices (SFZ)") {
         return second(*clean, 32, false);
     };
+    // The same with two sides that differ, each voice reading both (ADR-0507).
+    REQUIRE(writeSndFile(folder / "wide.wav", SF_FORMAT_WAV | SF_FORMAT_PCM_16,
+                         benchPluck(440.0, 2.0, 48000), 2, 48000));
+    {
+        std::ofstream out(folder / "wide.sfz", std::ios::binary);
+        out << "<region> sample=wide.wav pitch_keycenter=69\n";
+    }
+    const auto wideBank = ghostnote::audio::SfzBank::open(folder / "wide.sfz");
+    REQUIRE(wideBank.has_value());
+    const auto wide = (*wideBank)->sound(guitar, kRate);
+    REQUIRE(wide->stereo());
+    BENCHMARK("1 s of 32 sampled voices in stereo") {
+        wide->reset();
+        for (int v = 0; v < 32; ++v) {
+            wide->noteOn({40 + v, 100});
+        }
+        std::vector<float> left(512);
+        std::vector<float> right(512);
+        for (int block = 0; block < 94; ++block) {
+            std::ranges::fill(left, 0.0f);
+            std::ranges::fill(right, 0.0f);
+            wide->renderStereo(left, right);
+        }
+        return left[0] + right[0];
+    };
     BENCHMARK("1 s of 32 sampled voices, each bending a whole step") {
         return second(*clean, 32, true);
     };
@@ -2214,7 +2239,7 @@ TEST_CASE("realistic SFZ library footprint and switching", "[benchmark][audio][s
 
     std::printf(
         "SFZ realistic (64 samples: 16 mono WAV, 16 stereo WAV, 16 mono FLAC, 16 stereo FLAC; "
-        "%.1f MiB files, %.1f MiB mono floats):\n"
+        "%.1f MiB files, %.1f MiB of samples as held):\n"
         "  base: ws %.1f MiB, commit %.1f MiB\n"
         "  open A: %.1f ms | ws %.1f MiB (peak %.1f MiB), commit %.1f MiB (peak %.1f MiB)\n"
         "  1 track: ws %.1f MiB, commit %.1f MiB | 4 tracks: ws %.1f MiB, commit %.1f MiB\n"

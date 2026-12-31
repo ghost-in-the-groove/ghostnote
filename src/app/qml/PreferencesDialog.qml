@@ -29,6 +29,7 @@ AppDialog {
     signal chooseSoundFontRequested
     signal chooseGuitarSfzRequested
     signal chooseBassSfzRequested
+    signal chooseDrumSfzRequested
 
     readonly property real em: Theme.fontBody
     /// The stage under the list, for want of width.
@@ -50,8 +51,10 @@ AppDialog {
                 root.chooseSoundFontRequested();
             else if (prefId === "guitarSfz")
                 root.chooseGuitarSfzRequested();
-            else
+            else if (prefId === "bassSfz")
                 root.chooseBassSfzRequested();
+            else
+                root.chooseDrumSfzRequested();
         }
     }
 

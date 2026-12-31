@@ -41,8 +41,9 @@ struct SfzBudget {
     std::size_t maxDefines = 4096;
     std::size_t maxRegions = 65536;
     std::size_t maxSamples = 16384;
-    /// Decoded mono floats of one instrument: 1 GiB. All those open together
-    /// share kSampleMemory.
+    /// The samples of one instrument as they are held, in 16 bits or floats and
+    /// with both sides of a stereo one: 1 GiB, over which the sides are averaged
+    /// into one. All those open together share kSampleMemory.
     std::size_t maxBytes = std::size_t{1} << 30U;
 };
 

@@ -204,7 +204,7 @@ private:
     Tempo tempo_;
 };
 
-/// Changes how a track sits in the mix: volume, pan, mute and solo.
+/// Changes how a track sits in the mix: volume, pan, mute, solo and mono.
 class SetTrackMix final : public Command {
 public:
     SetTrackMix(std::size_t track, TrackMix mix) : track_(track), mix_(mix) {}
@@ -458,6 +458,51 @@ public:
 private:
     std::size_t track_;
     bool varied_;
+};
+
+/// Changes whether a track plays takes of its own (ADR-0495).
+class SetDoubled final : public Command {
+public:
+    SetDoubled(std::size_t track, bool on) noexcept : track_(track), on_(on) {}
+    void apply(Song& song) override;
+    void revert(Song& song) override { apply(song); }
+    [[nodiscard]] std::string_view name() const noexcept override {
+        return edit_names::kChangeDoubled;
+    }
+
+private:
+    std::size_t track_;
+    bool on_;
+};
+
+/// Changes whether a track is played as a person plays it (ADR-0513).
+class SetHumanTouch final : public Command {
+public:
+    SetHumanTouch(std::size_t track, bool on) noexcept : track_(track), on_(on) {}
+    void apply(Song& song) override;
+    void revert(Song& song) override { apply(song); }
+    [[nodiscard]] std::string_view name() const noexcept override {
+        return edit_names::kChangeHumanTouch;
+    }
+
+private:
+    std::size_t track_;
+    bool on_;
+};
+
+/// Changes whether a track's player chooses its open articulations (ADR-0514).
+class SetSmartArticulations final : public Command {
+public:
+    SetSmartArticulations(std::size_t track, bool on) noexcept : track_(track), on_(on) {}
+    void apply(Song& song) override;
+    void revert(Song& song) override { apply(song); }
+    [[nodiscard]] std::string_view name() const noexcept override {
+        return edit_names::kChangeSmartArticulations;
+    }
+
+private:
+    std::size_t track_;
+    bool on_;
 };
 
 /// Gives a track another colour (ADR-0419).
@@ -788,6 +833,23 @@ struct RestFill {
 /// std::out_of_range for a missing track.
 [[nodiscard]] std::unique_ptr<Command> changeVariedTakes(const Song& song, std::size_t track,
                                                          bool varied);
+
+/// Plays track `track` as a person would or to the letter (ADR-0513), as one
+/// undo step, "Change human touch"; null when it already does. Throws
+/// std::out_of_range for a missing track.
+[[nodiscard]] std::unique_ptr<Command> changeHumanTouch(const Song& song, std::size_t track,
+                                                        bool on);
+
+/// Gives track `track` takes of its own or not (ADR-0495), as one undo step,
+/// "Change doubled track"; null when it already is so. Throws std::out_of_range
+/// for a missing track.
+[[nodiscard]] std::unique_ptr<Command> changeDoubled(const Song& song, std::size_t track, bool on);
+
+/// Lets the player of track `track` choose its open articulations or not
+/// (ADR-0514), as one undo step, "Change smart articulations"; null when it
+/// already does. Throws std::out_of_range for a missing track.
+[[nodiscard]] std::unique_ptr<Command> changeSmartArticulations(const Song& song, std::size_t track,
+                                                                bool on);
 
 /// Gives track `track` the colour `colour` (ADR-0419), as one undo step,
 /// "Change track colour"; null when it has that colour already. Throws
@@ -1220,13 +1282,15 @@ struct MissingFile {
 /// stay, its parameters are the kind's defaults, and what named the old kind's
 /// parameters goes (the macros' targets, the snapshots' values, the parameters
 /// that follow a lane, its changes during the song and its files):
-/// "Change block kind". Null when it is of that kind. Throws
-/// std::out_of_range for a missing block and std::invalid_argument, naming
-/// the reason, when the rig would not hold (a port the new kind lacks, a block
-/// made at the source that does not stand there).
+/// "Change block kind". With `file`, the new kind plays it from the start.
+/// Null when it is of that kind. Throws std::out_of_range for a missing block
+/// and std::invalid_argument, naming the reason, when the rig would not hold
+/// (a port the new kind lacks, a block made at the source that does not stand
+/// there, a file the kind does not play).
 [[nodiscard]] std::unique_ptr<Command> changeRigBlockKind(const Song& song, std::size_t track,
                                                           RigId rig, RigBlockId block,
-                                                          EffectKind kind);
+                                                          EffectKind kind,
+                                                          std::shared_ptr<const Asset> file = {});
 
 /// Gives snapshot `slot`'s value of `block`'s `parameter` to the whole rig: the
 /// rig's own value becomes it and the snapshot, now like the rig, no longer

@@ -136,6 +136,9 @@ TEST_CASE("symbol catalogue: every symbol goes on, comes off and can be undone")
         const CaretSymbols before = played.symbols();
         for (const SymbolForm& form : entry.forms) {
             INFO(kPresets[at] << (chord ? " chord " : " note ") << entry.id << " " << form.id);
+            if (isPalmRamp(symbol, form.id)) {
+                continue; // over several notes: test_symbol_panel.cpp
+            }
             if (const QString why = before.refusal(symbol, form.id); !why.isEmpty()) {
                 CHECK(why.endsWith(u'.'));
                 continue;

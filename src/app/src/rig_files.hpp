@@ -58,11 +58,14 @@ class RigFiles : public QObject {
     Q_OBJECT
     QML_ELEMENT
 public:
-    /// What core says of a built-in cabinet, in the window's language: core has
-    /// no translations, so the words it writes are looked up here as written.
-    [[nodiscard]] static QString cabinetDescription(const std::string& words);
-    /// The words of the built-in cabinets that the translation files hold.
-    [[nodiscard]] static QStringList cabinetWords();
+    /// What core says of a built-in cabinet or capture, in the window's
+    /// language: core has no translations, so the words it writes are looked up
+    /// here as written.
+    [[nodiscard]] static QString builtinDescription(std::string_view words);
+    /// The same for the one `file` is; empty for a file of the player's.
+    [[nodiscard]] static QString builtinDescription(const core::Asset& file);
+    /// The words of the built-in files that the translation files hold.
+    [[nodiscard]] static QStringList builtinWords();
 
 private:
     Q_PROPERTY(QObject* editor READ editor WRITE setEditor NOTIFY editorChanged)

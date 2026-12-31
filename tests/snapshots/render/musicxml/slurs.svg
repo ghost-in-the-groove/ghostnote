@@ -126,8 +126,8 @@
 <text class="brace" x="15.16" y="46.089" style="font-size:12.627px" stroke="none">&#xE000;</text>
 <text class="t credit" x="60" y="11.871" style="font-size:4.4px" text-anchor="middle" stroke="none">Corpus Slurs</text>
 <text class="t tempo" x="25.667" y="18.772" style="font-size:2px;font-weight:bold" text-anchor="start" stroke="none">= 120</text>
-<text class="t trackName" x="13.536" y="25.243" style="font-size:1.9px" text-anchor="end" stroke="none">Voice</text>
-<text class="t trackName" x="13.536" y="40.46" style="font-size:1.9px" text-anchor="end" stroke="none">Piano</text>
+<text class="t trackName" x="13.536" y="25.213" style="font-size:1.9px" text-anchor="end" stroke="none">Voice</text>
+<text class="t trackName" x="13.536" y="40.429" style="font-size:1.9px" text-anchor="end" stroke="none">Piano</text>
 <path class="slur" stroke-width="0.1" stroke-linejoin="round" d="M24.662,22.259 C27.871,20.975 34.287,21.225 37.496,22.759 C34.287,21.305 27.871,21.055 24.662,22.259Z"/>
 <path class="slur" stroke-width="0.1" stroke-linejoin="round" d="M52.39,27.359 C54.658,28.195 59.196,27.695 61.464,26.359 C59.196,27.775 54.658,28.275 52.39,27.359Z"/>
 <path class="slur" stroke-width="0.1" stroke-linejoin="round" d="M66.532,21.759 C68.049,21.302 71.082,21.802 72.599,22.759 C71.082,21.882 68.049,21.382 66.532,21.759Z"/>

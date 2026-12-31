@@ -82,7 +82,7 @@
 <text class="t sound" x="68.474" y="21.142" style="font-size:1.8px" text-anchor="start" stroke="none">Overdriven Guitar</text>
 <text class="t beatText" x="95.431" y="21.142" style="font-size:1.8px;font-style:italic" text-anchor="start" stroke="none">softer</text>
 <text class="t tempo" x="26.115" y="18.772" style="font-size:2px;font-weight:bold" text-anchor="start" stroke="none">= 120</text>
-<text class="t trackName" x="15.856" y="26.196" style="font-size:1.9px" text-anchor="end" stroke="none">Guitar</text>
-<text class="t trackName" x="15.856" y="34.196" style="font-size:1.9px" text-anchor="end" stroke="none">Drumset</text>
+<text class="t trackName" x="15.856" y="26.166" style="font-size:1.9px" text-anchor="end" stroke="none">Guitar</text>
+<text class="t trackName" x="15.856" y="34.166" style="font-size:1.9px" text-anchor="end" stroke="none">Drumset</text>
 </g>
 </svg>

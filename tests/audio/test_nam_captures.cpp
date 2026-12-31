@@ -5,6 +5,7 @@
 // frames come.
 #include <ghostnote/audio/nam_captures.hpp>
 #include <ghostnote/audio/rig.hpp>
+#include <ghostnote/core/builtin_captures.hpp>
 #include <ghostnote/core/rig.hpp>
 
 #include "nam_models.hpp"
@@ -17,6 +18,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace audio = ghostnote::audio;
@@ -295,4 +297,36 @@ TEST_CASE("NAM captures: a file from anywhere is described within bounds or refu
     CHECK(audio::namCaptures()
               ->prepare(*missing, audio::CaptureSize::Light, 48000.0, audio::kCaptureFrames)
               .error() == "the file Gone is missing");
+}
+
+TEST_CASE("NAM captures: each capture that comes with the program is one the rig can play",
+          "[audio][capture][nam][builtin]") {
+    core::setBuiltinCaptureFolder(GHOSTNOTE_CAPTURE_DIR);
+    for (std::size_t i = 0; i < core::builtinCaptures().size(); ++i) {
+        const std::string_view name = core::builtinCaptures()[i].name;
+        CAPTURE(name);
+        const auto file = core::builtinCaptureAsset(i);
+        REQUIRE_FALSE(file->missing());
+        const auto about = audio::describeCapture(file->bytes());
+        REQUIRE(about.has_value());
+        CHECK(about->twoSizes);
+        // An amplifier and a pedal played: all 34 take minutes in a Debug build.
+        if (name != "chorus-combo" && name != "pedal-british-drive-1") {
+            continue;
+        }
+        std::vector<float> light;
+        for (const audio::CaptureSize size :
+             {audio::CaptureSize::Light, audio::CaptureSize::Full}) {
+            const auto capture =
+                audio::namCaptures()->prepare(*file, size, 48000.0, audio::kCaptureFrames);
+            REQUIRE(capture.has_value());
+            CHECK((*capture)->loudness().has_value());
+            const std::vector<float> output = inBlocks(**capture, guitar(480, 48000.0), 256);
+            CHECK(std::ranges::all_of(output, [](float x) { return std::abs(x) < 4.0f; }));
+            CHECK(std::ranges::any_of(output, [](float x) { return std::abs(x) > 1e-3f; }));
+            CHECK(output != light);
+            light = output;
+        }
+    }
+    core::setBuiltinCaptureFolder({});
 }

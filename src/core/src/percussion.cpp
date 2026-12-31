@@ -194,6 +194,14 @@ DrumSound drumSound(int id) noexcept {
 bool drumKnown(int id) noexcept {
     return id >= 0 && id <= 127 && kRowOf[static_cast<std::size_t>(id)] != 0;
 }
+int drumNamed(std::string_view name) noexcept {
+    for (const Row& row : kRows) {
+        if (row.name == name) {
+            return row.id;
+        }
+    }
+    return 0;
+}
 Note drumNote(int id) {
     const DrumSound sound = drumSound(id);
     Note note;
@@ -204,15 +212,71 @@ Note drumNote(int id) {
     return note;
 }
 Note drumNoteOfKey(int key) {
-    if (key >= 27 && key <= 87 && drumKnown(key)) {
+    if (!drumKitKey(key) && drumKnown(key)) {
         return drumNote(key);
     }
     Note note;
     note.pitch = Pitch::fromMidi(key);
     return note;
 }
+int hatPedalOf(const Note& note) noexcept {
+    const int stroke = drumId(note);
+    if (!drumOnPedal(stroke)) {
+        return -1;
+    }
+    return note.effects.hatPedal.isSet() ? note.effects.hatPedal.value : hatPedalOf(stroke);
+}
+void setHatPedal(Note& note, HatPedal pedal) {
+    if (!drumOnPedal(drumId(note))) {
+        return;
+    }
+    const int stroke = pedal.isSet() ? hatStrokeAt(pedal.value) : drumId(note);
+    if (!pedal.isSet() && !drumKitKey(note.pitch.midiNumber())) {
+        note.pitch = drumNote(stroke).pitch;
+    }
+    note.drumArticulation =
+        static_cast<std::uint8_t>(stroke == note.pitch.midiNumber() ? 0 : stroke);
+    note.effects.hatPedal = pedal;
+}
+bool tellsHatPedal(const Track& track) {
+    const auto tells = [](const Note& note) {
+        return note.effects.hatPedal.isSet() && drumOnPedal(drumId(note));
+    };
+    if (track.instrument().kind != InstrumentKind::Percussion) {
+        return false;
+    }
+    for (std::size_t s = 0; s < track.staffCount(); ++s) {
+        const Staff& staff = track.staff(s);
+        for (std::size_t m = 0; m < staff.measureCount(); ++m) {
+            for (const Voice& voice : staff.measure(m).voices) {
+                for (const Beat& beat : voice.beats) {
+                    if (std::ranges::any_of(beat.notes, tells) ||
+                        std::ranges::any_of(beat.graces, [&](const Grace& grace) {
+                            return std::ranges::any_of(grace.notes, tells);
+                        })) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    return false;
+}
+void strikeDrumKey(Note& note, int key, int stroke) {
+    const int pedal = hatPedalOf(note);
+    const std::int8_t to = note.effects.hatPedal.to;
+    note.pitch = Pitch::fromMidi(key);
+    note.drumSource = 0;
+    note.effects.hatPedal = {};
+    if (stroke != kDrumByPedal) {
+        note.drumArticulation = static_cast<std::uint8_t>(stroke);
+        return;
+    }
+    note.drumArticulation = 42;
+    setHatPedal(note, {static_cast<std::int8_t>(pedal >= 0 ? pedal : hatPedalOf(42)), to});
+}
 int drumExchangeKey(int id) noexcept {
-    return id >= 27 && id <= 87 && drumKnown(id) ? id : drumSound(id).output;
+    return !drumKitKey(id) && drumKnown(id) ? id : drumSound(id).output;
 }
 int drumExchangeKey(const Note& note) noexcept {
     return note.drumArticulation ? drumExchangeKey(static_cast<int>(note.drumArticulation))
@@ -313,6 +377,19 @@ int drumChoice(int laneKey, int digit) noexcept {
         }
     }
     return digit == 1 ? piece : -1;
+}
+std::span<const DrumMicrophone> drumMicrophones(const Instrument& instrument) noexcept {
+    if (!instrument.kit) {
+        return {};
+    }
+    return instrument.kit->microphones;
+}
+bool sameDrumsButMicrophones(const Instrument& a, const Instrument& b) noexcept {
+    static const DrumKit kNothingSet;
+    const DrumKit& one = a.kit ? *a.kit : kNothingSet;
+    const DrumKit& other = b.kit ? *b.kit : kNothingSet;
+    return one.sources == other.sources && one.levels == other.levels &&
+           one.brushes == other.brushes;
 }
 DrumLevel drumMix(const Instrument& instrument, int id) noexcept {
     if (!instrument.kit) {

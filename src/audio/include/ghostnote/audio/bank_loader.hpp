@@ -31,9 +31,10 @@ inline constexpr std::size_t kSampleMemory = std::size_t{2} << 30U;
 
 /// Opens the sampled instruments of a program, from any thread and reading on
 /// the caller's (and the worker pool). An instrument is read once while anyone
-/// plays it, however many ask for it and even at the same time; all of them
-/// share one budget of memory, which one that no one plays any more gives back,
-/// unless it is kept for whoever may play it again (keep()).
+/// plays it, however many ask for it and even at the same time, and so is a
+/// sample file that several play. All of them share one budget of memory, which
+/// one that no one plays any more gives back, unless it is kept for whoever may
+/// play it again (keep()).
 class BankLoader {
 public:
     using Read = std::function<OpenedBank(const LoadLimits&)>;
@@ -52,11 +53,14 @@ public:
     [[nodiscard]] OpenedBank open(const std::string& key, const Read& read,
                                   const StopFlag& stop = {});
 
-    /// The instrument of an .sfz file (SfzBank::open()).
-    [[nodiscard]] OpenedBank openSfz(const std::filesystem::path& path, const StopFlag& stop = {});
+    /// The instrument of an .sfz file (SfzBank::open()), with its samples or
+    /// `asPlayed` (LoadLimits::asPlayed).
+    [[nodiscard]] OpenedBank openSfz(const std::filesystem::path& path, const StopFlag& stop = {},
+                                     bool asPlayed = false);
 
-    /// Reads `bank` again the next time its files are asked for: its samples may
-    /// have changed. Whoever plays it plays on. Does nothing when its files have
+    /// Reads `bank` again the next time its files are asked for: they may have
+    /// changed, and the samples whose size or time did are read anew. Whoever
+    /// plays it plays on. Does nothing when its files have
     /// been read again since, so that all who ask anew share that reading.
     void forget(const std::weak_ptr<const SfzBank>& bank);
 
@@ -69,6 +73,9 @@ public:
     bool letKeptGo();
 
     [[nodiscard]] const SampleBudget& memory() const noexcept { return *memory_; }
+    /// How far the instruments being opened, and those that read what a song
+    /// plays, have got.
+    [[nodiscard]] ReadingProgress reading() const { return samples_->reading(); }
     /// The samples (SfzBank::samples()) of every instrument that takes some of
     /// that memory now: one refused for want of it may fit once any expires.
     [[nodiscard]] std::vector<std::weak_ptr<const void>> held();
@@ -78,6 +85,7 @@ private:
     [[nodiscard]] bool abandoned(Opening& opening);
 
     std::shared_ptr<SampleBudget> memory_;
+    std::shared_ptr<SharedSamples> samples_;
     std::mutex mutex_;
     std::condition_variable done_;
     std::map<std::string, std::weak_ptr<const SfzBank>> open_;

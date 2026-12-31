@@ -10,9 +10,12 @@
 #include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/parallel.hpp>
 #include <ghostnote/core/performance.hpp>
+#include <ghostnote/core/performer.hpp>
 #include <ghostnote/core/pitch_line.hpp>
+#include <ghostnote/core/playing_style.hpp>
 #include <ghostnote/core/signature.hpp>
 #include <ghostnote/core/song.hpp>
+#include <ghostnote/core/stray.hpp>
 #include <ghostnote/core/tempo.hpp>
 #include <ghostnote/core/tempo_map.hpp>
 
@@ -26,10 +29,12 @@
 #include <functional>
 #include <iterator>
 #include <limits>
+#include <map>
 #include <numeric>
 #include <optional>
 #include <span>
 #include <tuple>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -49,6 +54,35 @@ constexpr int kDynamicStep = 16;               // velocity between two dynamics 
 constexpr double kClick = 0.05;                // seconds a metronome click is held at most
 constexpr int kAccentClick = 100;              // velocity of the first click of a measure
 constexpr int kClickVelocity = 80;
+constexpr double kPedalStep = 0.005; // seconds at least between two places of a hi-hat's pedal
+constexpr double kMeet = 1e-9;       // seconds within which two places of the score are one
+constexpr double kUnderGhost = 0.05; // seconds the finger leaving a string is heard, at most
+
+// A hand that repeats a note (ADR-0513): how unevenly where it is slow, in seconds, how much
+// softer the second of each two and how unevenly, in velocity.
+constexpr double kRepeatStrays = 0.003;
+constexpr int kSecondStroke = -3;
+constexpr double kRepeatForce = 2.0;
+// Seconds a note strays by as it is let go for one on another string or key, and what a note
+// must sound into a pedalling to ring with it.
+constexpr double kLetsGo = 0.007;
+constexpr double kPedalLate = 0.03;
+// Seconds from one string of a chord to the next as a hand lets go of them, and how unevenly:
+// by ear, about the time a pick takes from string to string.
+constexpr double kStringLeft = 0.008;
+constexpr double kLeavingStrays = 0.3;
+// The seconds of a note that a hand cuts as often as it lifts with care: a shorter one it cuts
+// more, and a longer one less.
+constexpr double kMiddling = 0.5;
+// Seconds that are a moment to a hand: a string of a chord that comes later after it is spread
+// by what is written, and a note joined to one that ends earlier before it is struck. More
+// than half of the widest chord a player spreads by itself, 21 ms.
+constexpr double kMoment = 0.025;
+// The velocity from which a player strays in full, mf; softer notes are closer together.
+constexpr double kFullForce = 80.0;
+// How soon after the note a foot on the sustain pedal goes with it: the two are written on one
+// beat, and a note may be played a little early or late.
+constexpr double kPedalWithNote = 0.03;
 
 bool earlier(const NoteEvent& a, const NoteEvent& b) {
     if (a.time != b.time) {
@@ -77,11 +111,19 @@ NoteStrike strikeOf(const PlayedNote& note) noexcept {
         attack = Attack::Pop;
         break;
     }
-    NoteStrike strike(note.strikeKey(), note.velocity, note.touch, note.string, attack,
+    NoteStrike strike(note.strikeKey(), note.velocity, note.touch,
+                      note.drumArticulation != 0 ? note.kitKey() : note.string, attack,
                       static_cast<int>(note.staff));
     strike.slideIn = note.slideIn;
     strike.slideOut = note.slideOut;
     strike.artificial = note.artificial;
+    strike.eased = note.eased;
+    strike.written = note.written;
+    strike.palm = note.palm;
+    strike.sustained = note.sustained;
+    if (note.hatPedal >= 0) {
+        strike.setHatPedal(note.hatPedal);
+    }
     return strike;
 }
 
@@ -145,8 +187,9 @@ std::vector<NoteEvent> noteEventsOf(const std::vector<PlayedNote>& notes,
         const std::size_t string = note.string > 0 ? (std::size_t{note.staff} * strings) +
                                                          static_cast<std::size_t>(note.string)
                                                    : 0;
+        const int key = note.kitKey() != 0 ? note.kitKey() : note.strikeKey();
         return static_cast<std::uint32_t>((string * core::kMidiValues) +
-                                          static_cast<std::size_t>(note.strikeKey()));
+                                          static_cast<std::size_t>(key));
     };
     std::vector<Place> places((1 + (staves * strings)) * core::kMidiValues);
     std::vector<Release> releases;
@@ -166,11 +209,15 @@ std::vector<NoteEvent> noteEventsOf(const std::vector<PlayedNote>& notes,
     events.reserve(2 * releases.size() + releases.size() / 8);
     StrikeIds strikes;
     const auto letGo = [&](const PlayedNote& note, std::uint16_t id, double time) {
-        events.push_back({.time = time,
-                          .track = track,
-                          .note = {note.strikeKey(), 0, Touch::Normal, note.string, Attack::Auto,
-                                   static_cast<int>(note.staff), id},
-                          .kind = EventKind::NoteOff});
+        events.push_back(
+            {.time = time,
+             .track = static_cast<std::uint32_t>(track),
+             .note = {note.strikeKey(), 0, Touch::Normal, std::max<int>(note.string, 0),
+                      Attack::Auto, static_cast<int>(note.staff), id},
+             .kind = EventKind::NoteOff});
+        events.back().note.leaves = note.leaves;
+        events.back().note.hushed = note.hushed;
+        events.back().note.palm = note.palmed ? core::PalmMute::kWhole : 0;
         strikes.giveBack(id);
     };
     const auto release = [&](const Release& edge) {
@@ -202,9 +249,26 @@ std::vector<NoteEvent> noteEventsOf(const std::vector<PlayedNote>& notes,
         ++place.sounding;
         ids[i] = place.id;
         NoteEvent& on = events.emplace_back();
-        on = {
-            .time = note.start, .track = track, .note = strikeOf(note), .kind = EventKind::NoteOn};
+        on = {.time = note.start,
+              .track = static_cast<std::uint32_t>(track),
+              .note = strikeOf(note),
+              .kind = EventKind::NoteOn};
         on.note.id = place.id;
+        // The pedal goes a value at a time, as an electronic kit sends it, and no
+        // quicker than the ear follows.
+        if (const int to = note.hatPedalTo(); to >= 0) {
+            const int values = std::abs(to - note.hatPedal);
+            const int steps =
+                std::min(values, static_cast<int>((note.end - note.start) / kPedalStep));
+            NoteEvent moved = on; // a copy: `on` goes as the list grows
+            moved.kind = EventKind::Pedal;
+            moved.note.velocity = 0;
+            for (int s = 1; s <= steps; ++s) {
+                moved.time = note.start + ((note.end - note.start) * s / steps);
+                moved.note.setHatPedal(note.hatPedal + ((to - note.hatPedal) * s / steps));
+                events.push_back(moved);
+            }
+        }
     }
     while (next < releases.size()) {
         release(releases[next++]);
@@ -369,14 +433,18 @@ Fraction filledLength(const core::Song& song, std::size_t measure) {
 // How a written note is played (ADR-0022).
 struct Articulation {
     std::uint8_t drumArticulation = 0;
+    core::HatPedal hatPedal{};
     int key = 60;
     int velocity = 80;
+    int swell = 0; // what a hairpin adds to it by the note's end
     Touch touch = Touch::Normal;
+    std::uint8_t palm = 0; // of a palm mute, in percent (ADR-0523)
     bool staccato = false;
     bool staccatissimo = false; // ADR-0094
     bool tenuto = false;        // with staccato, portato (ADR-0088)
     bool letRing = false;
     bool moves = false; // a bend, whammy bar, slide, hammer-on or vibrato (ADR-0023)
+    bool open = false;  // no finger holds its string down as it sounds: open, or a harmonic
     int string = 0;     // 0 when the note has no fret position
     int strum = 0;      // place in the order its chord is strummed (ADR-0025)
     int strummed = 0;   // how many notes that chord has, 0 without a strum
@@ -394,6 +462,61 @@ struct Articulation {
     core::BassTechnique bass = core::BassTechnique::None; // of its beat, graces included
     core::EndMarks end{}; // of the last note tied on, not of `effects` or `beat`
 };
+
+// One string as it sounds from a stroke until it is let go.
+struct Ringing {
+    double start = 0.0;
+    double end = 0.0;
+    std::size_t note = 0; // the note struck...
+    std::size_t last = 0; // ...and the last one joined to it
+    std::uint64_t beat = 0;
+    bool open = false; // as it ends
+    bool palm = false; // the picking hand's palm is on it already
+};
+
+// When the palm of the picking hand comes down on `it`, on string `own` of `strings`, or none
+// where the fretting finger that leaves it stops it. A finger can only leave a string it holds
+// down: an open one, or a harmonic, needs a hand laid on it. Before a rest that hand takes the
+// whole chord at once, unless other strings go on. As the music moves to other strings, the edge
+// of the hand rests on those thicker than them, and the fretting fingers touch the thinner ones.
+std::optional<double> palmComes(const std::map<int, std::vector<Ringing>>& strings, int own,
+                                const Ringing& it) {
+    constexpr double kSoon = 0.03; // seconds
+    constexpr double kRest = 0.08; // less than this between two notes is no rest
+    constexpr double kAlike = 0.1; // how much the lengths of the notes of a chord may stray
+    if (it.palm) {
+        return it.end;
+    }
+    bool open = it.open;
+    bool others = false; // that go on
+    int next = 0;        // the thickest string struck next
+    double chord = it.end;
+    for (const auto& [string, rung] : strings) {
+        const auto after = std::ranges::upper_bound(rung, it.end - kSoon, {}, &Ringing::start);
+        if (after != rung.end() && after->start < it.end + kRest) {
+            next = std::max(next, string);
+        }
+        if (string == own || after == rung.begin()) {
+            continue;
+        }
+        const Ringing& before = *std::prev(after);
+        // Strummed, the strings of a chord end one after another.
+        const bool mates = before.beat == it.beat;
+        const double longer =
+            mates ? (before.end - before.start) - (it.end - it.start) : before.end - it.end;
+        const double alike = mates ? kAlike : kSoon;
+        if (longer > alike) {
+            others = true;
+        } else if (longer >= -alike) { // sooner, it was stopped by itself
+            open = open || before.open;
+            chord = std::min(chord, before.end);
+        }
+    }
+    if (next > 0) {
+        return it.open && own > next ? std::optional(it.end) : std::nullopt;
+    }
+    return open && !others ? std::optional(chord) : std::nullopt;
+}
 
 // How long a note of written length `length` sounds: a quarter of it
 // staccatissimo (ADR-0094), half of it staccato, three quarters portato
@@ -454,6 +577,8 @@ struct FadedNote {
     std::uint32_t track = 0;
     double start = 0.0;
     double end = 0.0;
+    double due = 0.0; // the same as written, before a human touch
+    double over = 0.0;
     core::Fade fade = core::Fade::None; // none: a fortepiano's fall
 };
 
@@ -461,20 +586,30 @@ struct FadedNote {
 // that starts before the one before it ends follows that one's. What fades out
 // stays out until the track's next attack, so that a sound still dying away
 // does not come back.
-std::vector<std::vector<MixPoint>>
-swellsOf(std::vector<FadedNote>& faded, const std::vector<PlayedNote>& notes, std::size_t tracks) {
-    constexpr double kMeet = 1e-9;
+std::vector<std::vector<MixPoint>> swellsOf(std::vector<FadedNote>& faded, const Sequence& sequence,
+                                            std::size_t tracks) {
     constexpr double kLoud = 0.05;  // seconds a fortepiano stays loud
     constexpr double kFall = 0.1;   // seconds it falls in, at most half the note in all
     constexpr double kPiano = 0.55; // of the fader: about 10 dB under
+    const std::vector<PlayedNote>& notes = sequence.notes();
     std::vector<std::vector<MixPoint>> swells(tracks);
     std::ranges::stable_sort(faded, {}, &FadedNote::start);
     std::vector<double> until(tracks, -1.0);
-    for (const FadedNote& note : faded) {
-        if (note.start + kMeet < until[note.track] || note.end <= note.start) {
+    for (FadedNote& note : faded) {
+        if (note.due + kMeet < until[note.track] || note.end <= note.start) {
             continue;
         }
-        until[note.track] = note.end;
+        until[note.track] = note.over;
+        // The track's next attack: a human touch may strike it a little before this one ends.
+        auto next = std::ranges::lower_bound(notes, note.start, {}, &PlayedNote::start);
+        while (next != notes.end() &&
+               (next->track != note.track || sequence.writtenAt(static_cast<std::size_t>(
+                                                 next - notes.begin())) < note.over - kMeet)) {
+            ++next;
+        }
+        if (next != notes.end() && next->start < note.end - kMeet) {
+            note.end = std::max(next->start, note.start);
+        }
         std::vector<MixPoint>& points = swells[note.track];
         const double length = note.end - note.start;
         double left = 1.0; // where the note leaves the volume
@@ -495,12 +630,8 @@ swellsOf(std::vector<FadedNote>& faded, const std::vector<PlayedNote>& notes, st
             left = out ? 0.0 : 1.0;
             points.push_back({.time = note.end, .value = left});
         }
-        if (left < 1.0) {
-            auto next = std::ranges::lower_bound(notes, note.end - kMeet, {}, &PlayedNote::start);
-            next = std::ranges::find(next, notes.end(), note.track, &PlayedNote::track);
-            if (next != notes.end()) {
-                points.push_back({.time = std::max(next->start, note.end), .value = 1.0});
-            }
+        if (left < 1.0 && next != notes.end()) {
+            points.push_back({.time = std::max(next->start, note.end), .value = 1.0});
         }
     }
     return swells;
@@ -511,6 +642,160 @@ struct Span {
     double start = 0.0;
     double end = 0.0;
 };
+
+// A note of a player with a human touch, as it is written.
+struct HeldNote {
+    std::size_t first = 0; // its attacks among the played notes
+    std::size_t last = 0;
+    std::size_t written = 0; // the sounding note it is
+    double start = 0.0;
+    double end = 0.0;
+    double hand = 0.0; // seconds its player's hand comes late
+    std::uint64_t seed = 0;
+};
+
+// Lets go the notes `held` of `notes`, whose attacks are where they sound (ADR-0513). A hand
+// needs a moment before it plays a string or a key again, and a mouth or a bow before any
+// note; a slur, a hammer-on and a slide go on until the next, and the rest end about where
+// the next one starts, or as late as their own attack came. A length set by hand stays, or
+// goes on to the note it reaches when that one is joined to it.
+void letGo(std::span<const HeldNote> held, const core::Performer& performer,
+           std::span<const Articulation> articulations, double duration,
+           std::vector<PlayedNote>& notes, std::vector<Span>& spans) {
+    // What starts on each string or key, and in each voice.
+    struct Onset {
+        double written = 0.0;
+        double played = 0.0;
+        bool hammered = false;
+    };
+    constexpr std::uint64_t kVoices = 0x8000; // past the strings and the keys
+    const auto line = [](const PlayedNote& note, std::uint64_t staff, std::uint64_t place) {
+        return (std::uint64_t{note.track} << 40U) | (staff << 16U) | place;
+    };
+    const auto ownLine = [&line](const PlayedNote& note) {
+        return note.string > 0 ? line(note, note.staff, static_cast<std::uint64_t>(note.string))
+                               : line(note, 0, static_cast<std::uint64_t>(kKeys + note.key));
+    };
+    const auto voiceLine = [&line](const PlayedNote& note) {
+        return line(note, note.staff, kVoices + note.voice);
+    };
+    std::unordered_map<std::uint64_t, std::vector<Onset>> lines;
+    for (const HeldNote& note : held) {
+        const PlayedNote& first = notes[note.first];
+        const core::NoteEffects* const effects = articulations[note.written].effects;
+        const Onset onset{.written = note.start,
+                          .played = std::min(first.start, note.start + note.hand + kMoment),
+                          .hammered = effects != nullptr && effects->legatoFromPrevious};
+        lines[ownLine(first)].push_back(onset);
+        lines[voiceLine(first)].push_back(onset);
+    }
+    for (auto& [place, onsets] : lines) {
+        std::ranges::sort(
+            onsets, {}, [](const Onset& onset) { return std::pair(onset.written, onset.played); });
+    }
+    // What starts on a line at `time` of the score, null for nothing.
+    const auto startAt = [&lines](std::uint64_t place, double time) -> const Onset* {
+        const std::vector<Onset>& onsets = lines[place];
+        const auto found = std::ranges::lower_bound(onsets, time - kMeet, {}, &Onset::written);
+        return found != onsets.end() && found->written <= time + kMeet ? &*found : nullptr;
+    };
+    // What the string of `note` goes on into before its end or a moment after it, where one of
+    // them was moved by hand.
+    const auto joined = [&lines, &ownLine](const HeldNote& note, const PlayedNote& first,
+                                           bool slides) -> const Onset* {
+        const std::vector<Onset>& onsets = lines[ownLine(first)];
+        const auto next = std::ranges::upper_bound(onsets, note.start + kMeet, {}, &Onset::written);
+        return first.string > 0 && next != onsets.end() && next->written < note.end + kMoment &&
+                       (slides || next->hammered)
+                   ? &*next
+                   : nullptr;
+    };
+    // The strings a hand lets go at one time, from the highest to the lowest.
+    struct Hand {
+        int high = 0;
+        int low = 0;
+        std::uint64_t seed = 0;
+    };
+    std::map<std::pair<std::uint64_t, std::int64_t>, Hand> hands;
+    const auto handOf = [&](const HeldNote& note) -> Hand& {
+        const PlayedNote& first = notes[note.first];
+        return hands[{line(first, first.staff, 0), std::llround(note.end * 1e6)}];
+    };
+    for (const HeldNote& note : held) {
+        const int string = notes[note.first].string;
+        if (string <= 0 || performer.release(note.written).line) {
+            continue;
+        }
+        Hand& hand = handOf(note);
+        if (hand.low == 0) {
+            hand = {.high = string, .low = string, .seed = note.seed};
+        }
+        hand.high = std::min(hand.high, string);
+        hand.low = std::max(hand.low, string);
+    }
+    // How long before the last string of its chord that of `note` is left: from the bass up, as
+    // the palm rolls over them, or one time in four from the treble down.
+    const auto before = [&](const HeldNote& note) {
+        const Hand& hand = handOf(note);
+        if (hand.low == hand.high) {
+            return 0.0;
+        }
+        const int string = notes[note.first].string;
+        const bool up = core::strayed(core::mixed(hand.seed, 4)) > -0.67;
+        return (up ? string - hand.high : hand.low - string) * kStringLeft *
+               (1.0 + (kLeavingStrays * core::strayed(core::mixed(hand.seed, 5), 2.0)));
+    };
+    for (const HeldNote& note : held) {
+        const Articulation& articulation = articulations[note.written];
+        const PlayedNote& first = notes[note.first];
+        PlayedNote& last = notes[note.last];
+        const core::Release release = performer.release(note.written);
+        const core::SlideOut slide = articulation.end.slideOut;
+        const bool slides = slide == core::SlideOut::Shift || slide == core::SlideOut::Legato;
+        const double length = note.end - note.start;
+        const double strays =
+            std::min(kLetsGo, length / 20.0) * core::strayed(core::mixed(note.seed, 2), 2.0);
+        if (first.string > 0 && !release.line) {
+            const double leans =
+                std::clamp(std::log2(kMiddling / std::max(length, 0.01)) / 2.0, -1.0, 1.0);
+            const double dry =
+                0.5 * (leans + core::strayed(core::mixed(handOf(note).seed, 6), 2.0));
+            last.leaves =
+                static_cast<unsigned>(8 + std::lround(7.0 * std::clamp(dry, -1.0, 1.0))) & 15U;
+        }
+        const Onset* own = startAt(ownLine(first), note.end);
+        if (own == nullptr) {
+            own = joined(note, first, slides);
+        }
+        const bool set = articulation.timingOverride.hasPlayedLength();
+        const bool goesOn = own != nullptr && own->written <= note.end + kMeet &&
+                            (own->hammered || slide == core::SlideOut::Legato);
+        if (set && !goesOn) {
+            continue;
+        }
+        const Onset* const next = own != nullptr ? own : startAt(voiceLine(first), note.end);
+        double end = 0.0;
+        if (set) {
+            end = std::max(last.end, own->played);
+        } else if (next == nullptr) {
+            end = std::min(note.end + note.hand + strays, std::max(duration, note.end)) -
+                  std::min(before(note), length / 5.0);
+        } else if (articulation.end.slurred || slides || (own != nullptr && own->hammered)) {
+            end = next->played;
+        } else if (own != nullptr || release.line) {
+            const double gap = static_cast<double>(release.gap) *
+                               (1.0 + (0.2 * core::strayed(core::mixed(note.seed, 3), 2.0)));
+            end = next->played - std::min(gap + before(note), length / 5.0);
+        } else {
+            end = next->played + strays - std::min(before(note), length / 5.0);
+        }
+        const double attacks = static_cast<double>(note.last - note.first + 1);
+        last.end = std::max(end, last.start + (length / (4.0 * attacks)));
+        for (std::size_t p = note.first; p <= note.last && p < spans.size(); ++p) {
+            spans[p].end = last.end;
+        }
+    }
+}
 
 // Keeps the part of `line` from `from` to `to` seconds, timed from `from`:
 // each attack of a tremolo-picked note takes its part of the note's line.
@@ -574,11 +859,11 @@ std::vector<NoteEvent> metronomeEvents(const core::Song& song,
         const int key = clicks[i].accent ? kMetronomeAccentKey : kMetronomeKey;
         const double next = i + 1 < clicks.size() ? clicks[i + 1].time : clicks[i].time + kClick;
         events.push_back({.time = clicks[i].time,
-                          .track = track,
+                          .track = static_cast<std::uint32_t>(track),
                           .note = {key, clicks[i].accent ? kAccentClick : kClickVelocity},
                           .kind = EventKind::NoteOn});
         events.push_back({.time = std::min(clicks[i].time + kClick, next),
-                          .track = track,
+                          .track = static_cast<std::uint32_t>(track),
                           .note = {key, 0},
                           .kind = EventKind::NoteOff});
     }
@@ -590,7 +875,7 @@ NoteEvent pitchEvent(double time, std::size_t track, const NoteStrike& voice, do
                      double glide) {
     return {
         .time = time,
-        .track = track,
+        .track = static_cast<std::uint32_t>(track),
         .glide = static_cast<float>(glide),
         .cents = static_cast<std::int16_t>(std::clamp(std::lround(cents), -32767L, 32767L)),
         .note = {voice.key, 0, Touch::Normal, voice.string, Attack::Auto, voice.staff, voice.id},
@@ -655,24 +940,30 @@ Attack attackOf(core::HandStroke stroke) noexcept {
     }
     return Attack::Auto;
 }
+Attack attackOf(core::DrumPlace place) noexcept {
+    switch (place) {
+    case core::DrumPlace::Edge:
+        return Attack::HatEdge;
+    case core::DrumPlace::Rim:
+        return Attack::Rimshot;
+    case core::DrumPlace::OffCentre:
+        return Attack::OffCentre;
+    case core::DrumPlace::Own:
+        break;
+    }
+    return Attack::Auto;
+}
 
-// The stroke written on a note, else `styled`, the one its track's playing
-// style gives it (ADR-0495).
-Attack strokeOf(const core::BeatEffects& beat, const core::NoteEffects& effects,
-                core::HandStroke styled) {
-    if (beat.pickStroke != core::PickStroke::None) {
-        return beat.pickStroke == core::PickStroke::Up ? Attack::Up : Attack::Down;
+// A velocity that strays by `change`, by less where it is soft. The samples of a fretted
+// instrument answer the hardest stroke with an accent: a note does not become one by chance,
+// nor stops being one.
+int strayedVelocity(int velocity, int change, bool fretted) noexcept {
+    const int strays = static_cast<int>(std::lround(change * std::min(1.0, velocity / kFullForce)));
+    if (!fretted) {
+        return core::clampVelocity(velocity + strays);
     }
-    if (effects.pluck == core::Finger::Middle) {
-        return Attack::Middle;
-    }
-    if (effects.pluck != core::Finger::None) {
-        return Attack::Finger;
-    }
-    if (beat.strum != core::Strum::None) {
-        return beat.strum == core::Strum::Up ? Attack::Up : Attack::Down;
-    }
-    return attackOf(styled);
+    return velocity == core::kMidiMax ? velocity
+                                      : std::clamp(velocity + strays, 1, core::kMidiMax - 1);
 }
 
 Articulation articulationOf(const core::Song& song, const core::PlayedStrokes& strokes,
@@ -689,10 +980,13 @@ Articulation articulationOf(const core::Song& song, const core::PlayedStrokes& s
     Articulation result{
         .key = sounding.key,
         .velocity = sounding.velocity,
+        .swell = sounding.swell,
         .staccato = effects.staccato,
         .staccatissimo = effects.staccatissimo,
         .tenuto = effects.tenuto,
         .letRing = effects.letRing && !effects.timing.hasPlayedLength(),
+        .open = note.position &&
+                (note.position->fret == 0 || effects.harmonic.kind == core::HarmonicKind::Natural),
         .string = note.position ? note.position->string : 0,
         .effects = &effects,
         .beat = &beatEffects,
@@ -702,9 +996,11 @@ Articulation articulationOf(const core::Song& song, const core::PlayedStrokes& s
         .pick = Attack::Auto,
         .bass = beat.effects.bassTechnique,
         .end = tiedOn ? core::endMarksOf(song, sounding)
-                      : core::EndMarks{.slideOut = effects.slideOut, .breath = beatEffects.breath}};
-    result.pick =
-        strokeOf(beatEffects, effects, strokes.of(sounding, result.measure, result.string));
+                      : core::EndMarks{.slideOut = effects.slideOut,
+                                       .breath = beatEffects.breath,
+                                       .slurred = beatEffects.slur}};
+    result.pick = attackOf(
+        core::strokeOf(beatEffects, effects, strokes.of(sounding, result.measure, result.string)));
     if (effects.accent == core::Accent::Accent) {
         result.velocity += kDynamicStep;
     } else if (effects.accent == core::Accent::Marcato) {
@@ -727,6 +1023,7 @@ Articulation articulationOf(const core::Song& song, const core::PlayedStrokes& s
         result.velocity = core::clampVelocity(result.velocity + effects.velocity.value);
     } else if (effects.velocity.mode == core::VelocityMode::Value) {
         result.velocity = core::clampVelocity(effects.velocity.value);
+        result.swell = 0;
     }
     if (beatEffects.tremoloPicking) {
         result.tremolo = core::Duration(*beatEffects.tremoloPicking).length();
@@ -735,7 +1032,14 @@ Articulation articulationOf(const core::Song& song, const core::PlayedStrokes& s
     }
     if (track.instrument().kind == core::InstrumentKind::Percussion) {
         result.bass = core::BassTechnique::None;
-        result.drumArticulation = note.drumArticulation;
+        // A key of the kit's own is one even with no stroke said for it.
+        result.drumArticulation = note.drumArticulation == 0 && core::drumKitKey(result.key)
+                                      ? static_cast<std::uint8_t>(result.key)
+                                      : note.drumArticulation;
+        if (effects.hatPedal.isSet() && core::drumOnPedal(core::drumId(note))) {
+            result.hatPedal = effects.hatPedal;
+            result.drumArticulation = static_cast<std::uint8_t>(core::drumId(note));
+        }
         return result; // keys are drums: no partials, no touches, no strings to strum
     }
     if (beatEffects.strum != core::Strum::None) {
@@ -770,6 +1074,7 @@ Articulation articulationOf(const core::Song& song, const core::PlayedStrokes& s
         result.touch = Touch::Harmonic;
     } else if (effects.palmMute) {
         result.touch = Touch::PalmMute;
+        result.palm = effects.palmMute.percent;
     }
     return result;
 }
@@ -777,7 +1082,8 @@ Articulation articulationOf(const core::Song& song, const core::PlayedStrokes& s
 // The sustain pedal (ADR-0092): a note whose sound reaches into a pedalling of
 // its track rings until the pedal comes up; never shorter. A pedalling goes on
 // into the next played measure only where that is the next written one: where
-// a repeat or a jump goes back, the pedal comes up and goes down again.
+// a repeat or a jump goes back, the pedal comes up and goes down again. A note
+// struck with it down says so, for a library recorded that way too (ADR-0516).
 void sustain(const core::Song& song, const core::TempoMap& tempo,
              std::span<const PlayedMeasure> played, std::vector<PlayedNote>& notes) {
     struct Pedalling {
@@ -812,7 +1118,6 @@ void sustain(const core::Song& song, const core::TempoMap& tempo,
             };
             for (const core::PedalSpan& span : written[measure.measure]) {
                 const Pedalling pedalling{.start = at(span.start), .end = at(span.end)};
-                constexpr double kMeet = 1e-9;
                 if (!span.change && !spans.empty() && spans.back().end + kMeet >= pedalling.start &&
                     (follows || !span.start.isZero())) {
                     spans.back().end = std::max(spans.back().end, pedalling.end);
@@ -830,11 +1135,19 @@ void sustain(const core::Song& song, const core::TempoMap& tempo,
     }
     for (PlayedNote& note : notes) {
         const std::vector<Pedalling>& spans = pedallings[note.track];
-        // The last pedalling to go down before the note ends.
-        const auto after = std::ranges::lower_bound(spans, note.end, {}, &Pedalling::start);
+        // The last pedalling to go down before the note ends. A person lets a chord go a
+        // little after the pedal that takes the next one is down.
+        const core::Track& track = song.track(note.track);
+        const double late = track.humanTouch() && core::hasPlayer(track.instrument())
+                                ? std::min(kPedalLate, (note.end - note.start) / 2.0)
+                                : 0.0;
+        const auto after = std::ranges::lower_bound(spans, note.end - late, {}, &Pedalling::start);
         if (after != spans.begin() && std::prev(after)->end > note.start) {
             note.end = std::max(note.end, std::prev(after)->end);
         }
+        const double foot = note.start + kPedalWithNote;
+        const auto later = std::ranges::upper_bound(spans, foot, {}, &Pedalling::start);
+        note.sustained = later != spans.begin() && std::prev(later)->end > foot;
     }
 }
 
@@ -1210,6 +1523,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
     // Each rig's motion (ADR-0410, section 2): what core::rigValue() answers
     // for each parameter and bypass flag that does not stand still, worked
     // out at every moment something moves.
+    std::vector<std::vector<double>> changedAt(song.trackCount()); // when a track's sound changes
     for (std::size_t t = 0; t < song.trackCount(); ++t) {
         const core::Track& track = song.track(t);
         if (track.rigs().empty()) {
@@ -1225,6 +1539,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                     {.time = played.start + secondsInto(played.measure, change.offset),
                      .rig = change.rig,
                      .snapshot = change.snapshot});
+                changedAt[t].push_back(changes.back().time);
             });
         for (const std::size_t r : core::usedRigs(track.rigs(), track.rigChanges())) {
             std::vector<RigMotionLane> lanes =
@@ -1314,6 +1629,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
     std::vector<Timing> timings(sounding.size());
     std::vector<Articulation> articulations(sounding.size());
     const core::PlayedStrokes strokes(song);
+    const core::Performer performer(song, tempo, strokes, sounding, written);
     const std::size_t blocks = (sounding.size() + kNotesPerBlock - 1) / kNotesPerBlock;
     core::forEachIndex(
         0, blocks, core::threadsFor(0, sounding.size(), kParallelNotes, blocks),
@@ -1408,6 +1724,18 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
     // whole written note, over all its attacks.
     bool tremolo = false;
     std::vector<Span> spans;
+    std::vector<HeldNote> held; // of the players with a human touch
+    for (std::size_t t = 0; t < mixPoints_.size(); ++t) {
+        for (const MixPoint& point :
+             mixPoints_[t][std::to_underlying(core::MixParameter::Program)]) {
+            changedAt[t].push_back(point.time);
+        }
+    }
+    std::ranges::for_each(changedAt, [](std::vector<double>& times) { std::ranges::sort(times); });
+    const auto changedBefore = [&changedAt](std::size_t track, double time) {
+        const auto after = std::ranges::upper_bound(changedAt[track], time + kMeet);
+        return after == changedAt[track].begin() ? 0.0 : *std::prev(after);
+    };
     for (std::size_t k = 0; k < measures_.size(); ++k) {
         const std::size_t m = measures_[k].measure;
         const double base = measures_[k].start;
@@ -1418,7 +1746,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             // Every attack below points at the written note (ADR-0211).
             PlayedNote attack{.track = static_cast<std::uint32_t>(note.track),
                               .staff = static_cast<std::uint32_t>(note.staff),
-                              .voice = static_cast<std::uint32_t>(note.voice),
+                              .voice = static_cast<std::uint8_t>(note.voice),
                               .pass = static_cast<std::uint32_t>(k),
                               .measure = static_cast<std::uint32_t>(articulation.measure),
                               .beat = note.beat,
@@ -1429,10 +1757,12 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                               .velocity = articulation.velocity,
                               .touch = articulation.touch,
                               .string = static_cast<std::int8_t>(articulation.string),
+                              .hatPedal = articulation.hatPedal.value,
                               .velocityOverride = articulation.velocityOverride,
                               .bass = articulation.bass,
                               .pick = articulation.pick,
                               .drumArticulation = articulation.drumArticulation};
+            attack.palm = articulation.palm & 127U;
             if (articulation.effects != nullptr) {
                 attack.slideIn = articulation.effects->slideIn != core::SlideIn::None;
                 attack.slideOut = articulation.end.slideOut == core::SlideOut::Upwards ||
@@ -1441,6 +1771,9 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                 attack.artificial = kind == core::HarmonicKind::Artificial ||
                                     kind == core::HarmonicKind::Pinch ||
                                     kind == core::HarmonicKind::Tapped;
+            }
+            if (articulation.hatPedal.moves()) {
+                attack.setHatPedalTo(articulation.hatPedal.to);
             }
             if (!articulation.timingOverride.isCustom()) [[likely]] {
                 attack.start =
@@ -1483,7 +1816,11 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                 duration_ = std::max(duration_, attack.end);
             }
             letRing = letRing || articulation.letRing;
-            moves = moves || articulation.moves;
+            moves = moves || articulation.moves ||
+                    (articulation.string > 0 && articulation.effects != nullptr &&
+                     articulation.effects->ghost);
+            const double due = attack.start;
+            const double over = attack.end;
             // A strum delays each string, by at most half the note (ADR-0025);
             // one that lasts a written time spreads its strings evenly over it,
             // part of it before the beat (ADR-0478).
@@ -1498,11 +1835,46 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                                          (attack.end - attack.start) / 2.0);
                 reorder = true;
             }
+            const double plain = attack.start; // without its player
+            const bool human = performer.touches(note.track);
+            const bool drum =
+                song.track(note.track).instrument().kind == core::InstrumentKind::Percussion;
+            // Struck on the sound it is written on, never before that one comes: only the light
+            // strokes of a flam are, to leave the beat to the one they lead to.
+            const bool leads = drum && note.grace != 0 && core::isFlam(core::beatOf(song, note));
+            const double from = human && !leads ? changedBefore(note.track, due) : 0.0;
+            const core::Rendition made = performer.of(i, k, due, from);
+            const bool fretted = !drum && song.track(note.track).staff(note.staff).isFretted();
+            if (human) {
+                // A plain strum is its player's, from the beat, but for a string moved by hand.
+                const core::NoteTiming& byHand = articulation.timingOverride;
+                const bool strums = made.strummed && !byHand.hasStartOffset();
+                attack.start = std::max(from, (strums ? due : plain) + made.seconds);
+                // A length set by hand counts from where the note is struck.
+                attack.end = byHand.hasPlayedLength()
+                                 ? std::min(attack.start + (over - plain), duration_)
+                                 : std::max(over, attack.start + ((over - due) / 4.0));
+                // The next force a sound was recorded at can be 16 dB louder: a melody keeps to
+                // the one written. A drum has the one of each stroke.
+                attack.written = drum ? std::uint8_t{} : static_cast<std::uint8_t>(attack.velocity);
+                attack.velocity = strayedVelocity(attack.velocity, made.velocity, fretted);
+                reorder = true;
+                moves = moves || !drum; // their pitch may be off, where they make it
+            }
+            if (made.place != core::DrumPlace::Own) {
+                attack.pick = attackOf(made.place);
+            }
+            attack.vibrates = made.vibrato;
+            attack.barShakes = made.barVibrato;
+            attack.eased = made.eased;
+            moves = moves || made.vibrato || made.barVibrato;
             if (articulation.beat->fade != core::Fade::None ||
                 articulation.beat->stress == core::Stress::Fortepiano) {
                 faded.push_back({.track = attack.track,
                                  .start = attack.start,
                                  .end = attack.end,
+                                 .due = human ? due : attack.start,
+                                 .over = human ? over : attack.end,
                                  .fade = articulation.beat->fade});
             }
             // Tremolo picking strikes the note again at its speed: as many
@@ -1538,6 +1910,26 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             const Span span{.start = attack.start, .end = attack.end};
             const double step =
                 quick > 0.0 ? quick : (span.end - span.start) / static_cast<double>(repeats);
+            if (human && !drum) {
+                held.push_back({.first = notes_.size(),
+                                .last = notes_.size() + static_cast<std::size_t>(repeats) - 1,
+                                .written = i,
+                                .start = due,
+                                .end = over,
+                                .hand = made.hand,
+                                .seed = made.seed});
+            }
+            double even = attack.start; // where a machine strikes each of them
+            const int struck = attack.velocity;
+            const int asked = attack.written;
+            // The strokes of a tremolo, a roll or a trill go on under a hairpin; an ornament is
+            // over at once.
+            const auto swollen = [&](int velocity, std::int64_t stroke) {
+                const double share =
+                    quick > 0.0 ? 0.0 : static_cast<double>(stroke) / static_cast<double>(repeats);
+                return core::clampVelocity(
+                    velocity + static_cast<int>(std::lround(articulation.swell * share)));
+            };
             for (std::int64_t r = 0; r < repeats; ++r) {
                 if (repeats > 1) {
                     attack.end = r + 1 == repeats ? span.end : attack.start + step;
@@ -1553,6 +1945,15 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                             ? std::clamp(articulation.key + articulation.ornament[at], 0, kKeys - 1)
                             : articulation.key;
                 }
+                if (repeats > 1 && articulation.hatPedal.moves()) { // a roll as the pedal goes
+                    const auto pedalAt = [&](std::int64_t of) {
+                        const core::HatPedal& pedal = articulation.hatPedal;
+                        return pedal.value +
+                               static_cast<int>((pedal.to - pedal.value) * of / repeats);
+                    };
+                    attack.hatPedal = static_cast<std::int8_t>(pedalAt(r));
+                    attack.setHatPedalTo(pedalAt(r + 1));
+                }
                 if (r > 0 && articulation.tremolo > Fraction(0)) {
                     if (attack.pick == Attack::Up) {
                         attack.pick = Attack::Down;
@@ -1565,10 +1966,35 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                 if (tremolo) {
                     spans.push_back(span);
                 }
-                attack.start += step;
+                if (performer.touchesAny()) {
+                    due_.push_back(human ? plain + (even - span.start) : attack.start);
+                }
+                even += step;
+                attack.start = even;
+                const int force = swollen(struck, r + 1);
+                attack.velocity = force;
+                if (asked > 0) {
+                    attack.written = static_cast<std::uint8_t>(swollen(asked, r + 1));
+                }
+                if (human && r + 1 < repeats) {
+                    const std::uint64_t again = 0x400U + static_cast<std::uint64_t>(r);
+                    attack.start += kRepeatStrays * core::looseness(step) *
+                                    core::strayed(core::mixed(made.together, again), 2.0);
+                    notes_.back().end = attack.start;
+                    if (made.force > 0.0f) {
+                        const bool second = articulation.tremolo > Fraction(0) && r % 2 == 0;
+                        const double strays =
+                            kRepeatForce * core::strayed(core::mixed(made.seed, again));
+                        attack.velocity = strayedVelocity(force,
+                                                          (second ? kSecondStroke : 0) +
+                                                              static_cast<int>(std::lround(strays)),
+                                                          fretted);
+                    }
+                }
             }
         }
     }
+    letGo(held, performer, articulations, duration_, notes_, spans);
     // Whatever else moved an attack (a measure that holds too much, tuplets
     // beside swung notes), the events are made from notes in order.
     const auto earlierNote = [](const PlayedNote& a, const PlayedNote& b) {
@@ -1585,25 +2011,24 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             return std::tie(x.start, x.track, x.staff, x.voice, x.key) <
                    std::tie(y.start, y.track, y.staff, y.voice, y.key);
         });
-        std::vector<PlayedNote> sortedNotes;
-        std::vector<std::size_t> sortedWrittenAs;
-        std::vector<Span> sortedSpans;
-        sortedNotes.reserve(byStart.size());
-        sortedWrittenAs.reserve(byStart.size());
-        sortedSpans.reserve(spans.size());
-        for (const std::size_t p : byStart) {
-            sortedNotes.push_back(notes_[p]);
-            sortedWrittenAs.push_back(writtenAs[p]);
-            if (tremolo) {
-                sortedSpans.push_back(spans[p]);
+        const auto inOrder = [&byStart](auto& list) {
+            if (list.empty()) {
+                return;
             }
-        }
-        notes_ = std::move(sortedNotes);
-        writtenAs = std::move(sortedWrittenAs);
-        spans = std::move(sortedSpans);
+            std::remove_reference_t<decltype(list)> sorted;
+            sorted.reserve(byStart.size());
+            for (const std::size_t p : byStart) {
+                sorted.push_back(list[p]);
+            }
+            list = std::move(sorted);
+        };
+        inOrder(notes_);
+        inOrder(writtenAs);
+        inOrder(spans);
+        inOrder(due_);
     }
     if (!faded.empty()) {
-        swells_ = swellsOf(faded, notes_, song.trackCount());
+        swells_ = swellsOf(faded, *this, song.trackCount());
     }
     // Each note's written end, before let ring: the span of its pitch line.
     std::vector<double> writtenEnds;
@@ -1674,6 +2099,8 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             }
             const std::size_t q = found->second;
             found->second = p;
+            notes_[q].hushed =
+                articulation.effects->ghost && note.start - notes_[q].end < kUnderGhost;
             if (tremolo && writtenAs[q] == writtenAs[p] && notes_[q].pass == notes_[p].pass) {
                 attackBefore[p] = q; // the same note struck again: not joined, not slid to
                 continue;
@@ -1700,7 +2127,52 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
         ends.resize(notes_.size());
         for (std::size_t p = 0; p < notes_.size(); ++p) {
             ends[p] = notes_[p].end;
-            ends[head[p]] = std::max(ends[head[p]], notes_[p].end);
+            if (notes_[p].end > ends[head[p]]) { // the hand leaves the last note joined to it
+                ends[head[p]] = notes_[p].end;
+                notes_[head[p]].leaves = notes_[p].leaves;
+                notes_[head[p]].hushed = notes_[p].hushed;
+            }
+        }
+    }
+
+    // Which hand stops each string.
+    std::map<std::pair<std::uint32_t, std::uint32_t>, std::map<int, std::vector<Ringing>>> necks;
+    for (std::size_t p = 0; p < notes_.size(); ++p) {
+        const Articulation& articulation = articulations[writtenAs[p]];
+        if (articulation.string == 0) {
+            continue;
+        }
+        const PlayedNote& note = notes_[p];
+        std::vector<Ringing>& rung = necks[{note.track, note.staff}][articulation.string];
+        const Ringing now{.start = note.start,
+                          .end = note.end,
+                          .note = p,
+                          .last = p,
+                          .beat = (static_cast<std::uint64_t>(note.pass) << 40U) |
+                                  (static_cast<std::uint64_t>(note.voice) << 32U) | note.beat,
+                          .open = articulation.open,
+                          .palm = articulation.touch == Touch::PalmMute};
+        if (moves && head[p] != p && !rung.empty() && rung.back().note == head[p]) {
+            rung.back().end = std::max(rung.back().end, now.end); // joined: one stroke goes on
+            rung.back().open = now.open;
+            rung.back().last = p;
+        } else {
+            rung.push_back(now);
+        }
+    }
+    for (const auto& [place, strings] : necks) {
+        for (const auto& [string, rung] : strings) {
+            for (const Ringing& it : rung) {
+                const std::optional<double> palm = palmComes(strings, string, it);
+                if (!palm) {
+                    continue;
+                }
+                notes_[it.note].palmed = true;
+                notes_[it.last].end = *palm;
+                if (moves) {
+                    ends[it.note] = *palm;
+                }
+            }
         }
     }
 
@@ -1806,8 +2278,13 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                 const PlayedNote& note = notes_[p];
                 const int key = notes_[head[p]].key;
                 const Articulation& articulation = articulations[writtenAs[p]];
+                core::PitchTouch touch = pitchTouchOf(song, note);
+                if (!note.struck && touch.cents != 0.0) { // the hand is where it was
+                    touch.cents = pitchTouchOf(song, notes_[head[p]]).cents;
+                }
                 if (key < 0 || key >= kKeys || articulation.effects == nullptr ||
-                    (!articulation.moves && note.struck && slideTo[p] < 0)) {
+                    (!articulation.moves && note.struck && slideTo[p] < 0 && !touch.vibrates &&
+                     !touch.barShakes && touch.cents == 0.0)) {
                     continue;
                 }
                 const double slideOut =
@@ -1821,21 +2298,24 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                                     .end = span.end,
                                     .curve = &articulation.beat->whammyBar});
                 }
-                core::pitchLine(
-                    *articulation.effects,
-                    readsBar[t] != 0 && pedalMoves(t, span.start) ? still
-                                                                  : articulation.beat->whammyBar,
-                    articulation.beat->barVibrato, span.end - span.start, slideOut, times, line);
+                const core::BendCurve& bar = readsBar[t] != 0 && pedalMoves(t, span.start)
+                                                 ? still
+                                                 : articulation.beat->whammyBar;
+                core::pitchLine(*articulation.effects, bar, articulation.beat->barVibrato,
+                                song.track(t).staff(note.staff).isFretted(), span.end - span.start,
+                                slideOut, times, line, touch);
                 clipLine(line, note.start - span.start, writtenEnds[p] - span.start, part);
                 const double base = 100.0 * (note.key - key);
                 const NoteStrike voice(key, 0, Touch::Normal, note.string, Attack::Auto,
                                        static_cast<int>(note.staff), ids[head[p]]);
+                const std::size_t before = events.size();
                 if (!note.struck) {
                     events.push_back(legatoEvent(note.start, t, voice,
                                                  base + (line.empty() ? 0.0 : line.front().cents),
                                                  note.velocity));
                     events.back().note.slideJoin = note.slideJoin;
                     events.back().note.slideOut = note.slideOut;
+                    events.back().note.written = note.written;
                     remember(events.back(), head[p], p);
                 } else if (!line.empty() && line.front().cents != 0.0) {
                     events.push_back(pitchEvent(note.start, t, voice, line.front().cents, 0.0));
@@ -1848,6 +2328,9 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                                                     line[i].time - line[i - 1].time));
                         remember(events.back(), head[p], kNoNote);
                     }
+                }
+                for (NoteEvent& event : std::span(events).subspan(before)) {
+                    event.note.barred = !bar.isEmpty() && event.kind == EventKind::Pitch;
                 }
             }
             if (kept != nullptr) {
@@ -1943,6 +2426,40 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
     }
 }
 
+core::PitchTouch pitchTouchOf(const core::Song& song, const PlayedNote& note) {
+    const core::Track& track = song.track(note.track);
+    core::PitchTouch touch;
+    if (track.humanTouch()) {
+        const core::Beat& beat =
+            track.staff(note.staff).measure(note.measure).voices[note.voice].beats[note.beat];
+        const std::vector<core::Note>& notes =
+            note.grace == 0 ? beat.notes : beat.graces[note.grace - 1U].notes;
+        std::uint64_t place = note.track;
+        for (const std::uint32_t part : {note.pass, note.staff, std::uint32_t{note.voice},
+                                         note.beat, std::uint32_t{note.grace}}) {
+            place = core::mixed(place, part);
+        }
+        touch = core::pitchTouchOf(track, notes[note.note], notes.size() == 1, place);
+    }
+    touch.vibrates = note.vibrates;
+    touch.barShakes = note.barShakes;
+    touch.bar = 1.0;
+    if (track.smartArticulations() && note.grace == 0 && note.string > 0) {
+        std::vector<int> strings;
+        for (const core::Note& each : track.staff(note.staff)
+                                          .measure(note.measure)
+                                          .voices[note.voice]
+                                          .beats[note.beat]
+                                          .notes) {
+            if (each.position) {
+                strings.push_back(each.position->string);
+            }
+        }
+        touch.bar = core::barShare(note.string, strings);
+    }
+    return touch;
+}
+
 std::span<const NoteEvent> Sequence::trackEvents(std::size_t track) const noexcept {
     return track < trackEvents_.size() ? std::span<const NoteEvent>(trackEvents_[track])
                                        : std::span<const NoteEvent>();
@@ -2032,6 +2549,8 @@ std::vector<NoteEvent> Sequence::events() const {
 }
 
 std::vector<core::PerformedNote> Sequence::performance() const {
+    // Its key, the open hat's, does not tell it apart: it always says its pedal.
+    constexpr int kHalfOpenHat = 92;
     std::vector<core::PerformedNote> performed;
     performed.reserve(notes_.size());
     for (const PlayedNote& note : notes_) {
@@ -2041,11 +2560,20 @@ std::vector<core::PerformedNote> Sequence::performance() const {
         performed.push_back(
             {.start = note.start,
              .end = note.end,
-             .track = note.track,
+             .track = note.track & 0xFFFFFFU,
+             .palm = note.palm,
              .key = static_cast<std::uint8_t>(note.key),
              .velocity = static_cast<std::uint8_t>(note.velocity),
-             .string = note.string,
+             .string =
+                 note.hatPedal >= 0 || note.drumArticulation == kHalfOpenHat
+                     ? core::PerformedNote::stringOfPedal(
+                           note.hatPedal >= 0 ? note.hatPedal : core::hatPedalOf(kHalfOpenHat))
+                     : note.string,
              .how = core::PerformedNote::howOf(note.struck, techniqueOf(strikeOf(note)))});
+        if (core::PerformedNote& hat = performed.back(); hat.string < 0) {
+            hat.how = static_cast<std::uint8_t>(note.hatPedalTo() >= 0 ? note.hatPedalTo()
+                                                                       : hat.hatPedal());
+        }
     }
     return performed;
 }

@@ -74,10 +74,83 @@ PFFFT's licence asks that its notice travel with the binaries:
 > IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
 > SOFTWARE.
 
-The cabinets that come with Ghostnote (`src/core/assets/cabinets/`, ADR-0436) are impulse
-responses designed by `tools/make_cabinets.py` from filters: not measurements of any speaker,
+Seven of the cabinets that come with Ghostnote (those of `src/core/assets/cabinets/cabinets.json`,
+ADR-0436) are impulse responses designed by `tools/make_cabinets.py` from filters: not measurements of any speaker,
 cabinet or microphone, and copied from no one. The script, the files and their manifest are
 CC0-1.0, and the parameters of each are in the script and the manifest.
+
+The captures and the measured cabinets that come with Ghostnote (ADR-0521) are other people's
+work. Each file's source, commit, path and SHA-256 are in `sources.json` beside it, in
+`src/core/assets/captures/` and `src/core/assets/cabinets/`. The captures are unchanged; the
+cabinets are cut to their first 200 ms (the bass one, 400 ms) with the last 10 ms faded out. The
+names of amplifiers, pedals and speakers below are their makers' trademarks: they say what was
+captured, and none of those makers has anything to do with Ghostnote.
+
+**Captures and the cabinet `bass-cab` from [tone-3000/nam-wasm](https://github.com/tone-3000/nam-wasm)**
+(commit `2e5c6e23`), MIT, Copyright (c) 2026 TONE3000:
+
+| File | What was captured |
+|---|---|
+| `chorus-combo` | Roland JC-120 |
+| `american-combo` | Fender Deluxe Reverb |
+| `chime-combo` | Vox AC10 |
+| `boutique-drive` | Dumble Overdrive Special |
+| `british-lead` | Marshall JCM800 |
+| `modern-high-gain`, by @pippress | EVH 5153, boosted |
+| `bass-valve-head` | Ampeg V-2 |
+
+**Captures by Lum from [guitarlum/VoLum](https://github.com/guitarlum/VoLum)** (commit
+`fa43547c`), MIT, Copyright (c) 2024-2026 Steffen Dangmann and VoLum contributors, portions
+copyright (c) 2022-2025 Steven Atkinson and contributors:
+
+| File | What was captured |
+|---|---|
+| `boutique-amp-1`, `-2` | Sebago Texas Flood |
+| `vintage-crunch-1` to `-5` | Orange OD120, 1975 |
+| `british-stack-1` to `-6` | Marshall JMP 2203, 1976 |
+| `lead-stack-1` to `-3` | Soldano SLO100 |
+| `modern-metal-1` to `-4` | Diezel Herbert Mk1 |
+| `pedal-clear-drive` | a Minotaur Klon-style overdrive |
+| `pedal-vintage-fuzz` | JHS Bender |
+
+**Captures by Matt Hartman from [hartmamt/riffsmith](https://github.com/hartmamt/riffsmith)**
+(commit `228b801c`), MIT, Copyright (c) 2026 Matt Hartman: `bass-rig-clean` and
+`bass-rig-driven`, his own bass rig with its cabinet.
+
+**Captures by Thad Brown from [tcbtcb/nam-captures](https://github.com/tcbtcb/nam-captures)**
+(commit `79a836e1`), MIT, Copyright (c) 2026 Thad Brown: `pedal-british-drive-1` to `-3`, a
+Wampler Pantheon.
+
+The MIT licence, which covers all of the above:
+
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.
+
+**Cabinets by Bastian Karschewski, [Jester Dyne Productions](https://jester-dyne-productions.com)**,
+dedicated to the public domain under CC0 1.0, which asks for no credit; it is given all the same:
+
+- `studio-4x12-a` to `-f`: the BG412S pack, Freesound sounds
+  [616702](https://freesound.org/s/616702/), [616705](https://freesound.org/s/616705/),
+  [616704](https://freesound.org/s/616704/), [616703](https://freesound.org/s/616703/),
+  [618896](https://freesound.org/s/618896/) and [618897](https://freesound.org/s/618897/): a
+  modified Behringer BG412S with Celestion Vintage 30 and Eminence DV-77 speakers.
+- `british-4x12-a` to `-f`: the Emerald Pack (2022): a Marshall 1960AX of 1998 with Celestion
+  Greenbacks.
 
 FluidSynth, libsndfile, LAME and mpg123 are LGPL: Windows builds load them as DLLs, other
 builds link them statically, and Ghostnote's complete source (AGPL) lets anyone

@@ -23,14 +23,15 @@ namespace ghostnote::app {
 
 /// While it is on the notation, the caret marks a note to write there: a step
 /// of the staff at the document's caret beat. On a tablature the document's
-/// caret marks a string and this one is not active. Where one presses, one
-/// writes: the view tells it the clicks and the keys first, and what it does
-/// not take goes on to the document's.
+/// caret marks a string and this one is not active. The view tells it the
+/// clicks and the keys first, and what it does not take goes on to the
+/// document's.
 ///
 /// On a staff with strings it says which string the note marked would go on
 /// (core::planWritten()) and takes another before the note is written: a digit,
 /// Ctrl and an arrow, or a click on the string, which leaves the note waiting
-/// there (`onString`) until Enter or a second click writes it.
+/// there (`onString`) until Enter writes it, or a second click while the mouse
+/// writes.
 class StaffCaret : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -84,7 +85,7 @@ public:
     [[nodiscard]] const QVariantList& keys() const { return shown_.keys; }
 
     /// A click where the note waits already, at (x, y) of page `page` in staff
-    /// spaces, puts it. Whether it did.
+    /// spaces, puts it while the mouse writes (WritingAids::mouse). Whether it did.
     Q_INVOKABLE bool write(int page, double x, double y);
     /// A click on a string of the beat, with a note marked on the notation: asks
     /// for that string. Whether the click was one.

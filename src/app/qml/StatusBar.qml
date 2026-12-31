@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The status bar along the bottom of the window: where the caret is and what
-// the score holds at the left; an audio export being rendered, the layout and
-// the zoom at the right.
+// the score holds at the left; the sounds being read, an audio export being
+// rendered, the layout and the zoom at the right.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -237,6 +237,39 @@ Rectangle {
             visible: !root.exporter && (root.width >= 940 || !pageNumber.visible)
             text: qsTr("%n measure(s)", "", root.document.measureCount)
             Layout.minimumWidth: implicitWidth
+        }
+
+        // Sounds being read on a worker while the song is written and played
+        // through those it had (ADR-0512). Made only while there are some.
+        Loader {
+            active: (root.audio?.loadingText ?? "") !== ""
+            visible: active
+            Layout.minimumWidth: implicitWidth
+
+            sourceComponent: Row {
+                spacing: 6
+
+                Dot {
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Note {
+                    objectName: "soundLoadingLabel"
+                    width: Math.min(implicitWidth, root.width * 0.22)
+                    elide: Text.ElideMiddle
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.audio?.loadingText ?? ""
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: text
+                }
+                ProgressBar {
+                    objectName: "soundLoadingProgress"
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 72
+                    indeterminate: (root.audio?.loadingProgress ?? -1) < 0
+                    value: root.audio?.loadingProgress ?? 0
+                    Accessible.name: qsTr("Loading sounds")
+                }
+            }
         }
 
         // An audio export rendering on the worker (ADR-0250): how far it got,

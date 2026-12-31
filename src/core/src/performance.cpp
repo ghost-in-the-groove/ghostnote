@@ -222,7 +222,7 @@ void addVoice(const Song& song, const std::vector<Fraction>& starts, std::size_t
                 const Fraction taken = addGraces(beat,
                                                  {.track = t,
                                                   .staff = s,
-                                                  .voice = v,
+                                                  .voice = static_cast<std::uint32_t>(v),
                                                   .start = position,
                                                   .length = length,
                                                   .beat = static_cast<std::uint32_t>(b),
@@ -252,7 +252,7 @@ void addVoice(const Song& song, const std::vector<Fraction>& starts, std::size_t
                 next.push_back({.note = &note, .index = out.size()});
                 out.push_back({.track = t,
                                .staff = s,
-                               .voice = v,
+                               .voice = static_cast<std::uint32_t>(v),
                                .start = start,
                                .length = own,
                                .key = key,
@@ -377,10 +377,12 @@ void rampHairpins(std::span<std::vector<SoundingNote>> voices,
             if (note.start < wedge.start) {
                 continue;
             }
-            const double share =
-                ((note.start - wedge.start) / (wedge.end - wedge.start)).toDouble();
-            note.velocity =
-                clampVelocity(note.velocity + static_cast<int>(std::lround(changes[w] * share)));
+            const auto at = [&, written = note.velocity](const Fraction& time) {
+                const double share = ((time - wedge.start) / (wedge.end - wedge.start)).toDouble();
+                return clampVelocity(written + static_cast<int>(std::lround(changes[w] * share)));
+            };
+            note.velocity = at(note.start);
+            note.swell = at(std::min(note.start + note.length, wedge.end)) - note.velocity;
         }
     }
 }
@@ -403,7 +405,8 @@ const Note& noteOf(const Song& song, const SoundingNote& sounding) {
 
 EndMarks endMarksOf(const Song& song, const SoundingNote& sounding) {
     if (sounding.grace != 0) {
-        return {.slideOut = noteOf(song, sounding).effects.slideOut};
+        return {.slideOut = noteOf(song, sounding).effects.slideOut,
+                .slurred = beatOf(song, sounding).effects.slur};
     }
     const Staff& staff = song.track(sounding.track).staff(sounding.staff);
     const TieChains chains(song, staff, sounding.voice, TieReading::Sounding);
@@ -419,10 +422,11 @@ EndMarks endMarksOf(const Song& song, const SoundingNote& sounding) {
             marks.slideOut = note->effects.slideOut;
         }
         const Measure& measure = staff.measure(repeatSource(song, staff, at->measure));
-        if (const Breath breath = measure.voices[sounding.voice].beats[at->beat].effects.breath;
-            breath != Breath::None) {
-            marks.breath = breath;
+        const BeatEffects& beat = measure.voices[sounding.voice].beats[at->beat].effects;
+        if (beat.breath != Breath::None) {
+            marks.breath = beat.breath;
         }
+        marks.slurred = beat.slur;
     }
     return marks;
 }

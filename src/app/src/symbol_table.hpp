@@ -141,6 +141,25 @@ constexpr std::array kPalmMuteForms{
         "on", QT_TRANSLATE_NOOP("EffectsPalette", "Palm mute"),
         QT_TRANSLATE_NOOP("EffectsPalette", "The palm rests by the bridge: short and muffled."),
         QT_TRANSLATE_NOOP("EffectsPalette", "pm muffled damp chug"), "l:P.M."},
+    SymbolForm{"75", QT_TRANSLATE_NOOP("EffectsPalette", "Palm mute 75 %"),
+               QT_TRANSLATE_NOOP("EffectsPalette", "The palm presses less: it rings a little."),
+               QT_TRANSLATE_NOOP("EffectsPalette", "pm muffled half light chug"), "l:75"},
+    SymbolForm{"50", QT_TRANSLATE_NOOP("EffectsPalette", "Palm mute 50 %"),
+               QT_TRANSLATE_NOOP("EffectsPalette", "Half of the palm: between muffled and open."),
+               QT_TRANSLATE_NOOP("EffectsPalette", "pm muffled half light chug"), "l:50"},
+    SymbolForm{"25", QT_TRANSLATE_NOOP("EffectsPalette", "Palm mute 25 %"),
+               QT_TRANSLATE_NOOP("EffectsPalette", "The palm hardly touches: nearly open."),
+               QT_TRANSLATE_NOOP("EffectsPalette", "pm muffled half light chug"), "l:25"},
+    SymbolForm{
+        "opening", QT_TRANSLATE_NOOP("EffectsPalette", "Palm mute that opens"),
+        QT_TRANSLATE_NOOP("EffectsPalette",
+                          "Over the notes chosen: all of the palm on the first, none on the last."),
+        QT_TRANSLATE_NOOP("EffectsPalette", "pm gradual lift release chug"), "p:M3 5v14l18-1"},
+    SymbolForm{
+        "closing", QT_TRANSLATE_NOOP("EffectsPalette", "Palm mute that closes"),
+        QT_TRANSLATE_NOOP("EffectsPalette",
+                          "Over the notes chosen: none of the palm on the first, all on the last."),
+        QT_TRANSLATE_NOOP("EffectsPalette", "pm gradual press chug"), "p:M21 5v14l-18-1"},
 };
 constexpr std::array kDeadNoteForms{
     SymbolForm{

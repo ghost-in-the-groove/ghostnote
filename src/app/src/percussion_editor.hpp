@@ -21,6 +21,9 @@ class PercussionEditor : public QObject {
                    documentChanged)
     Q_PROPERTY(QVariantList sources READ sources NOTIFY kitChanged)
     Q_PROPERTY(QVariantList groups READ groups NOTIFY groupsChanged)
+    /// The levels the track gives the microphones of its sampled kit, by
+    /// controller; those left out are as the kit has them (ADR-0515).
+    Q_PROPERTY(QVariantMap microphones READ microphones NOTIFY microphonesChanged)
     Q_PROPERTY(QStringList families READ families NOTIFY familiesChanged)
     Q_PROPERTY(QVariantList strokes READ strokes NOTIFY kitChanged)
     Q_PROPERTY(QVariantList active READ active NOTIFY hitsChanged)
@@ -39,6 +42,7 @@ public:
     QVariantList sources() const { return sources_; }
     /// The groups in the kit, with how much each is hit and its mix level.
     QVariantList groups() const { return groups_; }
+    QVariantMap microphones() const { return microphones_; }
     /// The names of groups(), which hits come and go without changing.
     QStringList families() const { return families_; }
     QVariantList strokes() const { return strokes_; }
@@ -51,6 +55,8 @@ public:
     bool padsFirst() const { return shape_ && shape_->padsFirst; }
     Q_INVOKABLE void hit(int id);
     Q_INVOKABLE void mix(int group, int volume, int pan, bool muted, bool solo);
+    /// Plays those microphones at `level`, 0 to 127, or as the kit has them for -1.
+    Q_INVOKABLE void mixMicrophone(int controller, int level);
     Q_INVOKABLE void assignSource(int source, int id);
     Q_INVOKABLE void extract(int group);
     Q_INVOKABLE void useBrushes(bool on);
@@ -61,6 +67,7 @@ signals:
     /// changed, or another track is shown: not every hit written.
     void kitChanged();
     void groupsChanged();
+    void microphonesChanged();
     void familiesChanged();
     void laneChanged();
     void hitsChanged();
@@ -104,6 +111,7 @@ private:
     std::vector<core::DrumSource> kitSources_; ///< the same
     double position_ = -1.0;
     QVariantList groups_, strokes_, active_, sources_;
+    QVariantMap microphones_;
     QStringList families_;
 };
 } // namespace ghostnote::app

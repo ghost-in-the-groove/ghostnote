@@ -16,6 +16,7 @@
 *.sf2  binary
 *.sf3  binary
 *.wav  binary
+*.nam  binary
 *.flac binary
 *.ogg  binary
 *.png  binary

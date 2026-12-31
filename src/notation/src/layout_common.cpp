@@ -609,7 +609,8 @@ void addTechniques(ColumnTechniques& marks, const core::Beat& beat, std::uint8_t
         const core::NoteEffects& effects = note.effects;
         if (effects.palmMute) {
             own(voices.palmMute, marks.palmMute);
-            marks.palmMute = true;
+            marks.palmMute =
+                core::PalmMute::of(std::max(marks.palmMute.percent, effects.palmMute.percent));
         }
         if (effects.letRing) {
             own(voices.letRing, marks.letRing);

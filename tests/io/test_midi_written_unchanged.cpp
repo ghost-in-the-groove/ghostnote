@@ -48,12 +48,14 @@ core::Song load(const char* name) {
 
 TEST_CASE("The MIDI file written as the score is written does not change", "[io][midi]") {
     // Songs with repeats and jumps, fermatas, ornaments, strums, tremolo, played
-    // timing, hairpins and many tracks; also a channel a string.
+    // timing, hairpins and many tracks; also a channel a string. The two of those
+    // with vibrato were made again when it came in late (ADR-0498): only their
+    // pitch bends changed.
     const Golden goldens[] = {
         {"band.gp", false, 610714000331971715ULL},
         {"band.gp", true, 943754395364387000ULL},
         {"guitar-techniques.gp", false, 3059630150380489587ULL},
-        {"guitar-techniques.gp", true, 10628355189776045521ULL},
+        {"guitar-techniques.gp", true, 12564431151330513007ULL},
         {"techniques.gp5", false, 13690668613233151284ULL},
         {"rasgueado.gp", false, 9428476836252828314ULL},
         {"fermatas.gp", false, 17714982237302542164ULL},
@@ -62,7 +64,7 @@ TEST_CASE("The MIDI file written as the score is written does not change", "[io]
         {"swell.gp5", false, 4542858948293818205ULL},
         {"simile.gp", false, 14609626400709616345ULL},
         {"slurs.gp", false, 10229600967435405378ULL},
-        {"whammy-bar.gp", true, 6969648389668711623ULL},
+        {"whammy-bar.gp", true, 1294188006662710456ULL},
         {"piano.gp5", false, 15601629172210406462ULL},
         {"quartet.gp4", false, 10509549555948053216ULL},
         {"sound-change.gp", false, 18132270438670115044ULL},

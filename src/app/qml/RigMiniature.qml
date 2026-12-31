@@ -8,6 +8,8 @@ Item {
     required property string skin
     required property string label
     property string artwork
+    /// The name over the one painted on a head.
+    property string plate
     readonly property bool head: ["chime", "edge", "roar", "bloom", "forge", "american", "british", "modern", "sunset"].includes(skin)
     readonly property bool box: skin === "cabinet"
     readonly property bool pedal: !head && !box && skin !== "jack"
@@ -64,7 +66,16 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 font.pixelSize: Math.max(6, parent.width * 0.14)
                 font.bold: true
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 5
                 elide: Text.ElideRight
+            }
+            RigPlate {
+                x: parent.width * 0.23
+                y: parent.height * 0.1
+                width: parent.width * 0.54
+                height: parent.height * 0.37
+                name: root.head ? root.plate : ""
             }
             Image {
                 visible: root.pedal

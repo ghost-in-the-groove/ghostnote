@@ -55,10 +55,12 @@ struct ghostnote::core::Members {
     }
 
     static auto of(const Track& track) {
-        const auto& [name, shortName, icon, colour, playingStyle, variedTakes, instrument, staves,
-                     mix, mixChanges, layouts, effects, sends, rigs, rigChanges] = track;
-        return std::make_tuple(name, shortName, icon, colour, playingStyle, variedTakes, instrument,
-                               staves, mix, mixChanges, layouts, effects, sends, rigs, rigChanges);
+        const auto& [name, shortName, icon, colour, playingStyle, variedTakes, doubled, humanTouch,
+                     smartArticulations, instrument, staves, mix, mixChanges, layouts, effects,
+                     sends, rigs, rigChanges] = track;
+        return std::make_tuple(name, shortName, icon, colour, playingStyle, variedTakes, doubled,
+                               humanTouch, smartArticulations, instrument, staves, mix, mixChanges,
+                               layouts, effects, sends, rigs, rigChanges);
     }
 
     static auto of(const Staff& staff) {
@@ -531,6 +533,10 @@ const std::vector<Feature>& kFeatures() {
             "track solo", {"solo"},
             [](Song& song) { song.track(0).setMix(TrackMix{.solo = true}); },
             [](const Track& track) { return track.mix().solo; }));
+        push(trackFeature(
+            "track mono", {"mono"},
+            [](Song& song) { song.track(0).setMix(TrackMix{.mono = true}); },
+            [](const Track& track) { return track.mix().mono; }));
         for (const MixParameter parameter : enumValues<MixParameter>()) {
             const bool send =
                 parameter == MixParameter::ReverbSend || parameter == MixParameter::DelaySend;
@@ -647,6 +653,16 @@ const std::vector<Feature>& kFeatures() {
             [](Song& song) { song.track(0).setVariedTakes(false); },
             [](const Track& track) { return !track.variedTakes(); }));
         push(trackFeature(
+            "doubled track", {"playing style"}, [](Song& song) { song.track(0).setDoubled(true); },
+            [](const Track& track) { return track.doubled(); }));
+        push(trackFeature(
+            "human touch", {"playing style"}, [](Song& song) { song.track(0).setHumanTouch(true); },
+            [](const Track& track) { return track.humanTouch(); }));
+        push(trackFeature(
+            "smart articulations", {"playing style"},
+            [](Song& song) { song.track(0).setSmartArticulations(true); },
+            [](const Track& track) { return track.smartArticulations(); }));
+        push(trackFeature(
             "track colour", {"colour"},
             [](Song& song) { song.track(0).setColour(*core::Colour::parse("#123456")); },
             [](const Track& track) { return track.colour().hex() == "#123456"; }));
@@ -712,6 +728,32 @@ const std::vector<Feature>& kFeatures() {
                        beat->notes[0].effects.sticking == core::Sticking::Right;
             }));
         push(songFeature(
+            "hi-hat opening", {"hi-hat"},
+            [](Song& song) {
+                addTrackWithNote(song, presetTrack("drum-kit"));
+                Note& hat = song.track(1).staff(0).measure(0).voices[0].beats[0].notes[0];
+                hat = core::drumNote(42);
+                core::setHatPedal(hat, {70});
+            },
+            [](const Song& song) {
+                const Beat* beat = beatOf(song, 0, 0, 0, 1);
+                return beat != nullptr && !beat->notes.empty() &&
+                       beat->notes[0].effects.hatPedal == core::HatPedal{70};
+            }));
+        push(songFeature(
+            "hi-hat that closes while it rings", {"hi-hat"},
+            [](Song& song) {
+                addTrackWithNote(song, presetTrack("drum-kit"));
+                Note& hat = song.track(1).staff(0).measure(0).voices[0].beats[0].notes[0];
+                hat = core::drumNote(46);
+                core::setHatPedal(hat, {.value = 10, .to = 120});
+            },
+            [](const Song& song) {
+                const Beat* beat = beatOf(song, 0, 0, 0, 1);
+                return beat != nullptr && !beat->notes.empty() &&
+                       beat->notes[0].effects.hatPedal == core::HatPedal{.value = 10, .to = 120};
+            }));
+        push(songFeature(
             "drum track", {"drum", "percussion"},
             [](Song& song) { addTrackWithNote(song, presetTrack("drum-kit")); },
             [](const Song& song) {
@@ -730,6 +772,21 @@ const std::vector<Feature>& kFeatures() {
                 return drumKitHas(song, [](const core::DrumKit& kit) {
                     return kit.levels[static_cast<std::size_t>(core::DrumGroup::Snare)] ==
                            core::DrumLevel{.volume = 60, .pan = -20, .mute = true, .solo = true};
+                });
+            }));
+        push(songFeature(
+            "drum microphones", {"mixer"},
+            [](Song& song) {
+                addDrumsWithKit(song, [](core::DrumKit& kit) {
+                    kit.microphones = {{.controller = 23, .level = 0},
+                                       {.controller = 25, .level = 126}};
+                });
+            },
+            [](const Song& song) {
+                return drumKitHas(song, [](const core::DrumKit& kit) {
+                    return kit.microphones ==
+                           std::vector<core::DrumMicrophone>{{.controller = 23, .level = 0},
+                                                             {.controller = 25, .level = 126}};
                 });
             }));
         push(songFeature(
@@ -1546,8 +1603,8 @@ auto partsOf(const core::Instrument& instrument) {
 }
 
 auto partsOf(const core::DrumKit& kit) {
-    const auto& [sources, levels, brushes] = kit;
-    return std::make_tuple(sources, levels, brushes);
+    const auto& [sources, levels, brushes, microphones] = kit;
+    return std::make_tuple(sources, levels, brushes, microphones);
 }
 
 auto partsOf(const core::Measure& measure) {
@@ -1582,11 +1639,11 @@ auto partsOf(const core::BeatEffects& effects) {
 auto partsOf(const core::NoteEffects& effects) {
     const auto& [bend, harmonic, timing, trill, velocity, tied, legato, slideIn, slideOut, vibrato,
                  palmMute, deadNote, ghost, letRing, staccato, staccatissimo, tenuto, accent,
-                 dynamic, ornament, fingering, pluck, sticking] = effects;
+                 dynamic, ornament, fingering, pluck, sticking, hatPedal] = effects;
     return std::make_tuple(bend, harmonic, timing, trill, velocity, bool{tied}, bool{legato},
                            slideIn, slideOut, vibrato, bool{palmMute}, bool{deadNote}, bool{ghost},
                            bool{letRing}, bool{staccato}, bool{staccatissimo}, bool{tenuto}, accent,
-                           dynamic, ornament, fingering, pluck, sticking);
+                           dynamic, ornament, fingering, pluck, sticking, hatPedal);
 }
 
 // What the lists of a song, a track and a measure hold.
@@ -1618,8 +1675,8 @@ auto partsOf(const core::TempoChange& change) {
 }
 
 auto partsOf(const core::TrackMix& mix) {
-    const auto& [volume, pan, mute, solo] = mix;
-    return std::make_tuple(volume, pan, mute, solo);
+    const auto& [volume, pan, mute, solo, mono] = mix;
+    return std::make_tuple(volume, pan, mute, solo, mono);
 }
 
 auto partsOf(const core::MixChange& change) {
@@ -1680,6 +1737,11 @@ auto partsOf(const core::DrumSource& source) {
 auto partsOf(const core::DrumLevel& level) {
     const auto& [volume, pan, mute, solo] = level;
     return std::make_tuple(volume, pan, mute, solo);
+}
+
+auto partsOf(const core::DrumMicrophone& microphone) {
+    const auto& [controller, level] = microphone;
+    return std::make_tuple(controller, level);
 }
 
 auto partsOf(const core::ChordSymbol& chord) {
@@ -1761,6 +1823,9 @@ struct Coverage {
                 }
                 for (const core::DrumLevel& level : drums->levels) {
                     list("DrumLevel", level);
+                }
+                for (const core::DrumMicrophone& microphone : drums->microphones) {
+                    list("DrumMicrophone", microphone);
                 }
             }
         }
@@ -1852,7 +1917,7 @@ TEST_CASE("Conformance: every member of the model belongs to a feature", "[io][c
                   << seen.missing());
         CHECK(seen.missing().empty());
     }
-    CHECK(coverage.listed.size() == 20); // a kind no feature has is not here at all
+    CHECK(coverage.listed.size() == 21); // a kind no feature has is not here at all
 }
 
 namespace {

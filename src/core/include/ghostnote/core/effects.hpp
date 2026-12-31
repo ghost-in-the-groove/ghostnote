@@ -6,7 +6,9 @@
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/names.hpp>
 
+#include <algorithm>
 #include <array>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -356,6 +358,56 @@ struct NoteTiming {
 /// above it. std::nullopt for a natural one at a fret without a node.
 [[nodiscard]] std::optional<Harmonic> harmonicAt(HarmonicKind kind, int fret);
 
+/// How far down the pedal of a hi-hat is as a stick strikes it (ADR-0508), as
+/// MIDI's controller 4 counts it: 0 is the pedal up and the hat open, 127
+/// pressed shut. Not set, the note says no more than its sign (hatPedalOf()).
+struct HatPedal {
+    std::int8_t value = -1;
+    /// Where it has gone by the end of the note, evenly, while the hat rings
+    /// (ADR-0511); -1 where the pedal stays. Only with a value.
+    std::int8_t to = -1;
+
+    [[nodiscard]] constexpr bool isSet() const noexcept { return value >= 0; }
+    [[nodiscard]] constexpr bool moves() const noexcept { return to >= 0 && to != value; }
+    [[nodiscard]] constexpr bool isValid() const noexcept {
+        return value >= -1 && to >= -1 && (isSet() || to < 0);
+    }
+
+    friend constexpr bool operator==(const HatPedal&, const HatPedal&) noexcept = default;
+};
+
+/// How much of the picking hand's palm lies on the string (ADR-0523), in percent: 0 is
+/// no palm mute and 100 the whole of it, which is what a palm mute that says no more is.
+/// It reads and is set as the flag it was, on or off.
+struct PalmMute {
+    static constexpr int kWhole = 100;
+    std::uint8_t percent = 0;
+
+    constexpr PalmMute() noexcept = default;
+    // Of a bool alone: a number set by mistake would be the whole palm.
+    template <std::same_as<bool> On>
+    constexpr PalmMute(On on) noexcept : percent(on ? kWhole : 0) {}
+    [[nodiscard]] static constexpr PalmMute of(int percent) noexcept {
+        PalmMute palm;
+        palm.percent = static_cast<std::uint8_t>(std::clamp(percent, 0, kWhole));
+        return palm;
+    }
+
+    constexpr operator bool() const noexcept { return percent > 0; }
+    [[nodiscard]] constexpr bool partial() const noexcept {
+        return percent > 0 && percent < kWhole;
+    }
+    [[nodiscard]] constexpr bool isValid() const noexcept { return percent <= kWhole; }
+
+    /// As MIDI's controller 21, 0 to 127, and back: each percent has a value of its own.
+    [[nodiscard]] constexpr int controller() const noexcept { return ((percent * 127) + 50) / 100; }
+    [[nodiscard]] static constexpr PalmMute ofController(int value) noexcept {
+        return of(((value * 100) + 63) / 127);
+    }
+
+    friend constexpr bool operator==(const PalmMute&, const PalmMute&) noexcept = default;
+};
+
 /// How a note is played. "FromPrevious" flags join a note to the previous note
 /// on the same string or pitch: no new attack.
 struct NoteEffects {
@@ -370,7 +422,7 @@ struct NoteEffects {
     SlideIn slideIn = SlideIn::None;
     SlideOut slideOut = SlideOut::None;
     Vibrato vibrato = Vibrato::None;
-    bool palmMute : 1 = false;
+    PalmMute palmMute{};       // ADR-0523
     bool deadNote : 1 = false; // muted, percussive "x"
     bool ghost : 1 = false;    // soft, written in parentheses
     bool letRing : 1 = false;
@@ -383,6 +435,7 @@ struct NoteEffects {
     Finger fingering = Finger::None;    // the finger that plays it (ADR-0093)
     Finger pluck = Finger::None;        // the one that plucks it, on strings
     Sticking sticking = Sticking::None; // the hand that strikes it, on drums (ADR-0478)
+    HatPedal hatPedal{};                // ADR-0508
 
     friend bool operator==(const NoteEffects&, const NoteEffects&) = default;
 };

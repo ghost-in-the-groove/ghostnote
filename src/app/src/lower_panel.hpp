@@ -276,7 +276,7 @@ private:
 
 /// The lanes stacked under the lower panel's ruler (ADR-0265), in their order:
 /// each named by an id that stays ("notes", "dynamics", "volume", "pan",
-/// "recording"), shown or hidden, as tall as the player made it. Kept with the
+/// "recording", "hihat"), shown or hidden, as tall as the player made it. Kept with the
 /// window as one text (`state`), read back as far as it can be: a lane it does
 /// not mention, or mentions in a way it cannot read, is as it first is.
 class LowerLanes : public QAbstractListModel {
@@ -336,7 +336,7 @@ public:
     static constexpr int kSmallestNotes = 64;
     static constexpr int kSmallest = 32;
     static constexpr int kTallest = 1200;
-    static constexpr std::size_t kLaneCount = 5;
+    static constexpr std::size_t kLaneCount = 6;
     static constexpr double kDefaultQuantizeStrength = 1.0;
     static constexpr double kDefaultQuantizeSwing = 0.0;
     static constexpr int kDefaultQuantizeGridDen = 16;

@@ -35,14 +35,14 @@
 <text class="t credit" x="60" y="11.871" style="font-size:4.4px" text-anchor="middle" stroke="none">Corpus Wah</text>
 <text class="t credit" x="60" y="15.595" style="font-size:2.8px" text-anchor="middle" stroke="none">Guitar Pro 5</text>
 <text class="t credit" x="60" y="18.683" style="font-size:2.4px" text-anchor="middle" stroke="none">Ghost in the Groove</text>
-<rect class="knockout" x="16.211" y="42.043" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="16.856" y="43.483" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
-<rect class="knockout" x="20.211" y="42.043" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="20.856" y="43.483" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
-<rect class="knockout" x="24.211" y="42.043" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="24.856" y="43.483" style="font-size:1.8px" text-anchor="middle" stroke="none">9</text>
-<rect class="knockout" x="28.211" y="42.043" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="28.856" y="43.483" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
+<rect class="knockout" x="16.211" y="42.072" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="16.856" y="43.454" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
+<rect class="knockout" x="20.211" y="42.072" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="20.856" y="43.454" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
+<rect class="knockout" x="24.211" y="42.072" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="24.856" y="43.454" style="font-size:1.8px" text-anchor="middle" stroke="none">9</text>
+<rect class="knockout" x="28.211" y="42.072" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="28.856" y="43.454" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
 <text class="t technique" x="16.856" y="39.135" style="font-size:1.55px" text-anchor="middle" stroke="none">+</text>
 <text class="t technique" x="20.856" y="39.135" style="font-size:1.55px" text-anchor="middle" stroke="none">o</text>
 <text class="t tempo" x="17.861" y="25.164" style="font-size:2px;font-weight:bold" text-anchor="start" stroke="none">= 100</text>

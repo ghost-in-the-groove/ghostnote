@@ -135,9 +135,9 @@ Rectangle {
 
         PlainLabel {
             width: parent.width
-            visible: card.file.designed === true
+            visible: text.length > 0
             wrapMode: Text.WordWrap
-            text: qsTr("Designed, not measured: %1").arg(card.file.description)
+            text: card.file.designed === true ? qsTr("Designed, not measured: %1").arg(card.file.description) : card.file.description ?? ""
             font.pixelSize: Theme.fontSmall
             color: Theme.inkSoft
         }

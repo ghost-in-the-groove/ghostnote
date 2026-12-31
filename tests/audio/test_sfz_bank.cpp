@@ -13,16 +13,19 @@
 #include "audio_budgets.hpp"
 #include "pitch_detection.hpp"
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <map>
 #include <memory>
 #include <numbers>
 #include <span>
@@ -38,11 +41,13 @@
 
 using Catch::Matchers::WithinRel;
 using ghostnote::audio::Attack;
+using ghostnote::audio::NoteStrike;
 using ghostnote::audio::parseSfz;
 using ghostnote::audio::SfzBank;
 using ghostnote::audio::SfzProgram;
 using ghostnote::audio::Touch;
 using ghostnote::audio::TrackSound;
+using ghostnote::audio::WavEncoding;
 using ghostnote::audio::test::keyFrequency;
 using ghostnote::audio::test::pitchOf;
 using ghostnote::core::Instrument;
@@ -109,6 +114,12 @@ void writeSine(const std::filesystem::path& path, double frequency, double secon
 void writeText(const std::filesystem::path& path, std::string_view text) {
     std::ofstream out(path, std::ios::binary);
     out << text;
+}
+
+void writeWav(const std::filesystem::path& path, std::span<const float> interleaved,
+              ghostnote::audio::WavFormat format) {
+    const auto wav = ghostnote::audio::encodeWav(interleaved, format);
+    writeText(path, {reinterpret_cast<const char*>(wav.data()), wav.size()});
 }
 
 } // namespace
@@ -287,6 +298,39 @@ TEST_CASE("SFZ sampler: a controller range keeps a region quiet", "[audio][sfz]"
     CHECK(sound->activeVoices() == 1);
 }
 
+TEST_CASE("SFZ sampler: a note under the sustain pedal plays the regions recorded so",
+          "[audio][sfz]") {
+    // ADR-0516. The pedal up and down tell themselves by their level.
+    const auto bank =
+        bankOf("<global> amp_veltrack=0\n"
+               "<region> sample=*sine key=60 hicc64=63 amplitude=10\n"
+               "<region> sample=*sine key=60 locc64=64 amplitude=40\n"
+               "<region> sample=*sine key=60 trigger=release hicc64=63\n"
+               "<region> sample=*sine key=62 hicc64=63 amplitude=10\n"
+               "<region> sample=*sine key=64 ampeg_release=0.01 ampeg_release_oncc64=9\n");
+    const auto sound = bank->sound(kGuitar, kRate);
+    const auto level = [&](int key, bool sustained) {
+        sound->reset();
+        NoteStrike note{key, 100};
+        note.sustained = sustained;
+        sound->noteOn(note);
+        return rms(render(*sound, 0.1)) / std::sqrt(0.5);
+    };
+    CHECK_THAT(level(60, false), WithinRel(0.1, 0.02));
+    CHECK_THAT(level(60, true), WithinRel(0.4, 0.02));
+    CHECK(sound->activeVoices() == 1);
+    // The key comes up as the pedal does: its sound is the one with it up.
+    sound->noteOff(60);
+    CHECK(sound->activeVoices() == 2);
+    // Not recorded with it down: the note as it is, not silence.
+    CHECK_THAT(level(62, true), WithinRel(0.1, 0.02));
+    // What the pedal adds to the release is not there once it is up.
+    CHECK(level(64, true) > 0.0);
+    sound->noteOff(64);
+    (void)render(*sound, 0.1);
+    CHECK(sound->activeVoices() == 0);
+}
+
 TEST_CASE("SFZ sampler: a group silences the notes it is off by", "[audio][sfz]") {
     const auto bank = bankOf("<region> sample=*sine key=46 group=1 off_by=2\n"
                              "<region> sample=*sine key=42 group=2\n");
@@ -330,14 +374,168 @@ TEST_CASE("SFZ sampler: output does not depend on how render splits it", "[audio
     CHECK(play(4800 / 2) == play(48 * 5));
 }
 
+TEST_CASE("SFZ sampler: a sample that 16 bits hold takes half the memory and sounds the same",
+          "[audio][sfz]") {
+    ghostnote::audio::MonoRecording narrow;
+    narrow.rate = 44100.0;
+    for (int i = 0; i < 6000; ++i) {
+        const double whole = 32000.0 * std::sin(0.05 * i) + 900.0 * std::sin(0.71 * i);
+        narrow.frames.push_back(
+            static_cast<float>(std::clamp(std::round(whole), -32768.0, 32767.0) / 32768.0));
+    }
+    auto wide = narrow;
+    // After the last frame played, one that keeps the whole sample in floats.
+    wide.frames.push_back(GENERATE(1.0f, 0.5f / 32768.0f, -1.0f - (1.0f / 32768.0f),
+                                   std::numeric_limits<float>::quiet_NaN()));
+    const std::string text =
+        GENERATE("<region> sample=tone end=5999 loop_mode=loop_continuous loop_start=700"
+                 " loop_end=1903",
+                 "<region> sample=tone end=5999 loop_mode=loop_continuous loop_end=9",
+                 "<region> sample=tone end=5999");
+    const auto program =
+        parseSfz(text + " pitch_keycenter=57 ampeg_hold=0.01 ampeg_decay=0.05 ampeg_sustain=40",
+                 [](std::string_view) {
+                     return std::expected<std::string, std::string>(std::unexpected(std::string()));
+                 });
+    REQUIRE(program.has_value());
+    const auto play = [&](const ghostnote::audio::MonoRecording& tone, std::size_t bytes) {
+        const auto bank = SfzBank::fromSamples(*program, {{"tone", tone}}, "test");
+        REQUIRE(bank.has_value());
+        CHECK((*bank)->sampleBytes() == bytes);
+        const auto sound = (*bank)->sound(kGuitar, kRate);
+        sound->noteOn({57, 100});
+        auto out = render(*sound, 0.05);
+        sound->glide(57, 130.0, 0.007);
+        const auto rest = render(*sound, 0.1);
+        out.insert(out.end(), rest.begin(), rest.end());
+        return out;
+    };
+    const auto narrowed = play(narrow, 6000 * sizeof(std::int16_t));
+    CHECK(rms(narrowed) > 0.01);
+    CHECK(narrowed == play(wide, 6001 * sizeof(float)));
+}
+
+TEST_CASE("SFZ sampler: each side of a sample is in 16 bits when they hold it", "[audio][sfz]") {
+    const TempFolder folder("ghostnote-sfz-narrow-sides-test");
+    writeText(folder.path / "hat.sfz",
+              "<control> label_cc4=HiHatPedal\n"
+              "<global> key=46 end=5999 loop_mode=one_shot group=1 off_by=1\n"
+              "<region> sample=open.wav locc4=0 hicc4=63\n"
+              "<region> sample=shut.wav locc4=64 hicc4=127\n");
+    // Each sample has a frame more than are played: `left` on one side, `right` on the other.
+    const auto play = [&](float left, float right, std::size_t bytes) {
+        for (const auto& [name, step] :
+             {std::pair{"open.wav", 0.05}, std::pair{"shut.wav", 0.31}}) {
+            std::vector<float> frames;
+            for (int i = 0; i < 6000; ++i) {
+                for (const double phase : {0.0, 1.0}) {
+                    frames.push_back(static_cast<float>(
+                        std::round(32767.0 * std::sin((step * i) + phase)) / 32768.0));
+                }
+            }
+            frames.insert(frames.end(), {left, right});
+            writeWav(folder.path / name, frames,
+                     {.sampleRate = 44100, .channels = 2, .encoding = WavEncoding::Float32});
+        }
+        const auto bank = SfzBank::open(folder.path / "hat.sfz");
+        REQUIRE(bank.has_value());
+        CHECK((*bank)->sampleBytes() == bytes);
+        const auto sound = (*bank)->sound(kDrums, kRate);
+        ghostnote::audio::NoteStrike hat(46, 100);
+        hat.id = 7;
+        hat.setHatPedal(0);
+        sound->noteOn(hat);
+        std::vector<float> heard = render(*sound, 0.01);
+        std::vector<float> sides(2 * heard.size(), 0.0f);
+        const auto both = std::span(sides);
+        sound->pedal({46, 7}, 127); // the open one fades into the other, as loud
+        sound->renderStereo(both.first(heard.size()), both.last(heard.size()));
+        CHECK(rms(both.first(heard.size())) != rms(both.last(heard.size())));
+        heard.insert(heard.end(), sides.begin(), sides.end());
+        return heard;
+    };
+    constexpr std::size_t kNarrow = 6001 * sizeof(std::int16_t);
+    constexpr float kBetween = 0.5f / 32768.0f;
+    const auto narrow = play(0.0f, 0.0f, 4 * kNarrow);
+    CHECK(rms(narrow) > 0.01);
+    CHECK(narrow == play(kBetween, 0.0f, 6 * kNarrow));
+    CHECK(narrow == play(0.0f, kBetween, 6 * kNarrow));
+    CHECK(narrow == play(kBetween, kBetween, 8 * kNarrow));
+}
+
+TEST_CASE("SFZ sampler: frames made four at a time are those made one by one", "[audio][sfz]") {
+    // A sampler asked for one frame at a time can make only one.
+    std::map<std::string, ghostnote::audio::MonoRecording> recordings;
+    auto& tone = recordings["tone"];
+    tone.rate = 44100.0;
+    for (int i = 0; i < 6000; ++i) {
+        tone.frames.push_back(static_cast<float>(std::sin(0.05 * i) + 0.3 * std::sin(0.71 * i)));
+    }
+    // Neighbours this far apart leave the curve between them out of a float's reach.
+    auto& extreme = recordings["extreme"] = tone;
+    for (std::size_t i = 1000; i < 1100; ++i) {
+        extreme.frames[i] =
+            i % 2 == 0 ? std::numeric_limits<float>::max() : std::numeric_limits<float>::lowest();
+    }
+    const std::string envelope = " pitch_keycenter=57 ampeg_attack=0.002 ampeg_hold=0.01"
+                                 " ampeg_decay=0.03 ampeg_sustain=40 ampeg_release=0.02";
+    const std::string text =
+        GENERATE("<region> sample=tone loop_mode=loop_continuous"
+                 " loop_start=700 loop_end=1903",
+                 "<region> sample=tone loop_mode=loop_continuous loop_end=9",
+                 "<region> sample=tone loop_mode=loop_sustain loop_start=2000",
+                 "<region> sample=tone offset=3000",
+                 "<region> sample=tone loop_mode=one_shot end=4001", "<region> sample=extreme");
+    CAPTURE(text);
+    auto program = parseSfz(text + envelope, [](std::string_view) {
+        return std::expected<std::string, std::string>(std::unexpected(std::string()));
+    });
+    REQUIRE(program.has_value());
+    const auto play = [&](bool percussion, std::size_t block) {
+        program->percussion = percussion;
+        const auto bank = SfzBank::fromSamples(*program, recordings, "test");
+        REQUIRE(bank.has_value());
+        const auto sound = (*bank)->sound(percussion ? kDrums : kGuitar, kRate);
+        std::vector<float> left(12000, 0.0f);
+        std::vector<float> right(left.size(), 0.0f);
+        std::size_t at = 0;
+        const auto renderTo = [&](std::size_t end) {
+            for (std::size_t frames = 0; at < end; at += frames) {
+                frames = std::min(block, end - at);
+                sound->renderStereo(std::span(left).subspan(at, frames),
+                                    std::span(right).subspan(at, frames));
+            }
+        };
+        sound->noteOn({57, 100});
+        renderTo(301);
+        // A frame apart, so that a stage of one of them ends on each frame of four.
+        for (const int key : {62, 64, 66, 68}) {
+            sound->noteOn({key, 40});
+            renderTo(at + 1);
+        }
+        renderTo(2005);
+        sound->glide(57, 130.0, 0.007);
+        renderTo(4803);
+        sound->noteOff(57);
+        renderTo(left.size());
+        left.insert(left.end(), right.begin(), right.end());
+        return left;
+    };
+    for (const bool percussion : {false, true}) {
+        const auto oneByOne = play(percussion, 1);
+        CHECK(rms(oneByOne) > 0.01);
+        CHECK(play(percussion, 512) == oneByOne);
+        CHECK(play(percussion, 12000) == oneByOne);
+    }
+}
+
 TEST_CASE("SFZ sampler: notes beyond its voices take the oldest", "[audio][sfz]") {
     const auto bank = bankOf("<region> sample=*sine\n");
     const auto sound = bank->sound(kGuitar, kRate);
     for (int i = 0; i < 200; ++i) {
         sound->noteOn({30 + (i % 60), 100});
     }
-    CHECK(sound->activeVoices() <= 64);
-    CHECK(sound->activeVoices() > 0);
+    CHECK(sound->activeVoices() == 128);
 }
 
 // `bank` for its tracks over `base`, or over the built-in synthesizer.
@@ -364,7 +562,7 @@ TEST_CASE("SFZ sampler: WAV samples play at their key's pitch, whatever their ra
     CHECK((*bank)->program().regions.size() == 2);
     CHECK((*bank)->missingSamples() == std::vector<std::string>{"samples/missing.wav"});
     CHECK((*bank)->sampleCount() == 1);
-    CHECK((*bank)->sampleBytes() == static_cast<std::size_t>(0.3 * 44100) * sizeof(float));
+    CHECK((*bank)->sampleBytes() == static_cast<std::size_t>(0.3 * 44100) * sizeof(std::int16_t));
 
     const auto sound = (*bank)->sound(kGuitar, kRate);
     sound->noteOn({57, 100});
@@ -383,7 +581,7 @@ TEST_CASE("SFZ sampler: WAV samples play at their key's pitch, whatever their ra
     CHECK(sound->activeVoices() == 1);
 }
 
-TEST_CASE("SFZ sampler: a stereo sample plays its channels averaged, held as one", "[audio][sfz]") {
+TEST_CASE("SFZ sampler: a stereo sample keeps its sides, averaged for one", "[audio][sfz]") {
     const TempFolder folder("ghostnote-sfz-stereo-test");
     constexpr std::uint32_t rate = 44100;
     writeSine(folder.path / "mono.wav", 220.0, 0.3, rate);
@@ -393,21 +591,74 @@ TEST_CASE("SFZ sampler: a stereo sample plays its channels averaged, held as one
         stereo[i * 2] = static_cast<float>(
             0.5 * std::sin(2.0 * std::numbers::pi * 220.0 * static_cast<double>(i) / rate));
     }
-    REQUIRE(ghostnote::audio::writeWavPcm16(folder.path / "stereo.wav", stereo,
+    writeWav(folder.path / "stereo.wav", stereo,
+             {.sampleRate = rate, .channels = 2, .encoding = WavEncoding::Pcm24});
+    // Two channels that hold the same are one.
+    std::vector<float> twice = stereo;
+    for (std::size_t i = 0; i < twice.size(); i += 2) {
+        twice[i + 1] = twice[i];
+    }
+    REQUIRE(ghostnote::audio::writeWavPcm16(folder.path / "twice.wav", twice,
                                             {.sampleRate = rate, .channels = 2}));
-    writeText(folder.path / "guitar.sfz", "<region> sample=mono.wav pitch_keycenter=57 key=57\n"
-                                          "<region> sample=stereo.wav pitch_keycenter=59 key=59\n");
+    const std::size_t side = static_cast<std::size_t>(0.3 * rate) * sizeof(std::int16_t);
+    const std::string text = "<region> sample=mono.wav pitch_keycenter=57 key=57\n"
+                             "<region> sample=twice.wav pitch_keycenter=58 key=58\n";
+    writeText(folder.path / "mono.sfz", text);
+    const auto one = SfzBank::open(folder.path / "mono.sfz");
+    REQUIRE(one.has_value());
+    CHECK((*one)->sampleBytes() == 2 * side);
+    CHECK_FALSE((*one)->sound(kGuitar, kRate)->stereo());
+
+    writeText(folder.path / "guitar.sfz",
+              text + "<region> sample=stereo.wav pitch_keycenter=59 key=59\n");
     const auto bank = SfzBank::open(folder.path / "guitar.sfz");
     REQUIRE(bank.has_value());
-    CHECK((*bank)->sampleCount() == 2);
-    CHECK((*bank)->sampleBytes() == 2 * static_cast<std::size_t>(0.3 * rate) * sizeof(float));
+    CHECK((*bank)->sampleCount() == 3);
+    // The sine of 24 bits is held in floats, the silence beside it in 16 bits.
+    CHECK((*bank)->sampleBytes() == 5 * side);
 
     const auto sound = (*bank)->sound(kGuitar, kRate);
-    sound->noteOn({57, 100});
-    const double mono = rms(render(*sound, 0.2));
-    sound->reset();
-    sound->noteOn({59, 100});
-    CHECK_THAT(rms(render(*sound, 0.2)) / mono, WithinRel(0.5, 0.01));
+    REQUIRE(sound->stereo());
+    // The two sides of a note, and the note as one.
+    struct Heard {
+        std::vector<float> left;
+        std::vector<float> right;
+        std::vector<float> whole;
+    };
+    const auto played = [&](int key, Touch touch) {
+        const auto frames = static_cast<std::size_t>(0.2 * kRate);
+        Heard heard{.left = std::vector<float>(frames, 0.0f),
+                    .right = std::vector<float>(frames, 0.0f),
+                    .whole = {}};
+        sound->reset();
+        sound->noteOn({key, 100, touch});
+        sound->renderStereo(heard.left, heard.right);
+        sound->reset();
+        sound->noteOn({key, 100, touch});
+        heard.whole = render(*sound, 0.2);
+        return heard;
+    };
+    const Heard mono = played(57, Touch::Normal);
+    CHECK(mono.left == mono.right);
+    CHECK_THAT(rms(mono.left) / rms(mono.whole), WithinRel(0.5, 1e-6));
+    for (const Touch touch : {Touch::Normal, Touch::PalmMute}) {
+        const Heard wide = played(59, touch);
+        CHECK(rms(wide.right) == 0.0);
+        // The two add up to the one, as a mono sound's do.
+        CHECK_THAT(rms(wide.left) / rms(wide.whole), WithinRel(1.0, 1e-5));
+    }
+    CHECK_THAT(rms(played(59, Touch::Normal).whole) / rms(mono.whole), WithinRel(0.5, 0.01));
+
+    // Without room for both sides, all its samples are averaged.
+    auto program = ghostnote::audio::readSfz(folder.path / "guitar.sfz");
+    REQUIRE(program.has_value());
+    ghostnote::audio::detail::SfzBankBudget tight;
+    tight.maxBytes = 4 * side;
+    const auto averaged =
+        ghostnote::audio::detail::loadSfzBankBounded(*program, folder.path, "tight", tight);
+    REQUIRE(averaged.has_value());
+    CHECK((*averaged)->sampleBytes() == 4 * side);
+    CHECK_FALSE((*averaged)->sound(kGuitar, kRate)->stereo());
 }
 
 TEST_CASE("SFZ sampler: an instrument with no sample read is an error", "[audio][sfz]") {
@@ -472,7 +723,7 @@ TEST_CASE("SFZ sampler: an instrument for guitars or basses leaves the other tra
 
     CHECK(ghostnote::audio::sfzTracksName(SfzTracks::Basses) == "basses");
     CHECK(ghostnote::audio::sfzTracksFromName("guitars") == SfzTracks::Guitars);
-    CHECK_FALSE(ghostnote::audio::sfzTracksFromName("drums").has_value());
+    CHECK_FALSE(ghostnote::audio::sfzTracksFromName("woodwinds").has_value());
 }
 
 namespace {
@@ -971,7 +1222,7 @@ TEST_CASE("SFZ sampler: deduplicates equivalent sample paths after lexically_nor
     writeSine(folder.path / "a.wav", 440.0, 0.1, 48000);
     writeSine(folder.path / "b.wav", 330.0, 0.1, 48000);
 
-    const std::size_t oneSampleBytes = static_cast<std::size_t>(0.1 * 48000) * sizeof(float);
+    const std::size_t oneSampleBytes = static_cast<std::size_t>(0.1 * 48000) * sizeof(std::int16_t);
 
     writeText(folder.path / "dedup.sfz", "<region> sample=a.wav key=60\n"
                                          "<region> sample=./a.wav key=61\n"

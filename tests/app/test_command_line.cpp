@@ -272,6 +272,8 @@ TEST_CASE("The window gets the panels and the sound the command line names",
                             "guitar.sfz",
                             "--bass-sfz",
                             "bass.sfz",
+                            "--drum-sfz",
+                            "kit.sfz",
                             "--window-state",
                             "state.ini"});
     REQUIRE(line.has_value());
@@ -288,6 +290,7 @@ TEST_CASE("The window gets the panels and the sound the command line names",
     CHECK(properties.value(QStringLiteral("initialGuitarSfz")) ==
           QVariant(inCurrent("guitar.sfz")));
     CHECK(properties.value(QStringLiteral("initialBassSfz")) == QVariant(inCurrent("bass.sfz")));
+    CHECK(properties.value(QStringLiteral("initialDrumSfz")) == QVariant(inCurrent("kit.sfz")));
     CHECK(properties.value(QStringLiteral("recoveryFolder")) ==
           QVariant(QStringLiteral("/copies")));
     CHECK(properties.value(QStringLiteral("windowStateFile")) == QVariant(inCurrent("state.ini")));

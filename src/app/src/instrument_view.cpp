@@ -40,6 +40,7 @@ namespace ghostnote::app {
 namespace {
 
 constexpr double kOnsetEpsilonSeconds = 1e-6;
+constexpr double kChordSeconds = 0.1; // no hand takes longer over a chord
 constexpr double kDefaultLookbackSeconds = 16.0;
 constexpr double kLookbackMeasureMultiplier = 8.0;
 constexpr std::array<int, 7> kNaturalSemitones{0, 2, 4, 5, 7, 9, 11};
@@ -1012,6 +1013,12 @@ InstrumentSnapshot instrumentSnapshot(const core::Song& song, const audio::Seque
             const auto beginIt = std::ranges::lower_bound(notes.begin(), upperIt, searchFrom, {},
                                                           &audio::PlayedNote::start);
 
+            // A hand strikes the notes of a chord one by one: they are one where they are
+            // written (ADR-0513).
+            const auto writtenAt = [sequence, &notes](const auto& note) {
+                return sequence->writtenAt(static_cast<std::size_t>(note - notes.begin()));
+            };
+            double struck = -1.0; // where the last of the caret's track that sounds is written
             for (auto it = beginIt; it != upperIt; ++it) {
                 const audio::PlayedNote& played = *it;
                 if (!(played.start <= t && t < played.end)) {
@@ -1021,6 +1028,7 @@ InstrumentSnapshot instrumentSnapshot(const core::Song& song, const audio::Seque
                     continue;
                 }
                 if (played.track == caret.track) {
+                    struck = std::max(struck, writtenAt(it));
                     snap.active.push_back(makePlayedInstrumentNote(
                         song, played, activeMeasure, snap.pitchClassLabels, options.labelMode));
                 } else if (options.showOtherTracks) {
@@ -1030,16 +1038,20 @@ InstrumentSnapshot instrumentSnapshot(const core::Song& song, const audio::Seque
             }
 
             if (options.showNextNotes) {
-                std::optional<double> nextStart;
+                std::optional<double> next;
                 for (auto it = upperIt; it != notes.end(); ++it) {
-                    if (nextStart && std::abs(it->start - *nextStart) >= kOnsetEpsilonSeconds) {
+                    if (next && it->start > *next + kChordSeconds) {
                         break;
                     }
-                    if (it->track != caret.track) {
+                    if (it->track != caret.track ||
+                        writtenAt(it) <= struck + kOnsetEpsilonSeconds) {
                         continue;
                     }
-                    if (!nextStart) {
-                        nextStart = it->start;
+                    if (!next) {
+                        next = writtenAt(it);
+                    }
+                    if (std::abs(writtenAt(it) - *next) >= kOnsetEpsilonSeconds) {
+                        break;
                     }
                     snap.upcoming.push_back(makePlayedInstrumentNote(
                         song, *it, activeMeasure, snap.pitchClassLabels, options.labelMode));

@@ -1,0 +1,308 @@
+[
+  {
+    "name": "chorus-combo",
+    "sha256": "7df7cf05849dd4bb7652813b9d39de67de45e0e1a22f540069e109af8dafbb2b",
+    "bytes": 298849,
+    "repository": "tone-3000/nam-wasm",
+    "commit": "2e5c6e23be653bddaf1b9241a19d7e602207670c",
+    "path": "library/models/jc.nam",
+    "original_sha256": "7df7cf05849dd4bb7652813b9d39de67de45e0e1a22f540069e109af8dafbb2b"
+  },
+  {
+    "name": "american-combo",
+    "sha256": "0ed18bf86d79a132c3d8682d96261dd7f78b7d8613412d3d623e9949c98bd8da",
+    "bytes": 294661,
+    "repository": "tone-3000/nam-wasm",
+    "commit": "2e5c6e23be653bddaf1b9241a19d7e602207670c",
+    "path": "library/models/deluxe-a2.nam",
+    "original_sha256": "0ed18bf86d79a132c3d8682d96261dd7f78b7d8613412d3d623e9949c98bd8da"
+  },
+  {
+    "name": "chime-combo",
+    "sha256": "76cc07f56dbc1cc8c81034a37da11556b1ac006c721eb2011445d87376e184a1",
+    "bytes": 294813,
+    "repository": "tone-3000/nam-wasm",
+    "commit": "2e5c6e23be653bddaf1b9241a19d7e602207670c",
+    "path": "library/models/ac10.nam",
+    "original_sha256": "76cc07f56dbc1cc8c81034a37da11556b1ac006c721eb2011445d87376e184a1"
+  },
+  {
+    "name": "boutique-drive",
+    "sha256": "365c41bca03fb3f480dba2503d540d95a29bb31a2c153ffc4fc317e3645e1dcb",
+    "bytes": 297661,
+    "repository": "tone-3000/nam-wasm",
+    "commit": "2e5c6e23be653bddaf1b9241a19d7e602207670c",
+    "path": "library/models/dumble.nam",
+    "original_sha256": "365c41bca03fb3f480dba2503d540d95a29bb31a2c153ffc4fc317e3645e1dcb"
+  },
+  {
+    "name": "british-lead",
+    "sha256": "3b2f7abf8963f73bf9518b942707fffc5fdea8b54f1091b1c92e12419a7a10bf",
+    "bytes": 295666,
+    "repository": "tone-3000/nam-wasm",
+    "commit": "2e5c6e23be653bddaf1b9241a19d7e602207670c",
+    "path": "library/models/jcm.nam",
+    "original_sha256": "3b2f7abf8963f73bf9518b942707fffc5fdea8b54f1091b1c92e12419a7a10bf"
+  },
+  {
+    "name": "modern-high-gain",
+    "sha256": "d8f4fcde724e33a6eef2a54d69d81ba6af2996ff7395a4dc26e8425cb0f73e98",
+    "bytes": 294513,
+    "repository": "tone-3000/nam-wasm",
+    "commit": "2e5c6e23be653bddaf1b9241a19d7e602207670c",
+    "path": "library/models/5153.nam",
+    "original_sha256": "d8f4fcde724e33a6eef2a54d69d81ba6af2996ff7395a4dc26e8425cb0f73e98"
+  },
+  {
+    "name": "bass-valve-head",
+    "sha256": "e3a450c68f2e29b18864f0b4856382fec34cd246167d0a79119a1c9f4abb473d",
+    "bytes": 295734,
+    "repository": "tone-3000/nam-wasm",
+    "commit": "2e5c6e23be653bddaf1b9241a19d7e602207670c",
+    "path": "library/models/ampeg.nam",
+    "original_sha256": "e3a450c68f2e29b18864f0b4856382fec34cd246167d0a79119a1c9f4abb473d"
+  },
+  {
+    "name": "bass-rig-clean",
+    "sha256": "af11453ec552c93acc9cf2de76de56b730a3cad4c18bffba9a71b9b84ca7eff6",
+    "bytes": 295794,
+    "repository": "hartmamt/riffsmith",
+    "commit": "228b801ccc8b518d0a1fb53a8e63355a2fbd153f",
+    "path": "public/nam/models/riffsmith-bass-clean.nam",
+    "original_sha256": "af11453ec552c93acc9cf2de76de56b730a3cad4c18bffba9a71b9b84ca7eff6"
+  },
+  {
+    "name": "bass-rig-driven",
+    "sha256": "88e43dad1b88d423857b2c45e34241af74dc56e8ab5526efa327523a70d7b58e",
+    "bytes": 296482,
+    "repository": "hartmamt/riffsmith",
+    "commit": "228b801ccc8b518d0a1fb53a8e63355a2fbd153f",
+    "path": "public/nam/models/riffsmith-bass-distorted.nam",
+    "original_sha256": "88e43dad1b88d423857b2c45e34241af74dc56e8ab5526efa327523a70d7b58e"
+  },
+  {
+    "name": "pedal-clear-drive",
+    "sha256": "6883e6fc2715b740fe8efa4a613871e2cd9801767be7b83d3e11a3cbfda314d9",
+    "bytes": 314258,
+    "repository": "guitarlum/VoLum",
+    "commit": "fa43547c1726e33c1c4383dc74acacc9415c111e",
+    "path": "rigs/PrePedals/FX-Minotaur-Klon-1.nam",
+    "original_sha256": "6883e6fc2715b740fe8efa4a613871e2cd9801767be7b83d3e11a3cbfda314d9"
+  },
+  {
+    "name": "pedal-vintage-fuzz",
+    "sha256": "4bef79339c0d2d76d5ae3afc7dfe94b6c385a83ea1886a3ddbc4c57996bea01a",
+    "bytes": 310397,
+    "repository": "guitarlum/VoLum",
+    "commit": "fa43547c1726e33c1c4383dc74acacc9415c111e",
+    "path": "rigs/PrePedals/FX-JHS-Bender-1.nam",
+    "original_sha256": "4bef79339c0d2d76d5ae3afc7dfe94b6c385a83ea1886a3ddbc4c57996bea01a"
+  },
+  {
+    "name": "pedal-british-drive-1",
+    "sha256": "dc4fe462598a85081fa10a45c1f8e6e72a8f3a3c9cb5448a59fb0af78b802ed9",
+    "bytes": 379013,
+    "repository": "tcbtcb/nam-captures",
+    "commit": "79a836e1b28d47e81ffa26b0f5fcd2002a8444c5",
+    "path": "complete-models/pantheon-edge-bal-up-a2.nam",
+    "original_sha256": "dc4fe462598a85081fa10a45c1f8e6e72a8f3a3c9cb5448a59fb0af78b802ed9"
+  },
+  {
+    "name": "pedal-british-drive-2",
+    "sha256": "ab07a35d5eda60280d43d7d0d3ff4afd0acae6969987558e278ee3e9543d5154",
+    "bytes": 379081,
+    "repository": "tcbtcb/nam-captures",
+    "commit": "79a836e1b28d47e81ffa26b0f5fcd2002a8444c5",
+    "path": "complete-models/pantheon-od1-bal-mid-a2.nam",
+    "original_sha256": "ab07a35d5eda60280d43d7d0d3ff4afd0acae6969987558e278ee3e9543d5154"
+  },
+  {
+    "name": "pedal-british-drive-3",
+    "sha256": "536e94d0524b272ce2d58ef6e58160c3f31a1302801f660dacfac553b876af0c",
+    "bytes": 379418,
+    "repository": "tcbtcb/nam-captures",
+    "commit": "79a836e1b28d47e81ffa26b0f5fcd2002a8444c5",
+    "path": "complete-models/pantheon-dist-bal-mid-a2.nam",
+    "original_sha256": "536e94d0524b272ce2d58ef6e58160c3f31a1302801f660dacfac553b876af0c"
+  },
+  {
+    "name": "boutique-amp-1",
+    "sha256": "b39c9dcccf49b7154b3911ab4aa3c00e5771cf1c8619f2d3739695a4a2df7297",
+    "bytes": 310263,
+    "repository": "guitarlum/VoLum",
+    "commit": "fa43547c1726e33c1c4383dc74acacc9415c111e",
+    "path": "rigs/Sebago Texas Flood/AMP-Sbgo-1.nam",
+    "original_sha256": "b39c9dcccf49b7154b3911ab4aa3c00e5771cf1c8619f2d3739695a4a2df7297"
+  },
+  {
+    "name": "boutique-amp-2",
+    "sha256": "db19b2b34fdbdeab6ab232bbebfd1c6084f1eb0d4b14cc08b7bcd16b2f0f8fcd",
+    "bytes": 309354,
+    "repository": "guitarlum/VoLum",
+    "commit": "fa43547c1726e33c1c4383dc74acacc9415c111e",
+    "path": "rigs/Sebago Texas Flood/AMP-Sbgo-2.nam",
+    "original_sha256": "db19b2b34fdbdeab6ab232bbebfd1c6084f1eb0d4b14cc08b7bcd16b2f0f8fcd"
+  },
+  {
+    "name": "vintage-crunch-1",
+    "sha256": "721dac0beee6920e5091a2a8283ec04eccf02986e007e75911724638a7835c4d",
+    "bytes": 309521,
+    "repository": "guitarlum/VoLum",
+    "commit": "fa43547c1726e33c1c4383dc74acacc9415c111e",
+    "path": "rigs/Orange OD120 1975/AMP-OD12-1.nam",
+    "original_sha256": "721dac0beee6920e5091a2a8283ec04eccf02986e007e75911724638a7835c4d"
+  },
+  {
+    "name": "vintage-crunch-2",
+    "sha256": "b3c806441077ace638dc803c621783b82a1bec9c6b0abbbfaac8e363ba2107fe",
+    "bytes": 309067,
+    "repository": "guitarlum/VoLum",
+    "commit": "fa43547c1726e33c1c4383dc74acacc9415c111e",
+    "path": "rigs/Orange OD120 1975/AMP-OD12-2.nam",
+    "original_sha256": "b3c806441077ace638dc803c621783b82a1bec9c6b0abbbfaac8e363ba2107fe"
+  },
+  {
+    "name": "vintage-crunch-3",
+    "sha256": "24a73e142df005e2128f810b14f331a3415a8da12fbd769bbf59d73bb548f85f",
+    "bytes": 308784,
+    "repository": "guitarlum/VoLum",
+    "commit": "fa43547c1726e33c1c4383dc74acacc9415c111e",
+    "path": "rigs/Orange OD120 1975/AMP-OD12-3.nam",
+    "original_sha256": "24a73e142df005e2128f810b14f331a3415a8da12fbd769bbf59d73bb548f85f"
+  },
+  {
+    "name": "vintage-crunch-4",
+    "sha256": "a23c1a8f4a38d89d0ae87f55fa7d93c9d96d8842e6dd623084f8b05a9dfbcfce",
+    "bytes": 308376,
+    "repository": "guitarlum/VoLum",
+    "commit": "fa43547c1726e33c1c4383dc74acacc9415c111e",
+    "path": "rigs/Orange OD120 1975/AMP-OD12-4.nam",
+    "original_sha256": "a23c1a8f4a38d89d0ae87f55fa7d93c9d96d8842e6dd623084f8b05a9dfbcfce"
+  },
+  {
+    "name": "vintage-crunch-5",
+    "sha256": "84b61c0bac92eaac7b56f0ebe5099e9f5634493e1749a3e36719698847a54aca",
+    "bytes": 308031,
+    "repository": "guitarlum/VoLum",
+    "commit": "fa43547c1726e33c1c4383dc74acacc9415c111e",
+    "path": "rigs/Orange OD120 1975/AMP-OD12-f.nam",
+    "original_sha256": "84b61c0bac92eaac7b56f0ebe5099e9f5634493e1749a3e36719698847a54aca"
+  },
+  {
+    "name": "british-stack-1",
+    "sha256": "9f7d4f72588808226fd4c716a7d0b52a6c25f68c68bad9bc01aceed21e7c200b",
+    "bytes": 309373,
+    "repository": "guitarlum/VoLum",
+    "commit": "fa43547c1726e33c1c4383dc74acacc9415c111e",
+    "path": "rigs/Marshall JMP 2203 1976/AMP-2203-1.nam",
+    "original_sha256": "9f7d4f72588808226fd4c716a7d0b52a6c25f68c68bad9bc01aceed21e7c200b"
+  },
+  {
+    "name": "british-stack-2",
+    "sha256": "6bd3b63218bdc770ab40ea4a614177c1a2b8fcc3e359df9d5256ab7cc6a58aaf",
+    "bytes": 309118,
+    "repository": "guitarlum/VoLum",
+    "commit": "fa43547c1726e33c1c4383dc74acacc9415c111e",
+    "path": "rigs/Marshall JMP 2203 1976/AMP-2203-2.nam",
+    "original_sha256": "6bd3b63218bdc770ab40ea4a614177c1a2b8fcc3e359df9d5256ab7cc6a58aaf"
+  },
+  {
+    "name": "british-stack-3",
+    "sha256": "b79d0c784311f2b15f8ed356ed1a4a2c61369c1a9f06681d73872a7519236ad1",
+    "bytes": 309624,
+    "repository": "guitarlum/VoLum",
+    "commit": "fa43547c1726e33c1c4383dc74acacc9415c111e",
+    "path": "rigs/Marshall JMP 2203 1976/AMP-2203-3.nam",
+    "original_sha256": "b79d0c784311f2b15f8ed356ed1a4a2c61369c1a9f06681d73872a7519236ad1"
+  },
+  {
+    "name": "british-stack-4",
+    "sha256": "a883fd2c7adff655d4689899e6ad38f87ddad0381a957db4ac5cdcdb0d33f4c3",
+    "bytes": 308925,
+    "repository": "guitarlum/VoLum",
+    "commit": "fa43547c1726e33c1c4383dc74acacc9415c111e",
+    "path": "rigs/Marshall JMP 2203 1976/AMP-2203-4.nam",
+    "original_sha256": "a883fd2c7adff655d4689899e6ad38f87ddad0381a957db4ac5cdcdb0d33f4c3"
+  },
+  {
+    "name": "british-stack-5",
+    "sha256": "e6bae2d84a92002a099303f3a775dd7969012a0f9707d970caf35eeae4c5813a",
+    "bytes": 308112,
+    "repository": "guitarlum/VoLum",
+    "commit": "fa43547c1726e33c1c4383dc74acacc9415c111e",
+    "path": "rigs/Marshall JMP 2203 1976/AMP-2203-f.nam",
+    "original_sha256": "e6bae2d84a92002a099303f3a775dd7969012a0f9707d970caf35eeae4c5813a"
+  },
+  {
+    "name": "british-stack-6",
+    "sha256": "0aa0f16c12b977e8ac543357fc2ce23253e9289898ecc4e3ca5a3a0b2e7d2485",
+    "bytes": 308208,
+    "repository": "guitarlum/VoLum",
+    "commit": "fa43547c1726e33c1c4383dc74acacc9415c111e",
+    "path": "rigs/Marshall JMP 2203 1976/AMP-2203-x.nam",
+    "original_sha256": "0aa0f16c12b977e8ac543357fc2ce23253e9289898ecc4e3ca5a3a0b2e7d2485"
+  },
+  {
+    "name": "lead-stack-1",
+    "sha256": "0e314de6ef03e10cfae51f138e16514e514d32ace78305d3db04e70172a52c5e",
+    "bytes": 312102,
+    "repository": "guitarlum/VoLum",
+    "commit": "fa43547c1726e33c1c4383dc74acacc9415c111e",
+    "path": "rigs/Soldano SLO100/AMP-SLO1-1.nam",
+    "original_sha256": "0e314de6ef03e10cfae51f138e16514e514d32ace78305d3db04e70172a52c5e"
+  },
+  {
+    "name": "lead-stack-2",
+    "sha256": "1c9fe4551fe439059d36aa9b0bdcc49b66d028dda098bc03097a2e71914ee8b2",
+    "bytes": 309627,
+    "repository": "guitarlum/VoLum",
+    "commit": "fa43547c1726e33c1c4383dc74acacc9415c111e",
+    "path": "rigs/Soldano SLO100/AMP-SLO1-2.nam",
+    "original_sha256": "1c9fe4551fe439059d36aa9b0bdcc49b66d028dda098bc03097a2e71914ee8b2"
+  },
+  {
+    "name": "lead-stack-3",
+    "sha256": "8d3750869a929356620d252240cdc59360d98e74623ef4f57e99c4add0e89f09",
+    "bytes": 308752,
+    "repository": "guitarlum/VoLum",
+    "commit": "fa43547c1726e33c1c4383dc74acacc9415c111e",
+    "path": "rigs/Soldano SLO100/AMP-SLO1-3.nam",
+    "original_sha256": "8d3750869a929356620d252240cdc59360d98e74623ef4f57e99c4add0e89f09"
+  },
+  {
+    "name": "modern-metal-1",
+    "sha256": "e7374be0d0aaf2f9047e8ea5a5f04145238803ac8d576a137188404bfda699dd",
+    "bytes": 309728,
+    "repository": "guitarlum/VoLum",
+    "commit": "fa43547c1726e33c1c4383dc74acacc9415c111e",
+    "path": "rigs/Diezel Herbert Mk1/AMP-Herb-1.nam",
+    "original_sha256": "e7374be0d0aaf2f9047e8ea5a5f04145238803ac8d576a137188404bfda699dd"
+  },
+  {
+    "name": "modern-metal-2",
+    "sha256": "11f922578c6122e6d39e7e316fd8d2e59eb5a9db69092c1e5024f6289ec428be",
+    "bytes": 309727,
+    "repository": "guitarlum/VoLum",
+    "commit": "fa43547c1726e33c1c4383dc74acacc9415c111e",
+    "path": "rigs/Diezel Herbert Mk1/AMP-Herb-2.nam",
+    "original_sha256": "11f922578c6122e6d39e7e316fd8d2e59eb5a9db69092c1e5024f6289ec428be"
+  },
+  {
+    "name": "modern-metal-3",
+    "sha256": "77eefcedf98e1985de5332d66494b45207b2ec494167776b8ffeff78f01d020f",
+    "bytes": 309252,
+    "repository": "guitarlum/VoLum",
+    "commit": "fa43547c1726e33c1c4383dc74acacc9415c111e",
+    "path": "rigs/Diezel Herbert Mk1/AMP-Herb-3.nam",
+    "original_sha256": "77eefcedf98e1985de5332d66494b45207b2ec494167776b8ffeff78f01d020f"
+  },
+  {
+    "name": "modern-metal-4",
+    "sha256": "cb5c16b8ebb21efd778fba39eb231e27d40646048af105806772903453ff8f4b",
+    "bytes": 309899,
+    "repository": "guitarlum/VoLum",
+    "commit": "fa43547c1726e33c1c4383dc74acacc9415c111e",
+    "path": "rigs/Diezel Herbert Mk1/AMP-Herb-4.nam",
+    "original_sha256": "cb5c16b8ebb21efd778fba39eb231e27d40646048af105806772903453ff8f4b"
+  }
+]

@@ -56,7 +56,8 @@ dependency or guard rule.
   guitar library in front of both. The app offers one instrument for the
   guitars and one for the basses; `ghostnote-cli` takes `--sfz` as often as needed,
   `guitars=FILE`, `basses=FILE` or `FILE` for every pitched track.
-- Its `TrackSound` has 64 voices made in advance. A note plays every region
+- Its `TrackSound` has 128 voices made in advance (64 until 2026-12-30, too few
+  for a kit with several groups of microphones). A note plays every region
   that matches it, read with four-point Hermite interpolation at the key's
   pitch and the sample's rate. A glide moves only the voices of its key, a
   straight line in cents (a constant factor on the read step each frame), so
@@ -78,7 +79,8 @@ dependency or guard rule.
 - Ghostnote owns a sampler: a feature a library needs and the sampler lacks is
   ours to add, test first, as the voice and envelope tests do now.
 - Samples are held whole in memory as floats: a 500 MB library of 24-bit
-  stereo WAV takes about 330 MB. Streaming from disk, FLAC and Ogg samples
+  stereo WAV takes about 330 MB (since 2026-12-29 those that 16 bits hold
+  exactly take half, ADR-0473). Streaming from disk, FLAC and Ogg samples
   and a choice of SFZ in the app are later tasks.
 - Controllers are fixed at their `set_ccN` values; the score does not drive
   them yet (techniques could map to keyswitches and controllers per library).

@@ -144,6 +144,11 @@ private:
         std::size_t measure = 0;
         std::size_t lastMeasure = 0;
         std::uint8_t voice = 0; // of its columns, 0 when they are of several
+        // Of a palm mute: how much of the palm is on at its first column and at its last, and
+        // whether any presses less than all of it.
+        core::PalmMute palm{};
+        core::PalmMute lastPalm{};
+        bool partial = false;
     };
 
     struct PendingTrill {

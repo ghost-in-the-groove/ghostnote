@@ -55,6 +55,23 @@ std::string withEffects(std::string_view track, std::string_view song = "") {
 
 } // namespace
 
+TEST_CASE("native effects: a palm mute says its percent only when it is a part", "[io][native]") {
+    core::Song song = oneTrack();
+    core::Staff& staff = song.track(0).staff(0);
+    for (const int percent : {100, 70}) {
+        core::Note note = staff.frettedNote(6, 0);
+        note.effects.palmMute = core::PalmMute::of(percent);
+        staff.measure(0).voices[0].beats.push_back(
+            {.duration = core::Duration(core::NoteValue::Half), .notes = {note}});
+    }
+    const std::string json = songToJson(song);
+    CHECK(json.contains(R"("palmMutePercent":70)"));
+    CHECK_FALSE(json.contains(R"("palmMutePercent":100)"));
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == song);
+}
+
 TEST_CASE("native effects: chains, sends and buses survive a round trip", "[io][native][effects]") {
     core::Song song = oneTrack();
     Effect bypassed = utility(-6.0);

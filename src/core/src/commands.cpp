@@ -1043,6 +1043,48 @@ std::unique_ptr<Command> changeVariedTakes(const Song& song, std::size_t track, 
     return std::make_unique<SetVariedTakes>(track, varied);
 }
 
+void SetDoubled::apply(Song& song) {
+    Track& track = song.track(track_);
+    const bool before = track.doubled();
+    track.setDoubled(on_);
+    on_ = before;
+}
+
+std::unique_ptr<Command> changeDoubled(const Song& song, std::size_t track, bool on) {
+    if (on == song.track(track).doubled()) {
+        return nullptr;
+    }
+    return std::make_unique<SetDoubled>(track, on);
+}
+
+void SetHumanTouch::apply(Song& song) {
+    Track& track = song.track(track_);
+    const bool before = track.humanTouch();
+    track.setHumanTouch(on_);
+    on_ = before;
+}
+
+std::unique_ptr<Command> changeHumanTouch(const Song& song, std::size_t track, bool on) {
+    if (on == song.track(track).humanTouch()) {
+        return nullptr;
+    }
+    return std::make_unique<SetHumanTouch>(track, on);
+}
+
+void SetSmartArticulations::apply(Song& song) {
+    Track& track = song.track(track_);
+    const bool before = track.smartArticulations();
+    track.setSmartArticulations(on_);
+    on_ = before;
+}
+
+std::unique_ptr<Command> changeSmartArticulations(const Song& song, std::size_t track, bool on) {
+    if (on == song.track(track).smartArticulations()) {
+        return nullptr;
+    }
+    return std::make_unique<SetSmartArticulations>(track, on);
+}
+
 std::unique_ptr<Command> changeTrackColour(const Song& song, std::size_t track, Colour colour) {
     if (colour == song.track(track).colour()) {
         return nullptr;

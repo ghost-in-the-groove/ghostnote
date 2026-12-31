@@ -80,8 +80,8 @@ sfzLayers(const std::vector<std::string>& values) {
         }
         const auto tracks = audio::sfzTracksFromName(family);
         if (!tracks) {
-            return std::unexpected(
-                std::format("--sfz plays pitched, guitars or basses tracks, not {}", family));
+            return std::unexpected(std::format(
+                "--sfz plays pitched, guitars, basses or percussion tracks, not {}", family));
         }
         layers.push_back(
             {.path = files::pathFromUtf8(value.substr(equals + 1)), .tracks = *tracks});

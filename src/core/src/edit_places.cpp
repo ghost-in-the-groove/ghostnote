@@ -7,6 +7,7 @@
 #include "note_edits.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -186,6 +187,27 @@ Entry editPlaces(const Song& song, std::span<const Caret> places, const PlaceEdi
         whole.refused = refused;
     }
     return whole;
+}
+
+Entry rampPalmMute(const Song& song, std::span<const Caret> places, PalmMute from, PalmMute to) {
+    const auto beatOf = [](const Caret& at) {
+        return std::pair(at.measure, at.beat);
+    };
+    std::vector<std::pair<std::size_t, std::size_t>> beats;
+    beats.reserve(places.size());
+    for (const Caret& at : places) {
+        beats.push_back(beatOf(at));
+    }
+    std::ranges::sort(beats);
+    beats.erase(std::ranges::unique(beats).begin(), beats.end());
+    const auto steps = std::max<std::ptrdiff_t>(std::ssize(beats) - 1, 1);
+    return editPlaces(song, places, [&](const Song& working, const Caret& at) {
+        const auto step = std::ranges::lower_bound(beats, beatOf(at)) - beats.begin();
+        const auto percent =
+            from.percent + std::lround(static_cast<double>(to.percent - from.percent) *
+                                       static_cast<double>(step) / static_cast<double>(steps));
+        return setPalmMute(working, at, PalmMute::of(static_cast<int>(percent)));
+    });
 }
 
 PlaceToggle togglePlaces(const Song& song, std::span<const Caret> places, const PlaceTest& has,

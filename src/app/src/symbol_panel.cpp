@@ -760,6 +760,19 @@ void SymbolPanel::apply(const QString& id, const QString& form, int amount, bool
         }
         return;
     }
+    if (isPalmRamp(*named, asked)) {
+        const std::vector<core::Caret> chosen = places(*named, asked);
+        if (const QString why = caret->refusal(*named, asked); !why.isEmpty()) {
+            document_->refuse(why);
+        } else if (chosen.size() < 2) {
+            document_->refuse(tr("It goes over several notes: choose them first."));
+        } else if (document_->change(
+                       [&](const core::Song& song) { return rampedPalm(song, chosen, asked); })) {
+            used(*named);
+            emit said(tr("“%1” added.").arg(symbol.formName(form)));
+        }
+        return;
+    }
     // The form for a note that has `mark`: the one asked for or, for an amount
     // alone, the one it has.
     const auto formOn = [&](const CaretSymbols::Mark& mark) -> std::string_view {
@@ -945,6 +958,9 @@ std::unique_ptr<core::Command> SymbolPanel::tried(const QString& id, const QStri
     const std::string asked = form.toStdString();
     if (symbol.isAction() || !symbol.entry().formNamed(asked)) {
         return nullptr;
+    }
+    if (isPalmRamp(*named, asked)) {
+        return rampedPalm(*song(), places(*named, asked), asked).command;
     }
     // What apply() would put on: at every place that has not got it and can.
     const core::LayoutScope scope = document_->shownScope();

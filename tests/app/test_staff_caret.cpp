@@ -294,6 +294,7 @@ TEST_CASE("app.staff caret takes a string pointed at on the tablature") {
     CHECK(staff.caret.onString());
     CHECK(staff.score.caret().string == 5);
     CHECK_FALSE(staff.score.modified());
+    staff.help([](WritingAids& aids) { aids.mouse = true; });
     REQUIRE(staff.caret.write(0, x, tab->y + 4 * gap));
     REQUIRE(staff.laidOut());
     CHECK(staff.neck() == std::vector{std::pair{5, 7}});
@@ -400,7 +401,10 @@ TEST_CASE("app.staff caret is put by a click and writes with a second one there"
     staff.caret.mark(0, x, middle, false);
     CHECK(staff.name() == QStringLiteral("B4"));
     CHECK_FALSE(staff.caret.write(0, x, middle - 2.0)); // elsewhere
+    // The mouse writes nothing until the player asks for it.
+    CHECK_FALSE(staff.caret.write(0, x, middle));
     CHECK_FALSE(staff.score.modified());
+    staff.help([](WritingAids& aids) { aids.mouse = true; });
     CHECK(staff.caret.write(0, x, middle));
     REQUIRE(staff.laidOut());
     CHECK(staff.keys() == std::vector{59});

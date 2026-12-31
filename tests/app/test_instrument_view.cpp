@@ -23,6 +23,7 @@
 #include <array>
 #include <cstddef>
 #include <limits>
+#include <numeric>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -84,6 +85,8 @@ using ghostnote::core::NoteValue;
 using ghostnote::core::Pitch;
 using ghostnote::core::Song;
 using ghostnote::core::Staff;
+using ghostnote::core::Strum;
+using ghostnote::core::StrumStyle;
 using ghostnote::core::Track;
 using ghostnote::core::Tuning;
 
@@ -571,6 +574,67 @@ TEST_CASE("instrument_view: playback lookup binary-searches Sequence, resolves f
         instrumentSnapshot(song, &seq, CaretPlace{.track = 0}, 99.0, opts, maxDur);
     CHECK(pastEnd.active.empty());
     CHECK(pastEnd.upcoming.empty());
+}
+
+TEST_CASE("instrument_view: a chord a hand strikes string by string is shown whole",
+          "[app][instrument_view]") {
+    Song song;
+    song.addTrack(makeGuitarTrack());
+    song.appendMeasures(8);
+    song.track(0).setHumanTouch(true);
+    Staff& staff = song.track(0).staff(0);
+    for (std::size_t m = 0; m < 8; ++m) {
+        staff.measure(m).voices[0].beats = {
+            makeBeat(NoteValue::Half, {frettedNote(staff, m, 6, 3)}),
+            makeBeat(NoteValue::Half, {frettedNote(staff, m, 5, 2), frettedNote(staff, m, 4, 2),
+                                       frettedNote(staff, m, 3, 1)})};
+    }
+    const Sequence seq(song); // 120 a minute: a measure is two seconds
+    const auto at = [&](double seconds) {
+        return instrumentSnapshot(song, &seq, CaretPlace{.track = 0}, seconds,
+                                  {.showNextNotes = true}, maxNoteDuration(seq));
+    };
+    for (std::size_t m = 0; m < 7; ++m) {
+        const double bar = 2.0 * static_cast<double>(m);
+        std::vector<double> struck;
+        for (const auto& note : seq.notes()) {
+            if (note.pass == m && note.beat == 1) {
+                struck.push_back(note.start);
+            }
+        }
+        REQUIRE(struck.size() == 3);
+        CAPTURE(m, struck);
+        CHECK(struck.front() < struck.back());
+        CHECK(at(bar + 0.5).upcoming.size() == 3);
+        // Its first string sounds: the others are its own, and the next is the note after it.
+        const InstrumentSnapshot begun = at(std::midpoint(struck.front(), struck[1]));
+        CHECK(std::ranges::none_of(begun.upcoming,
+                                   [](const InstrumentNote& note) { return note.string != 6; }));
+        CHECK(begun.upcoming.size() == 1);
+    }
+
+    // The strings of a written arpeggio come one after another, as without a hand.
+    for (std::size_t m = 0; m < 8; ++m) {
+        auto& chord = staff.measure(m).voices[0].beats[1].effects;
+        chord.strum = Strum::Down;
+        chord.strumStyle = StrumStyle::Arpeggio;
+        chord.strumTiming.ticks = 480;
+    }
+    const Sequence rolled(song);
+    for (std::size_t m = 0; m < 7; ++m) {
+        CAPTURE(m);
+        const double beat = (2.0 * static_cast<double>(m)) + 1.0;
+        const auto next = [&](double seconds) {
+            return instrumentSnapshot(song, &rolled, CaretPlace{.track = 0}, seconds,
+                                      {.showNextNotes = true}, maxNoteDuration(rolled))
+                .upcoming;
+        };
+        for (const auto& [seconds, string] :
+             {std::pair(beat - 0.2, 5), std::pair(beat + 0.1, 4), std::pair(beat + 0.4, 3)}) {
+            REQUIRE(next(seconds).size() == 1);
+            CHECK(next(seconds).front().string == string);
+        }
+    }
 }
 
 TEST_CASE("instrument_view: a played note without a written place is off the neck past the capo",

@@ -139,6 +139,9 @@ TEST_CASE("Song changes: a track's colour, send, effects and rigs, and the buses
     CHECK(run.changes({"track-colour 0 #ff8800"}).tracks == changed(0, {"colour"}));
     CHECK(run.changes({"playing-style 0 pick-down"}).tracks == changed(0, {"playing-style"}));
     CHECK(run.changes({"vary-takes 0 off"}).tracks == changed(0, {"varied-takes"}));
+    CHECK(run.changes({"doubled 0 on"}).tracks == changed(0, {"doubled"}));
+    CHECK(run.changes({"human-touch 0 on"}).tracks == changed(0, {"human-touch"}));
+    CHECK(run.changes({"smart-articulations 0 on"}).tracks == changed(0, {"smart-articulations"}));
     CHECK(run.changes({"send 0 reverb 0.4"}).tracks == changed(0, {"sends"}));
     CHECK(run.changes({"effect-add 0 compressor"}).tracks == changed(0, {"effects"}));
     CHECK(run.changes({"rig-add 0 Crunch"}).tracks == changed(0, {"rigs"}));
@@ -185,6 +188,9 @@ std::vector<Example> examples() {
         {.step = "track-icon 0 acoustic-guitar"},
         {.step = "playing-style 0 pick-down"},
         {.step = "vary-takes 0 off"},
+        {.step = "doubled 0 on"},
+        {.step = "human-touch 0 on"},
+        {.step = "smart-articulations 0 on"},
         {.step = "program 0 30"},
         {.step = "insert-measures 1"},
         {.step = "append-measures 1"},
@@ -315,6 +321,7 @@ std::vector<Example> examples() {
         {.step = "percussion extract 2", .setup = {kDrums, "percussion hit 42"}},
         {.step = "percussion mix 9 75 -25 0 0", .setup = {kDrums}},
         {.step = "percussion brushes 1", .setup = {kDrums}},
+        {.step = "percussion microphone 25 90", .setup = {kDrums}},
         {.step = "percussion assign 1 46", .setup = {kDrums}},
         {.step = "drum 38", .setup = {kDrums}},
         {.step = "effect palm-mute"},
@@ -328,6 +335,8 @@ std::vector<Example> examples() {
         {.step = "bowing pizzicato"},
         {.step = "bar-vibrato wide"},
         {.step = "sticking right", .setup = {kDrums, "percussion hit 42"}},
+        {.step = "hat-pedal 20", .setup = {kDrums, "percussion hit 42"}},
+        {.step = "hat-pedal 20 127", .setup = {kDrums, "percussion hit 42"}},
         {.step = "buzz-roll on", .setup = {kDrums, "percussion hit 42"}},
         {.step = "tremolo 16"},
         {.step = "whammy dive"},
@@ -353,6 +362,7 @@ std::vector<Example> examples() {
         {.step = "slide-in from-below"},
         {.step = "slide-out downwards"},
         {.step = "vibrato wide"},
+        {.step = "palm-mute 70"},
         {.step = "accent marcato"},
         {.step = "trill on"},
         {.step = "ornament turn"},

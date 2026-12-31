@@ -39,24 +39,32 @@ Item {
         id: glyph
 
         Item {
-            readonly property real shrink: Math.min(1, root.limit / Math.max(1, inner.implicitWidth,
-                                                                             inner.implicitHeight))
+            id: glyphBox
+
+            readonly property int code: parseInt(root.body, 16)
+            // Dynamics are letters of one word size: all as large as leaves
+            // room for the widest (ppp, 4.66 staff spaces), on one baseline,
+            // the f (from 0.61 under it to 1.78 over it) in the middle.
+            readonly property bool dynamic: code >= 0xe520 && code <= 0xe54f
+            readonly property real space: inner.size / 4
+            readonly property real shrink: Math.min(1, dynamic ? 1.1 * root.limit / (4.66 * space)
+                                                               : root.limit / Math.max(1, inner.implicitWidth,
+                                                                                       inner.implicitHeight))
 
             implicitWidth: inner.implicitWidth * shrink
-            implicitHeight: inner.implicitHeight * shrink
+            implicitHeight: (dynamic ? 2.39 * space : inner.implicitHeight) * shrink
 
             MusicSymbol {
                 id: inner
 
                 anchors.centerIn: parent
+                anchors.verticalCenterOffset: glyphBox.dynamic
+                                              ? (inkMiddle + 0.585 * glyphBox.space) * glyphBox.shrink : 0
                 width: implicitWidth
                 height: implicitHeight
-                scale: parent.shrink
+                scale: glyphBox.shrink
                 // The kind can turn to a glyph a moment before its code comes.
-                symbol: {
-                    const code = parseInt(root.body, 16);
-                    return isNaN(code) ? "" : String.fromCodePoint(code);
-                }
+                symbol: isNaN(glyphBox.code) ? "" : String.fromCodePoint(glyphBox.code)
                 size: Theme.scaled(36)
                 color: root.color
             }

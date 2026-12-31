@@ -10,6 +10,9 @@ Item {
     property real size: 32
     property color color: "black"
 
+    /// How far below the font's baseline the middle of the ink is.
+    readonly property real inkMiddle: metrics.tightBoundingRect.y + metrics.tightBoundingRect.height / 2
+
     implicitWidth: metrics.tightBoundingRect.width
     implicitHeight: metrics.tightBoundingRect.height
 

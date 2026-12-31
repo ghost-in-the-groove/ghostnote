@@ -116,7 +116,9 @@ inline constexpr auto kLossPhrases = std::to_array<std::string_view>({
     "hammer-ons and pull-offs struck again",
     "hammer-ons and pull-offs struck again: no pitch events given",
     "harmonics dropped",
+    "hi-hat openings dropped",
     "how long strums take dropped",
+    "how much of the palm is on dropped",
     "instrument changes dropped",
     "invalid backing track enabled flag ignored",
     "invalid backing track frame padding ignored",
@@ -144,6 +146,7 @@ inline constexpr auto kLossPhrases = std::to_array<std::string_view>({
     "measures laid on the beat the notes were played on: {} bpm",
     "meter changes inside a measure moved to the next measure",
     "modes other than major and minor read as major",
+    "mono dropped",
     "mordents and turns dropped",
     "more notes than 64ths in the measure: the last dropped",
     "more than 15 pitched tracks share MIDI channels",
@@ -236,9 +239,9 @@ inline constexpr auto kLossPhrases = std::to_array<std::string_view>({
     "hash, and the sound goes past it",
     "the file {} could not be read (missing): it is kept in the song by its name and hash, and "
     "the sound goes past it",
-    "the file {} could not be read (the built-in cabinet {} is not in this version): it is kept "
+    "the file {} could not be read (the built-in file {} is not in this version): it is kept "
     "in the song by its name and hash, and the sound goes past it",
-    "the file {} could not be read (the built-in cabinet {} is not the one it was): it is kept "
+    "the file {} could not be read (the built-in file {} is not the one it was): it is kept "
     "in the song by its name and hash, and the sound goes past it",
     "the file {} could not be read ({}): it is kept in the song by its name and hash, and the "
     "sound goes past it",

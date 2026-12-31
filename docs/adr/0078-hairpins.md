@@ -47,6 +47,9 @@ of every note of the staff struck under one:
 - A note under the wedge moves by the share of that change its start has
   reached: the first note keeps its velocity, a note halfway gets half the
   change, and the note after the wedge plays its own dynamic.
+- A note struck again and again, a tremolo, a roll or a trill, goes on under the wedge
+  (2026-12-30): `SoundingNote::swell` is what it still changes by to the note's end, or to
+  that of the wedge, and each stroke has its share. One with a velocity set by hand keeps it.
 - Ties only sustain, so a tied note keeps the velocity of its attack. The
   sequencer, audio rendering and MIDI export all play these velocities.
 

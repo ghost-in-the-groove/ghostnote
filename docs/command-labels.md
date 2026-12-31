@@ -13,7 +13,7 @@ wrapping tooltip so it remains readable on a narrow panel.
 | `edit.insertMode` | Insert mode | Modo inserción | Edit, entry controls and guide. Insert creates a beat. Replace edits the current one. |
 | `edit.tempoMap` | Written tempo map | Mapa de tempo escrito | Edit and the BPM readout. Changes saved with the song. |
 | `sound.slower`, `sound.faster` | Playback speed | Velocidad de reproducción | Sound, transport, guide and Settings. Scales playback only. |
-| `sound.loop` | Mark loop start (A) / Mark loop end (B) / Clear A–B loop | Marcar inicio del bucle (A) / Marcar fin del bucle (B) / Quitar bucle A–B | Sound, transport, guide and Settings. Uses the playback position. Clearing retains saved loops. |
+| `sound.loop` | Loop selection / Mark loop start (A) / Mark loop end (B) / Clear A–B loop | Repetir selección en bucle / Marcar inicio del bucle (A) / Marcar fin del bucle (B) / Quitar bucle A–B | Sound, transport, guide and Settings. Loops what is selected; with nothing selected, uses the playback position. Clearing retains saved loops. |
 | Sound menu | Saved loops | Bucles guardados | Named measure ranges in the song. |
 | `edit.preferences` | Settings | Configuración | Edit, search and keyboard guide. Each row says where the setting applies. |
 | View menu | Theme | Tema | The search check marks the active theme. A preferred theme can be saved for the other appearance. |

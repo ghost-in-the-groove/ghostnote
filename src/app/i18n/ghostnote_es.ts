@@ -20,6 +20,10 @@
         <translation>Cambia la velocidad de reproducción sin modificar el tempo escrito.</translation>
     </message>
     <message>
+        <source>Loop selection</source>
+        <translation>Repetir selección en bucle</translation>
+    </message>
+    <message>
         <source>Clear A–B loop</source>
         <translation>Quitar bucle A–B</translation>
     </message>
@@ -32,6 +36,10 @@
         <translation>Marcar inicio del bucle (A)</translation>
     </message>
     <message>
+        <source>Repeat the notes, measures or section selected.</source>
+        <translation>Repite las notas, los compases o la sección que haya seleccionados.</translation>
+    </message>
+    <message>
         <source>Stop repeating. Saved loops stay in the song.</source>
         <translation>Deja de repetir el pasaje. La canción conserva los bucles guardados.</translation>
     </message>
@@ -40,8 +48,8 @@
         <translation>Marca la posición de reproducción y repite de A a B.</translation>
     </message>
     <message>
-        <source>Mark the playback position, then move to the end of the passage.</source>
-        <translation>Marca la posición de reproducción y avanza hasta el final del pasaje.</translation>
+        <source>To repeat a passage, select it first. With nothing selected, this marks where it starts.</source>
+        <translation>Para repetir un pasaje, selecciónalo antes. Sin nada seleccionado, esto marca dónde empieza.</translation>
     </message>
 </context>
 <context>
@@ -320,6 +328,14 @@
     <message>
         <source>This track plays no note in measure %1.</source>
         <translation>Esta pista no toca ninguna nota en el compás %1.</translation>
+    </message>
+    <message>
+        <source>Loading %1</source>
+        <translation>Cargando %1</translation>
+    </message>
+    <message>
+        <source>Loading the song&apos;s sounds</source>
+        <translation>Cargando los sonidos de la canción</translation>
     </message>
     <message>
         <source>The sound bank did not open: %1</source>
@@ -4592,6 +4608,58 @@
         <translation>La palanca hace ondular un poco la nota.</translation>
     </message>
     <message>
+        <source>Palm mute 75 %</source>
+        <translation>Palm mute al 75 %</translation>
+    </message>
+    <message>
+        <source>The palm presses less: it rings a little.</source>
+        <translation>La palma aprieta menos: resuena un poco.</translation>
+    </message>
+    <message>
+        <source>pm muffled half light chug</source>
+        <translation>pm p.m. palma medio ligero a medias porcentaje mutear muteado</translation>
+    </message>
+    <message>
+        <source>Palm mute 50 %</source>
+        <translation>Palm mute al 50 %</translation>
+    </message>
+    <message>
+        <source>Half of the palm: between muffled and open.</source>
+        <translation>Media palma: entre apagado y abierto.</translation>
+    </message>
+    <message>
+        <source>Palm mute 25 %</source>
+        <translation>Palm mute al 25 %</translation>
+    </message>
+    <message>
+        <source>The palm hardly touches: nearly open.</source>
+        <translation>La palma apenas toca: casi abierto.</translation>
+    </message>
+    <message>
+        <source>Palm mute that opens</source>
+        <translation>Palm mute que se abre</translation>
+    </message>
+    <message>
+        <source>Over the notes chosen: all of the palm on the first, none on the last.</source>
+        <translation>Sobre las notas elegidas: toda la palma en la primera y nada en la última.</translation>
+    </message>
+    <message>
+        <source>pm gradual lift release chug</source>
+        <translation>pm p.m. palma gradual abrir abriendo soltar levantar poco a poco</translation>
+    </message>
+    <message>
+        <source>Palm mute that closes</source>
+        <translation>Palm mute que se cierra</translation>
+    </message>
+    <message>
+        <source>Over the notes chosen: none of the palm on the first, all on the last.</source>
+        <translation>Sobre las notas elegidas: nada de palma en la primera y toda en la última.</translation>
+    </message>
+    <message>
+        <source>pm gradual press chug</source>
+        <translation>pm p.m. palma gradual cerrar cerrando apoyar poco a poco</translation>
+    </message>
+    <message>
         <source>Wah closed</source>
         <translation>Wah cerrado</translation>
     </message>
@@ -6843,6 +6911,18 @@
         <translation>Cargando…</translation>
     </message>
     <message>
+        <source>open</source>
+        <translation>abre</translation>
+    </message>
+    <message>
+        <source>half</source>
+        <translation>medio</translation>
+    </message>
+    <message>
+        <source>shut</source>
+        <translation>cierra</translation>
+    </message>
+    <message>
         <source>Height of the %1 lane</source>
         <translation>Altura del carril %1</translation>
     </message>
@@ -6861,6 +6941,14 @@
     <message>
         <source>more options</source>
         <translation>más opciones</translation>
+    </message>
+    <message>
+        <source>up or down: how far open</source>
+        <translation>arriba o abajo: cuánto se abre</translation>
+    </message>
+    <message>
+        <source>draw the opening of several hi-hats</source>
+        <translation>dibujar la abertura de varios charles</translation>
     </message>
     <message>
         <source>put a point</source>
@@ -6973,6 +7061,22 @@
     <message>
         <source>Add point here</source>
         <translation>Añadir punto aquí</translation>
+    </message>
+    <message>
+        <source>As open as its sign says</source>
+        <translation>Tan abierto como dice su signo</translation>
+    </message>
+    <message>
+        <source>The pedal stays while it rings</source>
+        <translation>El pedal se queda quieto mientras suena</translation>
+    </message>
+    <message>
+        <source>It closes while it rings</source>
+        <translation>Se cierra mientras suena</translation>
+    </message>
+    <message>
+        <source>It opens while it rings</source>
+        <translation>Se abre mientras suena</translation>
     </message>
     <message>
         <source>Dynamic</source>
@@ -7222,6 +7326,18 @@
     <message>
         <source>Chat actions</source>
         <translation>Acciones del chat</translation>
+    </message>
+    <message>
+        <source>Guitars, basses and drums</source>
+        <translation>Guitarras, bajos y batería</translation>
+    </message>
+    <message>
+        <source>Drums: %1</source>
+        <translation>Batería: %1</translation>
+    </message>
+    <message>
+        <source>Choose an SFZ instrument for the drums…</source>
+        <translation>Elegir un instrumento SFZ para la batería…</translation>
     </message>
     <message>
         <source>New chat</source>
@@ -8328,6 +8444,10 @@
         <translation>Los efectos de la pista</translation>
     </message>
     <message>
+        <source>Choose an SFZ instrument for the drums</source>
+        <translation>Elegir un instrumento SFZ para la batería</translation>
+    </message>
+    <message>
         <source>Select some measures first.</source>
         <translation>Selecciona antes algunos compases.</translation>
     </message>
@@ -8768,10 +8888,6 @@
         <translation>Usar la SoundFont incluida</translation>
     </message>
     <message>
-        <source>Guitars and basses</source>
-        <translation>Guitarras y bajos</translation>
-    </message>
-    <message>
         <source>Guitars: %1</source>
         <translation>Guitarras: %1</translation>
     </message>
@@ -8906,10 +9022,6 @@
     <message>
         <source>“%1” was not saved. The song is still open. Choose another name or folder.</source>
         <translation>No se guardó «%1». La canción sigue abierta. Elige otro nombre o carpeta.</translation>
-    </message>
-    <message>
-        <source>Loop selection</source>
-        <translation>Repetir selección en bucle</translation>
     </message>
     <message>
         <source>Music by</source>
@@ -10979,12 +11091,12 @@
         <translation>Primero A, luego B</translation>
     </message>
     <message>
-        <source>The same key marks A, marks B and takes it away.</source>
-        <translation>La misma tecla marca A, marca B y lo quita.</translation>
-    </message>
-    <message>
         <source>The selection, without end</source>
         <translation>La selección, sin fin</translation>
+    </message>
+    <message>
+        <source>With something selected, it loops that at once.</source>
+        <translation>Con algo seleccionado, lo repite directamente.</translation>
     </message>
     <message>
         <source>%1 in this song</source>
@@ -11017,6 +11129,10 @@
     <message>
         <source>Basses</source>
         <translation>Bajos</translation>
+    </message>
+    <message>
+        <source>Drums</source>
+        <translation>Batería</translation>
     </message>
     <message>
         <source>The SoundFont&apos;s</source>
@@ -11081,6 +11197,10 @@
     <message>
         <source>Another bass</source>
         <translation>Otro bajo</translation>
+    </message>
+    <message>
+        <source>Another drum kit</source>
+        <translation>Otra batería</translation>
     </message>
     <message>
         <source>The system&apos;s</source>
@@ -12167,6 +12287,25 @@
     </message>
 </context>
 <context>
+    <name>PercussionMicrophones</name>
+    <message>
+        <source>Volume of %1</source>
+        <translation>Volumen de %1</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Restablecer</translation>
+    </message>
+    <message>
+        <source>Reset %1</source>
+        <translation>Restablecer %1</translation>
+    </message>
+    <message>
+        <source>As loud as the kit has it</source>
+        <translation>Con el volumen que trae el kit</translation>
+    </message>
+</context>
+<context>
     <name>PercussionMixer</name>
     <message>
         <source>Add hits to mix the kit.</source>
@@ -12597,6 +12736,10 @@
         <translation>Cuántas veces suena el bucle a una velocidad antes de la siguiente</translation>
     </message>
     <message>
+        <source>Select a passage and loop it to start</source>
+        <translation>Selecciona un pasaje y ponlo en bucle para empezar</translation>
+    </message>
+    <message>
         <source>Pass %1 of %2 at %3 %</source>
         <translation>Pasada %1 de %2 al %3 %</translation>
     </message>
@@ -12611,14 +12754,6 @@
     <message>
         <source>Clicks before playback</source>
         <translation>Clics antes de reproducir</translation>
-    </message>
-    <message>
-        <source>Mark an A–B loop to start</source>
-        <translation>Marca un bucle A–B para empezar</translation>
-    </message>
-    <message>
-        <source>Loop selection</source>
-        <translation>Repetir selección en bucle</translation>
     </message>
 </context>
 <context>
@@ -12800,6 +12935,10 @@
         <translation>Demasiado grave para la cuerda %1</translation>
     </message>
     <message>
+        <source>Marks the note there, for Enter or its letter to write it. A letter with Shift joins the chord.</source>
+        <translation>Marca la nota en ese sitio, para escribirla con Intro o con su letra. Una letra con Mayús se une al acorde.</translation>
+    </message>
+    <message>
         <source>From a staff or its tablature, selects the beats it goes over, and Play loops them. From outside, or with Shift, it draws a box round the notes.</source>
         <translation>Desde un pentagrama o su tablatura selecciona los tiempos por los que pasas, y Reproducir los repite en bucle. Desde fuera, o con Mayús, dibuja un cuadro alrededor de las notas.</translation>
     </message>
@@ -12854,6 +12993,10 @@
     <message>
         <source>Moves it. By its right edge it gets longer; a click on a gap makes one.</source>
         <translation>La mueve. Desde su borde derecho la alarga; en un hueco, un clic la crea.</translation>
+    </message>
+    <message>
+        <source>Moves it. By its right edge it gets longer.</source>
+        <translation>La mueve. Desde su borde derecho la alarga.</translation>
     </message>
     <message>
         <source>Dynamics and mix</source>
@@ -13751,6 +13894,22 @@
         <translation>Escuchar</translation>
     </message>
     <message>
+        <source>Write notes with the mouse</source>
+        <translation>Escribir notas con el ratón</translation>
+    </message>
+    <message>
+        <source>Whether a click can write a note, on the staff and in the piano roll.</source>
+        <translation>Si un clic puede escribir una nota, en el pentagrama y en el piano roll.</translation>
+    </message>
+    <message>
+        <source>On the staff a click marks the note and a second one writes it. In the piano roll a click on a gap writes it.</source>
+        <translation>En el pentagrama, un clic marca la nota y otro la escribe. En el piano roll, un clic en un hueco la escribe.</translation>
+    </message>
+    <message>
+        <source>A click only chooses and moves the cursor. Notes are written with the keyboard, or from the menu of the piano roll.</source>
+        <translation>Un clic solo elige y mueve el cursor. Las notas se escriben con el teclado, o desde el menú del piano roll.</translation>
+    </message>
+    <message>
         <source>Writing on the staff</source>
         <translation>Escribir en el pentagrama</translation>
     </message>
@@ -14441,6 +14600,22 @@
     <message>
         <source>Every voice in the ink of the notes, as a printed score.</source>
         <translation>Todas las voces en la tinta de las notas, como en una partitura impresa.</translation>
+    </message>
+    <message>
+        <source>Name of the voice on the cursor</source>
+        <translation>Nombre de la voz en el cursor</translation>
+    </message>
+    <message>
+        <source>Says over the cursor which voice you write in, where a measure has several.</source>
+        <translation>Dice encima del cursor en qué voz escribes, cuando un compás tiene varias.</translation>
+    </message>
+    <message>
+        <source>V1 to V4 over the cursor. It can cover a stem.</source>
+        <translation>De V1 a V4 encima del cursor. Puede tapar una plica.</translation>
+    </message>
+    <message>
+        <source>The colour of the cursor says it.</source>
+        <translation>Lo dice el color del cursor.</translation>
     </message>
     <message>
         <source>Zoom as it opens</source>
@@ -15244,10 +15419,6 @@
         <translation>Toca la canción más lenta o más rápida, del 25 % al 200 %, sin cambiar el tono ni el tempo guardado.</translation>
     </message>
     <message>
-        <source>Repeats a stretch without stopping: mark where it starts (A) and where it ends (B). The loops with a name and the speed trainer are in the Sound menu.</source>
-        <translation>Repite un trozo sin parar: marca dónde empieza (A) y dónde acaba (B). Los bucles con nombre y el entrenador de velocidad están en el menú Sonido.</translation>
-    </message>
-    <message>
         <source>Following</source>
         <translation>Seguimiento</translation>
     </message>
@@ -15414,6 +15585,18 @@
     <message>
         <source>Basses use the general sound.</source>
         <translation>Los bajos usan el sonido general.</translation>
+    </message>
+    <message>
+        <source>Drum sound</source>
+        <translation>Sonido de batería</translation>
+    </message>
+    <message>
+        <source>A kit for the drums alone.</source>
+        <translation>Un instrumento solo para la batería.</translation>
+    </message>
+    <message>
+        <source>Drums use the general sound.</source>
+        <translation>La batería usa el sonido general.</translation>
     </message>
     <message>
         <source>Look for Guitar Pro&apos;s sounds</source>
@@ -15758,6 +15941,10 @@
     <message>
         <source>A–B loop</source>
         <translation>Bucle A–B</translation>
+    </message>
+    <message>
+        <source>Repeats a stretch without stopping: the notes, measures or section selected or, with nothing selected, from where you mark A to where you mark B. The loops with a name and the speed trainer are in the Sound menu.</source>
+        <translation>Repite un trozo sin parar: las notas, los compases o la sección que haya seleccionados o, sin nada seleccionado, desde donde marcas A hasta donde marcas B. Los bucles con nombre y el entrenador de velocidad están en el menú Sonido.</translation>
     </message>
     <message>
         <source>Follow playback</source>
@@ -16763,6 +16950,10 @@
         <translation>Pantallas</translation>
     </message>
     <message>
+        <source>Your capture: %1</source>
+        <translation>Tu captura: %1</translation>
+    </message>
+    <message>
         <source>Choose a NAM file</source>
         <translation>Elegir archivo NAM</translation>
     </message>
@@ -16779,8 +16970,8 @@
         <translation>Cerrar</translation>
     </message>
     <message>
-        <source>Choose a faceplate and load your own NAM file. The file supplies the sound.</source>
-        <translation>Elige un diseño y carga tu archivo NAM. El sonido procede del archivo.</translation>
+        <source>Amplifiers and pedals that come with Ghostnote. At the end, a faceplate for a NAM file of your own.</source>
+        <translation>Amplificadores y pedales que vienen con Ghostnote. Al final, un frontal para un archivo NAM tuyo.</translation>
     </message>
     <message>
         <source>No matching models</source>
@@ -17376,6 +17567,10 @@
         <translation>más opciones</translation>
     </message>
     <message>
+        <source>add a note here</source>
+        <translation>añadir aquí una nota</translation>
+    </message>
+    <message>
         <source>another drum</source>
         <translation>otra pieza</translation>
     </message>
@@ -17716,6 +17911,10 @@
     <message>
         <source>Point at a gap: the note to come shows where it will be, with its fret. Click to write it.</source>
         <translation>Pasa el puntero por un hueco: se ve la nota que saldrá, con su traste. Haz clic para escribirla.</translation>
+    </message>
+    <message>
+        <source>Right-click a gap and choose Add note here. To write with a click, turn on Settings ▸ Editor ▸ Write notes with the mouse.</source>
+        <translation>Haz clic derecho en un hueco y elige Añadir nota aquí. Para escribir con un clic, activa Configuración ▸ Editor ▸ Escribir notas con el ratón.</translation>
     </message>
     <message>
         <source>Move it from either side</source>
@@ -18564,6 +18763,34 @@
         <translation>Sonido</translation>
     </message>
     <message>
+        <source>Human touch</source>
+        <translation>Toque humano</translation>
+    </message>
+    <message>
+        <source>Time, force and vibrato vary a little, as when a person plays. What the score marks stays.</source>
+        <translation>El tiempo, la fuerza y el vibrato varían un poco, como cuando toca una persona. Lo que marca la partitura se respeta.</translation>
+    </message>
+    <message>
+        <source>Every note sounds just as it is written.</source>
+        <translation>Cada nota suena tal como está escrita.</translation>
+    </message>
+    <message>
+        <source>Smart articulations</source>
+        <translation>Articulaciones inteligentes</translation>
+    </message>
+    <message>
+        <source>Only what the score says.</source>
+        <translation>Solo lo que dice la partitura.</translation>
+    </message>
+    <message>
+        <source>Chooses where each drum is struck, as a drummer does: the hi-hat on its edge on the beat and with the tip between.</source>
+        <translation>Elige dónde se golpea cada pieza, como un baterista: el charles en el borde a tiempo y con la punta entre medias.</translation>
+    </message>
+    <message>
+        <source>Shakes the long notes left plain, as a guitarist does.</source>
+        <translation>Hace vibrar las notas largas que no llevan nada escrito, como un guitarrista.</translation>
+    </message>
+    <message>
         <source>Effects</source>
         <translation>Efectos</translation>
     </message>
@@ -18582,6 +18809,10 @@
     <message>
         <source>Changes during the song</source>
         <translation>Cambios durante la canción</translation>
+    </message>
+    <message>
+        <source>Doubled track</source>
+        <translation>Pista doblada</translation>
     </message>
     <message>
         <source>Goes round the takes and changes each a little, as a hand does.</source>
@@ -18614,6 +18845,26 @@
     <message>
         <source>The same note always sounds the same.</source>
         <translation>La misma nota suena siempre igual.</translation>
+    </message>
+    <message>
+        <source>Plays other takes than a track with the same part: they sound as two players.</source>
+        <translation>Toca otras tomas que la pista con la misma parte: suenan como dos músicos.</translation>
+    </message>
+    <message>
+        <source>With another track on the same part and sound, both sound as one player.</source>
+        <translation>Con otra pista con la misma parte y el mismo sonido, las dos suenan como un solo músico.</translation>
+    </message>
+    <message>
+        <source>Stereo</source>
+        <translation>Estéreo</translation>
+    </message>
+    <message>
+        <source>Its two sides are heard apart, left and right.</source>
+        <translation>Sus dos lados se oyen por separado, izquierda y derecha.</translation>
+    </message>
+    <message>
+        <source>In mono: its two sides are heard as one, where its pan puts it.</source>
+        <translation>En mono: sus dos lados se oyen como uno solo, donde lo ponga su panorama.</translation>
     </message>
     <message>
         <source>Vary repeated notes</source>
@@ -18997,6 +19248,14 @@
         <source>Use %1 for basses</source>
         <translation>Usar %1 para bajos</translation>
     </message>
+    <message>
+        <source>Drums</source>
+        <translation>Batería</translation>
+    </message>
+    <message>
+        <source>Use %1 for drums</source>
+        <translation>Usar %1 para la batería</translation>
+    </message>
 </context>
 <context>
     <name>SpreadEditor</name>
@@ -19129,6 +19388,10 @@
             <numerusform>%n problema de maquetación</numerusform>
             <numerusform>%n problemas de maquetación</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Loading sounds</source>
+        <translation>Cargando sonidos</translation>
     </message>
     <message>
         <source>Exporting %1 · %2 %</source>
@@ -24049,6 +24312,10 @@
         <translation>Volver al principio</translation>
     </message>
     <message>
+        <source>Loop what is selected, or mark A and then B; again clears it</source>
+        <translation>Repetir en bucle lo seleccionado, o marcar A y luego B; otra vez lo quita</translation>
+    </message>
+    <message>
         <source>Undo</source>
         <translation>Deshacer</translation>
     </message>
@@ -24215,10 +24482,6 @@
     <message>
         <source>Increase playback speed by 1 %</source>
         <translation>Aumentar la velocidad de reproducción un 1 %</translation>
-    </message>
-    <message>
-        <source>Mark loop start (A), mark loop end (B), then clear A–B loop</source>
-        <translation>Marcar inicio del bucle (A), marcar fin del bucle (B) y quitar bucle A–B</translation>
     </message>
     <message>
         <source>On the notation, the note the caret marks; with Shift, in the beat&apos;s chord</source>
@@ -24628,8 +24891,16 @@
         <translation>armónicos descartados</translation>
     </message>
     <message>
+        <source>hi-hat openings dropped</source>
+        <translation>aberturas del charles descartadas</translation>
+    </message>
+    <message>
         <source>how long strums take dropped</source>
         <translation>duración de los rasgueos descartada</translation>
+    </message>
+    <message>
+        <source>how much of the palm is on dropped</source>
+        <translation>porcentaje de palma descartado</translation>
     </message>
     <message>
         <source>instrument changes dropped</source>
@@ -24738,6 +25009,10 @@
     <message>
         <source>modes other than major and minor read as major</source>
         <translation>modos distintos de mayor y menor leídos como mayor</translation>
+    </message>
+    <message>
+        <source>mono dropped</source>
+        <translation>mono descartado</translation>
     </message>
     <message>
         <source>mordents and turns dropped</source>
@@ -25084,12 +25359,12 @@
         <translation>no se ha podido leer el archivo {} (falta): se conserva en la canción por su nombre y su hash, y el sonido lo salta</translation>
     </message>
     <message>
-        <source>the file {} could not be read (the built-in cabinet {} is not in this version): it is kept in the song by its name and hash, and the sound goes past it</source>
-        <translation>no se ha podido leer el archivo {} (la pantalla incluida {} no está en esta versión): se conserva en la canción por su nombre y su hash, y el sonido lo salta</translation>
+        <source>the file {} could not be read (the built-in file {} is not in this version): it is kept in the song by its name and hash, and the sound goes past it</source>
+        <translation>no se ha podido leer el archivo {} (el archivo incluido {} no está en esta versión): se conserva en la canción por su nombre y su hash, y el sonido lo salta</translation>
     </message>
     <message>
-        <source>the file {} could not be read (the built-in cabinet {} is not the one it was): it is kept in the song by its name and hash, and the sound goes past it</source>
-        <translation>no se ha podido leer el archivo {} (la pantalla incluida {} no es la que era): se conserva en la canción por su nombre y su hash, y el sonido lo salta</translation>
+        <source>the file {} could not be read (the built-in file {} is not the one it was): it is kept in the song by its name and hash, and the sound goes past it</source>
+        <translation>no se ha podido leer el archivo {} (el archivo incluido {} no es el que era): se conserva en la canción por su nombre y su hash, y el sonido lo salta</translation>
     </message>
     <message>
         <source>the file {} could not be read ({}): it is kept in the song by its name and hash, and the sound goes past it</source>
@@ -25429,6 +25704,10 @@
     <message>
         <source>Recording</source>
         <translation>Grabación</translation>
+    </message>
+    <message>
+        <source>Hi-hat opening</source>
+        <translation>Abertura del charles</translation>
     </message>
     <message>
         <source>FX</source>
@@ -27074,6 +27353,18 @@
         <translation>Sin asignar</translation>
     </message>
     <message>
+        <source>Close microphones</source>
+        <translation>Micros directos</translation>
+    </message>
+    <message>
+        <source>Overheads</source>
+        <translation>Micros aéreos</translation>
+    </message>
+    <message>
+        <source>Room</source>
+        <translation>Sala</translation>
+    </message>
+    <message>
         <source>Cannot separate grace notes from their main beat.</source>
         <translation>No se pueden separar las notas de adorno de su golpe principal.</translation>
     </message>
@@ -27723,6 +28014,10 @@
         </translation>
     </message>
     <message>
+        <source>The file of %1 is not beside Ghostnote. Install Ghostnote again.</source>
+        <translation>El archivo de %1 no está junto a Ghostnote. Vuelve a instalar Ghostnote.</translation>
+    </message>
+    <message>
         <source>A block made from the notes stands at the rig&apos;s input, before every other block</source>
         <translation>Un bloque hecho a partir de las notas va en la entrada del rig, antes que los demás bloques</translation>
     </message>
@@ -27856,6 +28151,126 @@
     <message>
         <source>A bass cabinet of four 10-inch speakers: low end down to 45 Hz and a clear top.</source>
         <translation>Una pantalla de bajo con cuatro altavoces de 10 pulgadas: graves hasta los 45 Hz y agudos claros.</translation>
+    </message>
+    <message>
+        <source>Four 12-inch speakers in a closed box, measured: even, with forward mids.</source>
+        <translation>Cuatro altavoces de 12 pulgadas en caja cerrada, medidos: equilibrados, con los medios delante.</translation>
+    </message>
+    <message>
+        <source>Four 12-inch speakers in a closed box, measured: forward mids, a little softer than the first.</source>
+        <translation>Cuatro altavoces de 12 pulgadas en caja cerrada, medidos: medios delante, algo más suaves que los primeros.</translation>
+    </message>
+    <message>
+        <source>Four 12-inch speakers in a closed box, measured: the most bite and the brightest top.</source>
+        <translation>Cuatro altavoces de 12 pulgadas en caja cerrada, medidos: los de más mordida y agudos más vivos.</translation>
+    </message>
+    <message>
+        <source>Four 12-inch speakers in a closed box, measured: lean lows and a present top, through another microphone.</source>
+        <translation>Cuatro altavoces de 12 pulgadas en caja cerrada, medidos: pocos graves y agudos presentes, con otro micrófono.</translation>
+    </message>
+    <message>
+        <source>Four 12-inch speakers in a closed box, measured: other speakers, dark and smooth.</source>
+        <translation>Cuatro altavoces de 12 pulgadas en caja cerrada, medidos: otros altavoces, oscuros y suaves.</translation>
+    </message>
+    <message>
+        <source>Four 12-inch speakers in a closed box, measured: two kinds of speaker mixed, soft on top.</source>
+        <translation>Cuatro altavoces de 12 pulgadas en caja cerrada, medidos: dos tipos de altavoz mezclados, suaves en agudos.</translation>
+    </message>
+    <message>
+        <source>The four 12-inch speakers of a British stack, measured: balanced, with a clear top.</source>
+        <translation>Los cuatro altavoces de 12 pulgadas de una torre británica, medidos: equilibrados, con agudos claros.</translation>
+    </message>
+    <message>
+        <source>The four 12-inch speakers of a British stack, measured: balanced, the top a little softer.</source>
+        <translation>Los cuatro altavoces de 12 pulgadas de una torre británica, medidos: equilibrados, con agudos algo más suaves.</translation>
+    </message>
+    <message>
+        <source>The four 12-inch speakers of a British stack, measured: even mids and a soft top.</source>
+        <translation>Los cuatro altavoces de 12 pulgadas de una torre británica, medidos: medios parejos y agudos suaves.</translation>
+    </message>
+    <message>
+        <source>The four 12-inch speakers of a British stack, measured: scooped mids under a bright top.</source>
+        <translation>Los cuatro altavoces de 12 pulgadas de una torre británica, medidos: medios hundidos y agudos brillantes.</translation>
+    </message>
+    <message>
+        <source>The four 12-inch speakers of a British stack, measured: full lows, even all the way up.</source>
+        <translation>Los cuatro altavoces de 12 pulgadas de una torre británica, medidos: graves llenos y parejos hasta arriba.</translation>
+    </message>
+    <message>
+        <source>The four 12-inch speakers of a British stack, measured: the fullest lows, scooped and dark.</source>
+        <translation>Los cuatro altavoces de 12 pulgadas de una torre británica, medidos: los de graves más llenos, medios hundidos y oscuros.</translation>
+    </message>
+    <message>
+        <source>A bass cabinet, measured: very deep lows, scooped mids and a clear top.</source>
+        <translation>Una pantalla de bajo, medida: graves muy profundos, medios hundidos y agudos claros.</translation>
+    </message>
+    <message>
+        <source>A transistor combo that stays clean however hard it is played. Put a cabinet after it.</source>
+        <translation>Un combo de transistores que sigue limpio por fuerte que se toque. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A boutique amplifier: clean when played softly, breaking up when played hard. Put a cabinet after it.</source>
+        <translation>Un amplificador de boutique: limpio al tocar suave y roto al tocar fuerte. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A boutique amplifier at the edge of breakup, smooth and touch sensitive. Put a cabinet after it.</source>
+        <translation>Un amplificador de boutique al borde de la saturación, suave y sensible al toque. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A small American combo turned up until it growls. Put a cabinet after it.</source>
+        <translation>Un combo americano pequeño, subido hasta que gruñe. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A small British combo driven hard, bright and ringing. Put a cabinet after it.</source>
+        <translation>Un combo británico pequeño muy exigido, brillante y campaneante. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A loud British head of the seventies, thick and fuzzy; more gain with each number. Put a cabinet after it.</source>
+        <translation>Un cabezal británico potente de los setenta, grueso y con algo de fuzz; más ganancia con cada número. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A 100-watt British head of the seventies; more gain with each number. Put a cabinet after it.</source>
+        <translation>Un cabezal británico de 100 vatios de los setenta; más ganancia con cada número. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A British head of the eighties with its gain up. Put a cabinet after it.</source>
+        <translation>Un cabezal británico de los ochenta con la ganancia alta. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A 100-watt lead head, from nearly clean to singing; more gain with each number. Put a cabinet after it.</source>
+        <translation>Un cabezal de 100 vatios para solos, de casi limpio a cantarín; más ganancia con cada número. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A modern German head, tight and heavy; more gain with each number. Put a cabinet after it.</source>
+        <translation>Un cabezal alemán moderno, firme y pesado; más ganancia con cada número. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A modern high gain head with a boost in front. Put a cabinet after it.</source>
+        <translation>Un cabezal moderno de alta ganancia con un realce delante. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A clean valve head for bass. Put a cabinet after it.</source>
+        <translation>Un cabezal de válvulas limpio para bajo. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A clean, compressed bass rig with its cabinet in it: put no other after it.</source>
+        <translation>Un equipo de bajo limpio y comprimido con su pantalla incluida: no pongas otra después.</translation>
+    </message>
+    <message>
+        <source>A driven bass rig with its cabinet in it: put no other after it.</source>
+        <translation>Un equipo de bajo saturado con su pantalla incluida: no pongas otra después.</translation>
+    </message>
+    <message>
+        <source>A clear overdrive pedal used as a clean boost, to push the amplifier after it.</source>
+        <translation>Un pedal de overdrive transparente usado como realce limpio, para empujar al amplificador que va después.</translation>
+    </message>
+    <message>
+        <source>An overdrive pedal that sounds like a British amplifier; more gain with each number.</source>
+        <translation>Un pedal de overdrive que suena como un amplificador británico; más ganancia con cada número.</translation>
+    </message>
+    <message>
+        <source>A thick, vintage fuzz pedal.</source>
+        <translation>Un pedal de fuzz grueso y clásico.</translation>
     </message>
     <message>
         <source>Light</source>
@@ -28150,6 +28565,18 @@
         <translation>Cambiar color de pista</translation>
     </message>
     <message>
+        <source>Change doubled track</source>
+        <translation>Cambiar la pista doblada</translation>
+    </message>
+    <message>
+        <source>Change human touch</source>
+        <translation>Cambiar el toque humano</translation>
+    </message>
+    <message>
+        <source>Change smart articulations</source>
+        <translation>Cambiar las articulaciones inteligentes</translation>
+    </message>
+    <message>
         <source>Change tuning</source>
         <translation>Cambiar afinación</translation>
     </message>
@@ -28220,6 +28647,10 @@
     <message>
         <source>Clear voice</source>
         <translation>Vaciar voz</translation>
+    </message>
+    <message>
+        <source>Change hi-hat opening</source>
+        <translation>Cambiar abertura del charles</translation>
     </message>
     <message>
         <source>Copy notes</source>
@@ -28724,6 +29155,10 @@
     <message>
         <source>Change recording tuning</source>
         <translation>Cambiar afinación de la grabación</translation>
+    </message>
+    <message>
+        <source>Change percussion mix</source>
+        <translation>Cambiar la mezcla de percusión</translation>
     </message>
     <message>
         <source>Change recording</source>
@@ -29818,6 +30253,10 @@
         <translation>Sin nota</translation>
     </message>
     <message>
+        <source>It goes over several notes: choose them first.</source>
+        <translation>Se reparte entre varias notas: elígelas antes.</translation>
+    </message>
+    <message>
         <source>“%1” added.</source>
         <translation>«%1» añadido.</translation>
     </message>
@@ -30496,6 +30935,10 @@
     <message>
         <source>Show the window in this theme, by its id; an unknown id lists the themes.</source>
         <translation>Mostrar la ventana con este tema, por su id; un id desconocido enumera los temas.</translation>
+    </message>
+    <message>
+        <source>Play the drums through this SFZ instrument.</source>
+        <translation>Tocar la batería con este instrumento SFZ.</translation>
     </message>
     <message>
         <source>With --play, stop playback after this many seconds, then hold (for measuring).</source>

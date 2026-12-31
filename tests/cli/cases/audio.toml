@@ -262,13 +262,13 @@ exit = 1
 [[case]]
 name = 'sfz'
 run = '--json sfz {out}/test-sfz/test-guitar.sfz'
-stdout = '"name":"test-guitar","regions":3,"samples":2,"sampleBytes":176400,"lowestKey":0,"highestKey":127,"missingSamples":\[\],"asWritten":{"regions":3,"playedWhole":3,"notPlayed":\[\],"idle":\[{"opcode":"lfoN_pitch_onccN","regions":3}\],"ignored":\[\]},"skippedHeaders":\[\],"techniques":{"plain":null,"palm-mute":{"cc":70,"label":"Muting"},"dead":null,"harmonic":null,"tap":null,"slap":null,"pop":null,"legato":null},"loadSeconds":[0-9.e-]+}'
+stdout = '"name":"test-guitar","regions":3,"samples":2,"sampleBytes":88200,"lowestKey":0,"highestKey":127,"missingSamples":\[\],"asWritten":{"regions":3,"playedWhole":3,"notPlayed":\[\],"idle":\[{"opcode":"lfoN_pitch_onccN","regions":3}\],"ignored":\[\]},"skippedHeaders":\[\],"techniques":{"plain":null,"palm-mute":{"cc":70,"label":"Muting"},"dead":null,"harmonic":null,"tap":null,"slap":null,"pop":null,"legato":null},"loadSeconds":[0-9.e-]+}'
 needs = 'cli_sfz'
 
 [[case]]
 name = 'sfz_text'
 run = 'sfz {out}/test-sfz/test-guitar.sfz'
-stdout = '^test-guitar: 3 regions over keys 0 to 127, 2 samples \(0\.2 MB\) read in [0-9.]+ s\n  3 of 3 regions played as written\n  idle at the standing controller values \(regions\): lfoN_pitch_onccN \(3\)\n  palm-mute: controller 70 "Muting"\n$'
+stdout = '^test-guitar: 3 regions over keys 0 to 127, 2 samples \(0\.1 MB\) read in [0-9.]+ s\n  3 of 3 regions played as written\n  idle at the standing controller values \(regions\): lfoN_pitch_onccN \(3\)\n  palm-mute: controller 70 "Muting"\n$'
 needs = 'cli_sfz'
 
 # The text alone, no sample read: what of it Ghostnote plays (ADR-0473).
@@ -283,7 +283,7 @@ needs = 'cli_sfz'
 name = 'sfz_flac'
 run = '--json sfz {out}/test-sfz/test-flac.sfz'
 json_has = [
-  '{"name":"test-flac","regions":1,"samples":1,"sampleBytes":88200}',
+  '{"name":"test-flac","regions":1,"samples":1,"sampleBytes":44100}',
   '{"missingSamples":[]}',
 ]
 needs = 'cli_sfz'
@@ -404,6 +404,12 @@ run = '--json render-audio {corpus}/gp/band.gp --sfz basses={out}/test-sfz/test-
 stdout = '"sfz":\[{"file":"[^"]*test-guitar\.sfz","tracks":"basses"}\],.*"tracks":\[{"track":0,"name":"Bass","timbre":"bass","sound":"test-guitar"},{"track":1,"name":"Piano","timbre":"piano","sound":"piano"},{"track":2,"name":"Drums","timbre":"drums","sound":"drums"},{"track":3,"name":"Clarinet","timbre":"wind","sound":"wind"}\]'
 needs = 'cli_sfz'
 
+[[case]]
+name = 'render_audio_sfz_percussion'
+run = '--json render-audio {corpus}/gp/band.gp --sfz percussion={out}/test-sfz/test-guitar.sfz'
+stdout = '"tracks":"percussion"}\],.*"tracks":\[{"track":0,"name":"Bass","timbre":"bass","sound":"bass"},{"track":1,"name":"Piano","timbre":"piano","sound":"piano"},{"track":2,"name":"Drums","timbre":"drums","sound":"test-guitar"}'
+needs = 'cli_sfz'
+
 # A later instrument takes the tracks it is for from an earlier one.
 [[case]]
 name = 'render_audio_sfz_layers'
@@ -416,7 +422,7 @@ needs = [
 
 [[case]]
 name = 'render_audio_rejects_unknown_sfz_tracks'
-run = 'render-audio {corpus}/gp/band.gp --sfz drums={out}/test-sfz/test-guitar.sfz'
+run = 'render-audio {corpus}/gp/band.gp --sfz woodwinds={out}/test-sfz/test-guitar.sfz'
 exit = 2
 needs = 'cli_sfz'
 

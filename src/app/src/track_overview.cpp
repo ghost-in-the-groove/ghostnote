@@ -82,10 +82,12 @@ void TrackOverview::refresh() {
         row.low = std::min(row.low, note.key);
         row.high = std::max(row.high, note.key);
         longest_ = std::max(longest_, note.end - note.start);
+        // A hand lets go a little late (ADR-0513), which is not to hold into the next measure.
+        const double late = song.track(note.track).humanTouch() ? 0.05 : 1e-6;
         // The measures it sounds in, those it is held into included.
         for (std::size_t pass = std::max<std::size_t>(note.pass, row.reached);
              pass < measures.size() &&
-             (pass == note.pass || measures[pass].start < note.end - 1e-6);
+             (pass == note.pass || measures[pass].start < note.end - late);
              ++pass) {
             if (row.clips.empty() || pass != row.reached || opensSection(pass)) {
                 row.clips.push_back({.start = measures[pass].start, .end = 0});

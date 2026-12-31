@@ -4,6 +4,7 @@
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/io/guitar_pro.hpp>
@@ -438,7 +439,8 @@ TEST_CASE("Export as it sounds: what it applies is not reported as dropped", "[i
     hammered.notes[0].effects.legatoFromPrevious = true;
     Beat bent = quarter(65);
     bent.notes[0].effects.palmMute = true;
-    const Song song = oneMeasure({staccato, strummed, hammered, bent});
+    Song song = oneMeasure({staccato, strummed, hammered, bent});
+    song.track(0).setHumanTouch(true);
     const Sequence sequence(song);
     const auto played = ghostnote::io::exportMidiAsPlayed(song, sequence.performance());
     const auto written = ghostnote::io::exportMidi(song);
@@ -453,6 +455,8 @@ TEST_CASE("Export as it sounds: what it applies is not reported as dropped", "[i
     CHECK_FALSE(has(played, "staccato dropped"));
     CHECK_FALSE(has(played, "strums dropped"));
     CHECK_FALSE(has(played, "ghost notes dropped"));
+    CHECK(has(written, "playing styles dropped"));
+    CHECK_FALSE(has(played, "playing styles dropped"));
     // What it does not carry yet it still says.
     CHECK(has(played, "hammer-ons and pull-offs struck again"));
     CHECK(has(played, "palm mutes dropped"));
@@ -479,4 +483,26 @@ TEST_CASE("Export as it sounds: the same bytes whatever the threads", "[io][midi
     const std::vector<core::PerformedNote> performance = sequence.performance();
     CHECK(ghostnote::io::exportMidiAsPlayed(song, performance, {.threads = 1}).data ==
           ghostnote::io::exportMidiAsPlayed(song, performance, {.threads = 4}).data);
+}
+
+TEST_CASE("Export as it sounds: how far open each hi-hat is, on controller 4",
+          "[io][midi][drums]") {
+    Song song;
+    song.appendMeasures(1);
+    song.addTrack(Track::fromPreset(*core::findInstrumentPreset("drum-kit")));
+    core::Note half = core::drumNote(42);
+    core::setHatPedal(half, {70});
+    song.track(0).staff(0).measure(0).voices[0].beats = {
+        Beat{.duration = Duration(NoteValue::Half), .notes = {half}},
+        Beat{.duration = Duration(NoteValue::Half), .notes = {core::drumNote(42)}}};
+    const auto file = ghostnote::io::exportMidiAsPlayed(song, Sequence(song).performance());
+    CHECK(file.data.contains(std::string("\xB9\x04\x46\x00\x99\x2A", 6)));
+    CHECK(file.data.contains(std::string("\xB9\x04\x60\x00\x99\x2A", 6))); // the plain one's
+    CHECK_FALSE(file.data.contains(std::string("\xB9\x04\x47", 3)));
+    // One that opens while it rings (ADR-0511).
+    core::setHatPedal(song.track(0).staff(0).measure(0).voices[0].beats[0].notes[0],
+                      {.value = 70, .to = 60});
+    const auto opens = ghostnote::io::exportMidiAsPlayed(song, Sequence(song).performance());
+    CHECK(opens.data.contains(std::string("\xB9\x04\x45", 3)));
+    CHECK(opens.data.contains(std::string("\x04\x3C\x00\x89\x2A", 5)));
 }

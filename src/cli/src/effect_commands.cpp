@@ -14,6 +14,7 @@
 #include <ghostnote/audio/wav_reader.hpp>
 #include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/builtin_cabinets.hpp>
+#include <ghostnote/core/builtin_captures.hpp>
 #include <ghostnote/core/builtin_rigs.hpp>
 #include <ghostnote/core/compressor_curve.hpp>
 #include <ghostnote/core/delay_repeats.hpp>
@@ -218,12 +219,13 @@ void writePresets(JsonWriter& out, core::EffectKind kind) {
     out.endArray();
 }
 
-// The cabinets that come with the program (ADR-0436), one a line: the name a
-// song and block-file call it by, its title and how it sounds.
-void printBuiltinCabinets() {
-    for (const core::BuiltinCabinet& cabinet : core::builtinCabinets()) {
-        std::cout << std::format("  built-in {}: {}, {}\n", cabinet.name, cabinet.title,
-                                 cabinet.description);
+// The cabinets or the captures that come with the program (ADR-0436,
+// ADR-0521), one a line: the name a song and block-file call it by, its title
+// and how it sounds.
+void printBuiltinFiles(const auto& files) {
+    for (const auto& file : files) {
+        std::cout << std::format("  built-in {}: {}, {}\n", file.name, file.title,
+                                 file.description);
     }
 }
 
@@ -266,13 +268,15 @@ void writeBuiltinRigs(JsonWriter& out) {
     out.endArray();
 }
 
-void writeBuiltinCabinets(JsonWriter& out) {
+void writeBuiltinFiles(JsonWriter& out, const auto& files) {
     out.key("builtin").beginArray();
-    for (const core::BuiltinCabinet& cabinet : core::builtinCabinets()) {
+    for (const auto& file : files) {
         out.beginObject()
-            .field("name", cabinet.name)
-            .field("title", cabinet.title)
-            .field("description", cabinet.description)
+            .field("name", file.name)
+            .field("title", file.title)
+            .field("description", file.description)
+            .field("author", file.author)
+            .field("licence", file.licence)
             .endObject();
     }
     out.endArray();
@@ -340,7 +344,9 @@ int runKinds(bool json) {
             printMacros(kind);
             printPresets(kind);
             if (kind == core::EffectKind::Cabinet) {
-                printBuiltinCabinets();
+                printBuiltinFiles(core::builtinCabinets());
+            } else if (kind == core::EffectKind::Capture) {
+                printBuiltinFiles(core::builtinCaptures());
             }
             continue;
         }
@@ -369,7 +375,9 @@ int runKinds(bool json) {
             writePresets(out, kind);
         }
         if (kind == core::EffectKind::Cabinet) {
-            writeBuiltinCabinets(out);
+            writeBuiltinFiles(out, core::builtinCabinets());
+        } else if (kind == core::EffectKind::Capture) {
+            writeBuiltinFiles(out, core::builtinCaptures());
         }
         out.endObject();
     }

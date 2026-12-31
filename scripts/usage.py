@@ -1795,6 +1795,8 @@ def _stage_part(relative: str) -> str:
         return "Ghostnote programs"
     if "/fonts/" in name:
         return "fonts for the CLI"
+    if "/captures/" in name:
+        return "captures"
     if name.startswith(("qml/", "lib/qml/")) or "/qml/" in name:
         return "Qt QML modules"
     if name.startswith("plugins/") or "/plugins/" in name:

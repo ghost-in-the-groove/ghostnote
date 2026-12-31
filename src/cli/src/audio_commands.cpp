@@ -658,6 +658,8 @@ std::string_view kindName(audio::EventKind kind) {
         return "pitch";
     case audio::EventKind::Program:
         return "program";
+    case audio::EventKind::Pedal:
+        return "pedal";
     }
     return "off";
 }
@@ -683,8 +685,10 @@ std::string_view strokeName(const audio::PlayedNote& note) {
     if (note.bass != core::BassTechnique::None) {
         return core::nameOf(note.bass);
     }
-    static constexpr auto kNames = std::to_array<std::string_view>(
-        {"", "down", "up", "finger", "middle", "slap", "pop", "tap", "harmonic"});
+    static constexpr auto kNames =
+        std::to_array<std::string_view>({"", "down", "up", "finger", "middle", "slap", "pop", "tap",
+                                         "harmonic", "edge", "rimshot", "off-centre"});
+    static_assert(kNames.size() == static_cast<std::size_t>(audio::Attack::OffCentre) + 1);
     return kNames.at(static_cast<std::size_t>(note.pick));
 }
 
@@ -697,7 +701,7 @@ void writeWritten(JsonWriter& json, const audio::PlayedNote& note) {
         json.field("grace", note.grace - 1);
     }
     json.field("note", note.note);
-    if (note.string != 0) {
+    if (note.string > 0) {
         json.field("string", static_cast<int>(note.string));
     }
     if (const std::string_view stroke = strokeName(note); !stroke.empty()) {
@@ -711,7 +715,7 @@ std::string writtenText(const audio::PlayedNote& note) {
     return std::format(
         "measure {} beat {}{} note {}{}{}{}", note.measure + 1, note.beat + 1,
         note.grace != 0 ? std::format(" grace {}", note.grace) : std::string(), note.note + 1,
-        note.string != 0 ? std::format(" string {}", static_cast<int>(note.string)) : std::string(),
+        note.string > 0 ? std::format(" string {}", static_cast<int>(note.string)) : std::string(),
         stroke.empty() ? "" : " ", stroke);
 }
 
@@ -757,9 +761,14 @@ void writeEvent(JsonWriter& json, const Event& event) {
         json.field("cents", event.cents).field("glide", event.glide);
     } else if (event.kind == audio::EventKind::Legato) {
         json.field("cents", event.cents).field("velocity", event.note.velocity);
+    } else if (event.kind == audio::EventKind::Pedal) {
+        json.field("pedal", event.note.hatPedal());
     } else {
         json.field("velocity", int{event.note.velocity});
         writeTouch(json, event.note.touch);
+        if (event.note.sustained) {
+            json.field("sustainPedal", true);
+        }
     }
 }
 
@@ -771,7 +780,11 @@ std::string eventText(const Event& event) {
     if (event.kind == audio::EventKind::Legato) {
         return std::format("cents {:5} velocity {:3}", event.cents, event.note.velocity);
     }
-    return std::format("velocity {:3}{}", event.note.velocity, touchText(event.note.touch));
+    if (event.kind == audio::EventKind::Pedal) {
+        return std::format("pedal {:3}", event.note.hatPedal());
+    }
+    return std::format("velocity {:3}{}{}", event.note.velocity, touchText(event.note.touch),
+                       event.note.sustained ? "  sustain pedal" : "");
 }
 
 // The rest of an event's line, after its key: its string where the key says
@@ -1015,7 +1028,8 @@ void writePath(JsonWriter& json, std::string_view name, const std::string& path)
 }
 
 constexpr const char* kSfzHelp =
-    "Local SFZ or licensed .gp7bank for pitched tracks, guitars= or basses=. Repeatable, last wins";
+    "Local SFZ or licensed .gp7bank for pitched tracks, guitars=, basses= or percussion=. "
+    "Repeatable, last wins";
 
 struct RenderAudioOptions {
     std::string file;

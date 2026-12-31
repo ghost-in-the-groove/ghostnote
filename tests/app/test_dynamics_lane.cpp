@@ -6,6 +6,7 @@
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/pitch.hpp>
 #include <ghostnote/core/signature.hpp>
 #include <ghostnote/core/song.hpp>
@@ -1269,4 +1270,122 @@ TEST_CASE("app.dynamics_lane: the scale's names stand where their dynamics are d
     CHECK(at[1] == Approx(dynamicsVelocityY(80, top, bottom)));
     CHECK(at[2] == Approx(dynamicsVelocityY(16, top, bottom)));
     CHECK(at[2] < bottom);
+}
+
+TEST_CASE("DynamicsLaneView: the hi-hats of a drum track stand as open as they are struck",
+          "[app][lower]") {
+    using ghostnote::app::hatOpeningFrom;
+    using ghostnote::app::hatPedalFrom;
+    for (int pedal = 0; pedal < 126; ++pedal) {
+        CHECK(hatPedalFrom(hatOpeningFrom(pedal)) == pedal);
+    }
+    CHECK(hatPedalFrom(hatOpeningFrom(127)) == 127);
+
+    SongToEdit loaded("new");
+    ScoreDocument& doc = loaded.score;
+    doc.newSong(QStringLiteral("drum-kit"));
+    REQUIRE(loaded.laidOut());
+    for (const auto& [key, at] : {std::pair{42, 0}, std::pair{38, 1}, std::pair{42, 2}}) {
+        doc.addRollNoteAt(0, 0, 0, 0, at, 4, key, 4, 0, 0);
+        REQUIRE(loaded.laidOut());
+    }
+    TimeAxis axis;
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    QObject::connect(&doc, &ScoreDocument::sequenceChanged, &axis,
+                     [&] { axis.setSequence(doc.sequence(), doc.sequenceSong()); });
+    axis.setWidth(600.0);
+    axis.showWholeSong();
+    QQuickWindow window;
+    DynamicsLaneView view(window.contentItem());
+    view.setProperty("hatOpenings", true);
+    view.setSize(QSizeF(600.0, 100.0));
+    view.setAxis(&axis);
+    view.setDocument(&doc);
+    const auto paint = [&view] {
+        QImage frame(600, 100, QImage::Format_ARGB32_Premultiplied);
+        frame.fill(Qt::white);
+        QPainter painter(&frame);
+        view.paint(&painter);
+    };
+    paint();
+    // The snare is not there; a plain closed hat stands where its sign puts it.
+    REQUIRE(view.geometry().stalks.size() == 2);
+    CHECK(view.geometry().stalks[0].velocity == hatOpeningFrom(96));
+    CHECK_FALSE(view.geometry().stalks[0].hasCustomVelocity());
+    CHECK(view.geometry().marks.empty());
+
+    const double body = view.height() - kDynamicsMarkBand;
+    const double top = kDynamicsMarkBand + std::min(6.0, std::max(1.5, body * 0.14));
+    const double bottom = view.height() - std::min(5.0, std::max(1.5, body * 0.12));
+    const auto drag = [&](std::size_t stalk, int pedal) {
+        const auto x = static_cast<qreal>(view.geometry().stalks[stalk].x);
+        const QPointF from(x,
+                           dynamicsVelocityY(view.geometry().stalks[stalk].velocity, top, bottom));
+        const QPointF to(x, dynamicsVelocityY(hatOpeningFrom(pedal), top, bottom));
+        REQUIRE(sendMousePress(view, from, Qt::LeftButton));
+        REQUIRE(sendMouseMove(view, to, Qt::LeftButton));
+        paint();
+        REQUIRE(sendMouseRelease(view, to, Qt::LeftButton));
+        REQUIRE(loaded.laidOut());
+        paint();
+    };
+    const auto hat = [&doc](std::size_t beat) {
+        return doc.song()->track(0).staff(0).measure(0).voices[0].beats.at(beat).notes.at(0);
+    };
+    drag(0, 60);
+    CHECK(hat(0).effects.hatPedal == ghostnote::core::HatPedal{60});
+    CHECK(ghostnote::core::drumId(hat(0)) == 92);
+    CHECK(doc.undoName() == ScoreDocument::tr("Change hi-hat opening"));
+    CHECK(view.geometry().stalks[0].hasCustomVelocity());
+    CHECK(hat(2) == ghostnote::core::drumNote(42));
+
+    // Its menu has it close while it rings (ADR-0511), and a drag keeps that.
+    REQUIRE(sendMousePress(view,
+                           QPointF(static_cast<qreal>(view.geometry().stalks[0].x),
+                                   dynamicsVelocityY(hatOpeningFrom(60), top, bottom)),
+                           Qt::RightButton));
+    CHECK(view.contextHatEnd() == -1);
+    view.applyContextHatEnd(127);
+    REQUIRE(loaded.laidOut());
+    paint();
+    CHECK(hat(0).effects.hatPedal == ghostnote::core::HatPedal{.value = 60, .to = 127});
+    CHECK(view.contextHatEnd() == 127);
+    CHECK(view.geometry().stalks[0].hatTo == 127);
+    CHECK(view.geometry().stalks[0].end > view.geometry().stalks[0].x);
+    view.applyContextHatEnd(-1);
+    REQUIRE(loaded.laidOut());
+    paint();
+    CHECK(hat(0).effects.hatPedal == ghostnote::core::HatPedal{60});
+
+    // The arrows open and shut the one at the caret, and a line all it crosses.
+    REQUIRE(sendKeyPress(view, Qt::Key_Up));
+    REQUIRE(loaded.laidOut());
+    CHECK(hat(0).effects.hatPedal == ghostnote::core::HatPedal{50});
+    doc.clearRollSelection();
+    paint();
+    const QPointF up(static_cast<qreal>(view.geometry().stalks[0].x) - 6.0, top);
+    const QPointF end(static_cast<qreal>(view.geometry().stalks[1].x) + 6.0, top);
+    REQUIRE(sendMousePress(view, up, Qt::LeftButton));
+    REQUIRE(sendMouseMove(view, end, Qt::LeftButton));
+    paint();
+    REQUIRE(sendMouseRelease(view, end, Qt::LeftButton));
+    REQUIRE(loaded.laidOut());
+    CHECK(hat(0).effects.hatPedal == ghostnote::core::HatPedal{0});
+    CHECK(ghostnote::core::drumId(hat(2)) == 46);
+    CHECK(hat(1) == ghostnote::core::drumNote(38));
+    // An open one has a line of its own, and the caret stays on it.
+    CHECK(doc.caret().string == ghostnote::core::drumLane(hat(0)));
+
+    // Its menu gives it back to its sign.
+    paint();
+    int told = -1;
+    QObject::connect(&view, &DynamicsLaneView::contextMenuRequested, &view,
+                     [&told](qreal, qreal, bool, int, int, bool, bool custom) { told = custom; });
+    const QPointF first(static_cast<qreal>(view.geometry().stalks[0].x),
+                        dynamicsVelocityY(view.geometry().stalks[0].velocity, top, bottom));
+    REQUIRE(sendMousePress(view, first, Qt::RightButton));
+    CHECK(told == 1);
+    view.applyContextResetVelocity();
+    REQUIRE(loaded.laidOut());
+    CHECK(hat(0) == ghostnote::core::drumNote(46));
 }

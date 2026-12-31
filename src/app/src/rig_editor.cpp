@@ -3,6 +3,7 @@
 
 #include <ghostnote/audio/rig.hpp>
 #include <ghostnote/core/builtin_cabinets.hpp>
+#include <ghostnote/core/builtin_captures.hpp>
 #include <ghostnote/core/builtin_rigs.hpp>
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/edit_names.hpp>
@@ -1233,16 +1234,82 @@ bool RigEditor::chooseCabinet(int index) {
     if (!rig || index < 0 || static_cast<std::size_t>(index) >= core::builtinCabinets().size()) {
         return false;
     }
-    const auto id = static_cast<core::RigBlockId>(surfaceTarget(QStringLiteral("cabinet")));
-    const auto asset = core::builtinCabinetAsset(static_cast<std::size_t>(index));
+    return playBuiltin(static_cast<core::RigBlockId>(surfaceTarget(QStringLiteral("cabinet"))),
+                       core::builtinCabinetAsset(static_cast<std::size_t>(index)),
+                       StripSection::AfterAmp);
+}
+
+bool RigEditor::chooseCapture(int index) {
+    const auto captures = core::builtinCaptures();
+    const auto* rig = rigNow();
+    if (!rig || index < 0 || static_cast<std::size_t>(index) >= captures.size()) {
+        return false;
+    }
+    const auto& chosen = captures[static_cast<std::size_t>(index)];
+    auto asset = core::builtinCaptureAsset(static_cast<std::size_t>(index));
+    if (asset->missing()) {
+        document_->refuse(tr("The file of %1 is not beside Ghostnote. Install Ghostnote again.")
+                              .arg(QString::fromUtf8(chosen.title)));
+        return false;
+    }
+    return playBuiltin(standIn(chosen.pedal), std::move(asset),
+                       chosen.pedal ? StripSection::Amp : StripSection::Cabinet);
+}
+
+core::RigBlockId RigEditor::standIn(bool pedal) const {
+    core::RigBlockId first = 0;
+    for (const core::RigBlock& block : rigNow()->blocks) {
+        const bool capture = block.effect.kind == core::EffectKind::Capture;
+        const auto* played = capture && !block.files.empty()
+                                 ? core::builtinCaptureOf(*block.files.front())
+                                 : nullptr;
+        if (capture ? pedal == (played != nullptr && played->pedal)
+                    : !pedal && block.effect.kind == core::EffectKind::Amp) {
+            if (static_cast<int>(block.id) == currentId()) {
+                return block.id;
+            }
+            first = first == 0 ? block.id : first;
+        }
+    }
+    return first;
+}
+
+int RigEditor::ampForCircuit() {
+    if (rigNow() == nullptr) {
+        return 0;
+    }
+    if (const int amp = surfaceTarget(QStringLiteral("amp")); amp != 0) {
+        return amp;
+    }
+    if (const core::RigBlockId capture = standIn(false); capture != 0) {
+        const bool changed = edit([&](const core::Song& song, std::size_t at, core::RigId of) {
+            return core::changeRigBlockKind(song, at, of, capture, core::EffectKind::Amp);
+        });
+        return changed ? static_cast<int>(capture) : 0;
+    }
+    return add(QStringLiteral("amp"), static_cast<int>(StripSection::Amp)) ? currentId() : 0;
+}
+
+bool RigEditor::playBuiltin(core::RigBlockId id, std::shared_ptr<const core::Asset> asset,
+                            StripSection before) {
+    const auto* rig = rigNow();
+    if (id == 0 && full()) {
+        document_->refuse(tr("A rig holds %n blocks at most.", "", most()));
+        return false;
+    }
     const auto next = rig->nextBlock;
+    const auto kind = asset->kind() == core::AssetKind::Capture ? core::EffectKind::Capture
+                                                                : core::EffectKind::Cabinet;
+    const auto held = std::ranges::find(rig->blocks, id, &core::RigBlock::id);
+    const bool same = held != rig->blocks.end() && held->effect.kind == kind;
     const bool changed = edit([&](const core::Song& song, std::size_t track, core::RigId of) {
         if (id != 0) {
-            return core::setRigBlockFile(song, track, of, id, 0, asset);
+            return same ? core::setRigBlockFile(song, track, of, id, 0, asset)
+                        : core::changeRigBlockKind(song, track, of, id, kind, asset);
         }
-        const auto place = rigStrip(*rig).firstFrom(StripSection::AfterAmp);
-        return core::addRigBlock(song, track, of, core::EffectKind::Cabinet,
-                                 place ? blockAt(*place) : std::nullopt, asset);
+        const auto place = rigStrip(*rig).firstFrom(before);
+        return core::addRigBlock(song, track, of, kind, place ? blockAt(*place) : std::nullopt,
+                                 asset);
     });
     if (changed) {
         setCurrent(rowOfId(id != 0 ? id : next));

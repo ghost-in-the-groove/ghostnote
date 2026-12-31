@@ -40,6 +40,9 @@ endfunction()
 ghostnote_add_unit_tests(core LIBRARIES ghostnote::core)
 target_compile_definitions(ghostnote_core_tests PRIVATE GHOSTNOTE_EXPECTED_VERSION="${PROJECT_VERSION}")
 target_include_directories(ghostnote_core_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/core/src")
+# The captures that come with the programs, which these tests read (ADR-0521).
+set(_capture_dir GHOSTNOTE_CAPTURE_DIR="${PROJECT_SOURCE_DIR}/src/core/assets/captures")
+target_compile_definitions(ghostnote_core_tests PRIVATE ${_capture_dir})
 
 # Skip global operator new/delete fault injection under ThreadSanitizer and
 # RealtimeSanitizer: check_measure_faults overrides global allocator symbols that
@@ -56,6 +59,8 @@ ghostnote_add_unit_tests(audio
 # The track engine is tested through its own interface (track_engine.hpp).
 target_include_directories(ghostnote_audio_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/audio/src"
   "${PROJECT_SOURCE_DIR}/src/audio/backend_juce/src")
+
+target_compile_definitions(ghostnote_audio_tests PRIVATE ${_capture_dir})
 
 # The FLAC decoder against libFLAC, which encodes the test files through
 # libsndfile (ADR-0067); it leaves a440.flac for the CLI tests.
@@ -80,7 +85,7 @@ target_link_libraries(ghostnote_make_test_sfz PRIVATE ghostnote::audio SndFile::
 ghostnote_target_warnings(ghostnote_make_test_sfz)
 
 ghostnote_add_unit_tests(io LIBRARIES ghostnote::io ghostnote::audio miniz::miniz pugixml::pugixml)
-target_compile_definitions(ghostnote_io_tests PRIVATE GHOSTNOTE_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/corpus")
+target_compile_definitions(ghostnote_io_tests PRIVATE GHOSTNOTE_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/corpus" ${_capture_dir})
 # The MusicXML marks test walks the tables both directions share (musicxml_shared.hpp).
 target_include_directories(ghostnote_io_tests PRIVATE "${PROJECT_SOURCE_DIR}/src/io/src")
 
@@ -167,6 +172,7 @@ if(TARGET ghostnote)
   target_compile_definitions(ghostnote_app_tests PRIVATE
     GHOSTNOTE_RECORDED_ACP="$<TARGET_FILE:ghostnote_recorded_acp>"
     GHOSTNOTE_CHAT_CLI="$<TARGET_FILE:ghostnote-cli>"
+    ${_capture_dir}
     GHOSTNOTE_APP_ICON_SVG="${PROJECT_SOURCE_DIR}/src/app/icons/ghostnote.svg"
     GHOSTNOTE_APP_SMALL_ICON_SVG="${PROJECT_SOURCE_DIR}/src/app/icons/ghostnote-small.svg"
     GHOSTNOTE_FONT_DIR="${GHOSTNOTE_FONT_DIR}"
@@ -453,18 +459,19 @@ if(TARGET ghostnote)
     PASS_REGULAR_EXPRESSION "no SoundFont comes with this build of Ghostnote")
 
   # SFZ instruments from the command line (ADR-0066), the test guitar of the
-  # CLI tests for the basses of band.gp: its bass track plays the instrument
-  # and the others keep the built-in synthesizer; a file that fails keeps it,
-  # and the basses can go back to the built-in synthesizer.
+  # CLI tests for the basses and the drums of band.gp: those tracks play the
+  # instrument and the others keep the built-in synthesizer; a file that fails
+  # keeps it, and they can go back to the built-in synthesizer.
   add_test(NAME app.smoke_sfz
     COMMAND ghostnote --smoke-test "${CMAKE_CURRENT_SOURCE_DIR}/corpus/gp/band.gp"
-      --bass-sfz "${CMAKE_CURRENT_BINARY_DIR}/cli/test-sfz/test-guitar.sfz")
+      --bass-sfz "${CMAKE_CURRENT_BINARY_DIR}/cli/test-sfz/test-guitar.sfz"
+      --drum-sfz "${CMAKE_CURRENT_BINARY_DIR}/cli/test-sfz/test-guitar.sfz")
   set_tests_properties(app.smoke_sfz PROPERTIES
     FIXTURES_REQUIRED cli_sfz
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     TIMEOUT 60
-    PASS_REGULAR_EXPRESSION "sfz: guitars none, basses test-guitar[\r\n]+.*sounds: test-guitar, piano, drums, wind[\r\n]+(.*[\r\n]+)?smoke-test: ok")
+    PASS_REGULAR_EXPRESSION "sfz: guitars none, basses test-guitar, drums test-guitar[\r\n]+.*sounds: test-guitar, piano, test-guitar, wind[\r\n]+(.*[\r\n]+)?smoke-test: ok")
 
   # The guitar SFZ instrument that comes with the packages (ADR-0072), where
   # they put it around the app: the CLI tests' SFZ folder, there for this test
@@ -494,7 +501,7 @@ if(TARGET ghostnote)
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     TIMEOUT 60
-    PASS_REGULAR_EXPRESSION "sfz: guitars test-flac, basses none[\r\n]+.*sounds: test-flac[\r\n]+(.*[\r\n]+)?smoke-test: ok")
+    PASS_REGULAR_EXPRESSION "sfz: guitars test-flac, basses none, drums none[\r\n]+.*sounds: test-flac[\r\n]+(.*[\r\n]+)?smoke-test: ok")
   add_test(NAME app.included_guitar_sfz_none COMMAND ghostnote --included-guitar-sfz)
   set_tests_properties(app.included_guitar_sfz_none PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"

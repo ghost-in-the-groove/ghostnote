@@ -534,7 +534,8 @@ int StaffCaret::stringUnder(int page, double x, double y) const {
 }
 
 bool StaffCaret::write(int page, double x, double y) {
-    if (!active_ || !document_ || page != document_->caretPage() || noteOn(written_)) {
+    if (!aids_.mouse || !active_ || !document_ || page != document_->caretPage() ||
+        noteOn(written_)) {
         return false;
     }
     if (onString_) {

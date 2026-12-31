@@ -4,6 +4,7 @@
 // now also of the kinds that only sit in a rig), a preset, a reset, its kind
 // changed in place and a snapshot's value given to the whole rig. Each is one
 // undo step, undone and redone to exactly the rig it was.
+#include <ghostnote/core/builtin_cabinets.hpp>
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/effect_defaults.hpp>
@@ -328,6 +329,14 @@ TEST_CASE("rig block values: a block's kind changed in place", "[core][rig]") {
     CHECK(core::changeRigBlockKind(doc.song(), 0, 1, 2, EffectKind::Capture) == nullptr);
     CHECK_THROWS_AS(core::changeRigBlockKind(doc.song(), 0, 1, 9, EffectKind::Amp),
                     std::out_of_range);
+
+    // With the file the new kind plays, in the same step.
+    const auto cabinet = core::builtinCabinetAsset(0);
+    runAsOneStep(doc, core::changeRigBlockKind(doc.song(), 0, 1, 2, EffectKind::Cabinet, cabinet),
+                 "Change block kind");
+    CHECK(rigOf(doc).find(2)->files == std::vector<core::AssetRef>{cabinet});
+    CHECK_THROWS_AS(core::changeRigBlockKind(doc.song(), 0, 1, 2, EffectKind::Capture, cabinet),
+                    std::invalid_argument);
 }
 
 TEST_CASE("rig block values: a kind no snapshot switches loses its switches", "[core][rig]") {

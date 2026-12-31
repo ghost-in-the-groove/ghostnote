@@ -24,7 +24,9 @@ Rectangle {
     // tells under its name. Those for fretted instruments say so.
     readonly property var steps: [
         { title: qsTr("Write a note"), wants: "edit",
-          text: qsTr("Point at a gap: the note to come shows where it will be, with its fret. Click to write it.") },
+          text: lane?.clickWrites
+                ? qsTr("Point at a gap: the note to come shows where it will be, with its fret. Click to write it.")
+                : qsTr("Right-click a gap and choose Add note here. To write with a click, turn on Settings ▸ Editor ▸ Write notes with the mouse.") },
         { title: qsTr("Move it from either side"), wants: "edit",
           text: qsTr("Drag a bar here, or the same note in the score. It is one note, and both follow.") },
         { title: qsTr("What repeats is edited once"), wants: "edit",

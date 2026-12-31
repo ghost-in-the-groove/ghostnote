@@ -455,8 +455,8 @@ void addEditCommands(CLI::App& app, Context& context) {
     editCommand->set_help_flag();
     auto* help = editCommand
                      ->add_option("-h,--help", options->help,
-                                  "This help and the sections of the steps; with a section (or "
-                                  "a step's verb), the forms of its steps")
+                                  "This help; with a section (or a step's verb), the forms "
+                                  "of its steps")
                      ->expected(0, 1);
     editCommand->callback([&context, options, editCommand, help] {
         context.exitCode = help->count() > 0

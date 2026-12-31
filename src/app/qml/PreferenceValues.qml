@@ -323,6 +323,7 @@ QtObject {
         "guitarSfz": bank("guitarSfz", "includedGuitarSfz", () => playback.guitarSfz,
                           file => playback.setSfz("guitars", file), "none", () => playback.clearSfz("guitars")),
         "bassSfz": bank("bassSfz", "", () => playback.bassSfz, () => {}, "none", () => playback.clearSfz("basses")),
+        "drumSfz": bank("drumSfz", "", () => playback.drumSfz, () => {}, "none", () => playback.clearSfz("percussion")),
         "autoGp": {
             read: () => playback.autoGp,
             write: value => playback.autoGp = value,
@@ -446,6 +447,8 @@ QtObject {
             return banks(entry, playback.includedGuitarSfz, playback.guitarSfzName);
         case "bassSfz":
             return banks(entry, "", playback.bassSfzName);
+        case "drumSfz":
+            return banks(entry, "", playback.drumSfzName);
         }
         return entry.symbol ? listed(symbolsByName[entry.symbol].drawings) : entry.choices ?? [];
     }
@@ -606,7 +609,7 @@ QtObject {
     /// The words of the button of an action.
     function actText(entry: var): string {
         if (entry.prefId === "playbackLoop")
-            return ActionLabels.loop(playback.loopMarked, playback.looping);
+            return ActionLabels.loop(playback);
         if (entry.prefId === "buildUpdates" && updateCheck.status === "checking")
             return qsTr("Checking…");
         return entry.act ?? "";

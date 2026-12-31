@@ -99,10 +99,28 @@ struct SfzRegion {
     double ampegDecay = 0.0;     ///< seconds
     double ampegSustain = 100.0; ///< percent
     double ampegRelease = 0.001; ///< seconds
-    int seqLength = 1;           ///< round robin: the region plays one note in seqLength...
-    int seqPosition = 1;         ///< ...the seqPosition-th
-    double loRand = 0.0;         ///< random round robin: the region plays when a note's
-    double hiRand = 1.0;         ///< ...random number in [0, 1) falls in [loRand, hiRand)
+    /// `ampeg_release_tail`: where the release slows down, in percent of the level the note was
+    /// let go at, and the seconds it would take from full to -80 dB from there; 0 for one pace.
+    double releaseTail = 0.0;
+    double releaseTailTime = 0.0;
+    /// `drag_follow`: a finger's drag comes in as loud as its string is by then, or this many dB
+    /// under its own level at the least; under 0 it keeps its own.
+    double dragFollow = -1.0;
+    /// `pickup_resonance`: Hz, with `pickup_resonance_q`. Where the pickup that recorded the
+    /// sample resonates, which the whammy bar does not move with the string; 0 for none.
+    double pickupResonance = 0.0;
+    double pickupResonanceQ = 1.0;
+    /// `palm_loss`, `palm_damp`: dB a second the picking hand's palm takes from the string, and
+    /// from its highs on top, from `palm_damp_freq` Hz up, when all of it is there (ADR-0523).
+    /// For a palm mute that presses less. A release region has lost what its note has.
+    double palmLoss = 0.0;
+    double palmDamp = 0.0;
+    double palmDampFrequency = 400.0;
+    [[nodiscard]] bool palmed() const noexcept { return palmLoss > 0.0 || palmDamp > 0.0; }
+    int seqLength = 1;   ///< round robin: the region plays one note in seqLength...
+    int seqPosition = 1; ///< ...the seqPosition-th
+    double loRand = 0.0; ///< random round robin: the region plays when a note's
+    double hiRand = 1.0; ///< ...random number in [0, 1) falls in [loRand, hiRand)
     SfzTrigger trigger = SfzTrigger::Attack;
     std::vector<SfzCcRange> ccRanges;
     int swLoKey = -1;       ///< keyswitch range: keys that only switch...
@@ -113,6 +131,7 @@ struct SfzRegion {
     std::int64_t group = 0; ///< exclusive group...
     std::int64_t offBy = 0; ///< ...whose notes silence this one (0: none)
     bool offFast = true;    ///< silenced at once, or else through its release
+    bool scrape = false;    ///< the pick scraped along the strings (`region_label=PickScrape`)
     SfzLoopMode loopMode = SfzLoopMode::NoLoop;
     bool loopModeSet = false;    ///< loop_mode was written (else the sample's own loop decides)
     std::int64_t loopStart = -1; ///< frames (-1: the sample's own loop or start)
@@ -245,6 +264,9 @@ struct SfzProgram {
     std::array<int, core::kMidiValues> ccDefaults{};
     /// Controller names (`label_ccN`), empty when unnamed.
     std::array<std::string, core::kMidiValues> ccLabels{};
+    /// The names it gives its keys (`label_keyN`), empty for one it does not
+    /// name: a kit's strokes, by their names in core::drumSound().
+    std::array<std::string, core::kMidiValues> keyLabels{};
     /// What of the file Ghostnote plays. A bank keeps it as the file was
     /// written, whichever samples it could read.
     SfzCoverage coverage;

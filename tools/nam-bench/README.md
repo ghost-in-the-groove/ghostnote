@@ -61,7 +61,7 @@ written compactly, so they are smaller than the same weights written indented.
 NeuralAmpModelerCore also ships example models (`example_models/` in its
 source, downloaded under `build/.../_deps/nam_core-src`): `wavenet_a1_standard.nam`
 (a Standard) and `A2.nam` (a packed A2-Lite and A2-Full); they can be passed
-to the program the same way. No third-party captures are kept in Ghostnote.
+to the program the same way. The captures that come with Ghostnote are in `src/core/assets/captures/` (ADR-0521).
 
 ## Pinned sources and their licences
 

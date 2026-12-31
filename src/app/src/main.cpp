@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/builtin_captures.hpp>
 #include <ghostnote/core/version.hpp>
 
 #include "command_line.hpp"
 #include "fallback_fonts.hpp"
+#include "included_sound.hpp"
 #include "preferences.hpp"
 #include "qml_network.hpp"
 #include "rig_timings.hpp"
+#include "single_instance.hpp"
 #include "start_times.hpp"
 #include "startup.hpp"
 #include "themes.hpp"
@@ -21,6 +24,7 @@
 #include <QIcon>
 #include <QLibraryInfo>
 #include <QLocale>
+#include <QMetaObject>
 #include <QNetworkProxyFactory>
 #include <QQmlApplicationEngine>
 #include <QQmlError>
@@ -30,8 +34,11 @@
 #include <QSize>
 #include <QStandardPaths>
 #include <QString>
+#include <QStringList>
 #include <QTemporaryDir>
 #include <QTranslator>
+#include <QUrl>
+#include <QVariant>
 #include <QtGlobal>
 
 #include <clocale>
@@ -96,6 +103,9 @@ int main(int argc, char* argv[]) {
     QGuiApplication::setApplicationVersion(
         QString::fromUtf8(ghostnote::core::version().data(),
                           static_cast<qsizetype>(ghostnote::core::version().size())));
+    // Before any song is read: one may play a capture that comes with the app.
+    ghostnote::core::setBuiltinCaptureFolder(
+        ghostnote::app::includedCaptures(QCoreApplication::applicationDirPath()).toStdU16String());
     // The app icon, drawn from its SVG by the build (ADR-0064), and the desktop
     // entry Linux desktops find it through.
     QIcon icon;
@@ -148,6 +158,18 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
     const ghostnote::app::StartupOptions& options = line->startup;
+
+    // A start that asks for nothing but files opens them in the Ghostnote that
+    // runs, if one does (ADR-0519).
+    std::optional<ghostnote::app::SingleInstance> instance;
+    QStringList asked = parser.optionNames();
+    asked.removeAll(QStringLiteral("settings"));
+    if (asked.isEmpty()) {
+        instance.emplace(ghostnote::app::SingleInstance::ownName(line->settingsFolder));
+        if (instance->handOver(options.files)) {
+            return EXIT_SUCCESS;
+        }
+    }
 
     const bool checking = options.checking();
     if (checking) {
@@ -232,6 +254,17 @@ int main(int argc, char* argv[]) {
     }
     if (!checking) {
         ghostnote::app::loadFallbackFontsAfterFirstFrame(window);
+    }
+    if (instance) {
+        instance->listen([window](const QList<QUrl>& files) {
+            if (!files.isEmpty()) {
+                QMetaObject::invokeMethod(window, "openFiles",
+                                          Q_ARG(QVariant, QVariant::fromValue(files)));
+            }
+            window->setWindowStates(window->windowStates() & ~Qt::WindowMinimized);
+            window->raise();
+            window->requestActivate();
+        });
     }
     return QGuiApplication::exec();
 }

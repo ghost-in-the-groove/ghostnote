@@ -324,6 +324,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/StrokeButton.qml
     qml/DrumTarget.qml
     qml/PercussionKit.qml
+    qml/PercussionMicrophones.qml
     qml/PercussionMixer.qml
     qml/PercussionMap.qml
     qml/PercussionPads.qml
@@ -419,6 +420,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/RigCatalog.qml
     qml/RigLibrary.qml
     qml/RigMiniature.qml
+    qml/RigPlate.qml
     qml/RigLayout.js
     qml/RigBrowserView.qml
     qml/RigStrip.qml
@@ -579,6 +581,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/chat_preview.hpp
     src/chat_window.hpp
     src/chat_window.cpp
+    src/single_instance.hpp
+    src/single_instance.cpp
     src/chat_socket.hpp
     src/chat_socket.cpp
     src/chat_process.hpp

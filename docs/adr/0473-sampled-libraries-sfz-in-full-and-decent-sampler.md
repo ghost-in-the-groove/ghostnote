@@ -28,7 +28,7 @@ load at all. Reading the code and both formats for this plan showed why:
 - **Controllers stand still.** A controller keeps its `set_ccN` value;
   `TrackSound` has no call to move one. The sustain pedal works because the
   sequence lengthens the notes itself (ADR-0092), so a library's pedal
-  samples and `sustain_sw` never play.
+  samples and `sustain_sw` never play. (Its pedal samples do since ADR-0516.)
 - **One instrument per family, not per track.** The app and `ghostnote-cli`
   offer three places: every pitched track, the guitars, the basses
   (`SfzTracks`). A song with a piano, a violin and a cello cannot give each
@@ -198,6 +198,16 @@ request, tests first, on generated samples.
    not programs to open where they lie.
 10. **After 1.0: controllers that move during a note** (section 8).
 
+Since 2026-12-30 three opcodes are Ghostnote's own: `ampeg_release_tail=P` and
+`ampeg_release_tail_time=S`. A finger takes a string some 30 dB at once and the rest
+slowly, which one release cannot say. The note falls at the pace of `ampeg_release` to P %
+of the level it was let go at, and from there as one that takes S seconds to -80 dB. SFZ
+would need a numbered envelope (`egN_`) for each region, which is not played yet; other
+players pass over both and release at the one pace. The third is `drag_follow=F`, on the
+sounds of a finger that drags to the next fret: each starts as loud as its string is by
+then, and at the least F dB under its own level. A finger strikes nothing as it slides, and
+with a level of its own every fret was a small stroke.
+
 `<effect>` headers and the `effectN` sends stay not played: a track's effects
 are Ghostnote's own chain (section 5).
 
@@ -356,7 +366,13 @@ inside the sampler, would be a sound nobody can find to turn off.
 - **A sample is kept at the width it was recorded**, 16-bit integers for a
   file of 16 bits or fewer and floats otherwise, and in stereo only when
   section 3.1 needs it. The voice converts the four frames it interpolates.
-  The budget counts bytes as kept.
+  The budget counts bytes as kept. (Built 2026-12-29 by what a sample holds and
+  not by what its file says: 16 bits when they give every frame back exactly,
+  each side of a stereo file on its own. Two sides of 16 bits averaged into one
+  are mostly held in floats, which take as much as both: averaging makes room
+  only for samples of more bits, and a library of 16 bits too large for both
+  sides as floats, which was averaged, now keeps them and may take more of what
+  the banks share.)
 - **Streaming from disk is decided by a measurement, not assumed.** SL-06
   records, for each library of the reference set, its size as kept and the
   peak memory while it opens. If every one fits in the budget of 1 GiB,
@@ -364,7 +380,9 @@ inside the sampler, would be a sound nobody can find to turn off.
   handed to the voice without a lock) waits until after 1.0. If one does not,
   it is planned before 1.0 in an ADR of its own.
 - Not done: loading only the keys a song's notes use. An edit that adds a
-  note outside them would wait for the disk before it sounds.
+  note outside them would wait for the disk before it sounds. (Amended
+  2026-12-30: done for the instruments of the app, ADR-0512. The song
+  before plays on until the samples of an edit are read.)
 
 ### 8. After 1.0: controllers that move during a note, a library's controls
 

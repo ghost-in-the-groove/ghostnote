@@ -18,10 +18,10 @@ Item {
     property RigEditor editor: surface ? surface.editor : null
     readonly property bool terminal: block <= 0
     readonly property bool capture: kind === "capture"
-    readonly property bool head: kind === "amp" || capture
+    readonly property bool head: look.head
     readonly property bool cabinet: kind === "cabinet"
     readonly property bool selected: !terminal && editor.currentId === block
-    readonly property var dimensions: Layout.size(kind)
+    readonly property var dimensions: Layout.size(capture && !head ? "overdrive" : kind)
     readonly property var centre: docked ? null : surface.moving === block ? surface.dragPoint : surface.points[block]
     RigLook {
         id: look
@@ -165,6 +165,13 @@ Item {
         mipmap: true
         opacity: root.bypassed ? 0.6 : 1
     }
+    RigPlate {
+        x: root.width * 0.335
+        y: root.height * 0.06
+        width: root.width * 0.33
+        height: root.height * 0.32
+        name: look.plate
+    }
     MouseArea {
         id: housing
         enabled: !root.docked
@@ -253,7 +260,7 @@ Item {
                 RigTool {
                     labelSize: 17
                     labelColor: RigIcons.mint
-                    text: root.capture ? RigIcons.captures[root.artwork] : RigIcons.circuits[root.circuit]
+                    text: look.title
                     tip: root.capture ? qsTr("Choose a NAM file") : qsTr("Choose a circuit")
                     onClicked: root.modelMenu()
                 }
@@ -284,7 +291,7 @@ Item {
                     width: 210
                     leftPadding: 8
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.capture ? (root.file || qsTr("Choose a NAM file")) : RigIcons.circuitHints[root.circuit]
+                    text: root.capture ? (look.about || root.file || qsTr("Choose a NAM file")) : RigIcons.circuitHints[root.circuit]
                     color: root.face.missing ? Theme.warning : RigIcons.silver
                     font.pixelSize: 12
                     elide: Text.ElideMiddle
@@ -380,7 +387,7 @@ Item {
                 "overdrive": "Drive",
                 "delay": "Delay",
                 "reverb": "Reverb"
-            })[root.kind]?.toUpperCase() ?? root.name.toUpperCase()
+            })[root.kind]?.toUpperCase() ?? (root.capture ? look.title : root.name).toUpperCase()
         color: "#091517"
         font.pixelSize: 15
         font.bold: true

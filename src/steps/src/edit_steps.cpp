@@ -4,6 +4,7 @@
 // as an undoable edit.
 #include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/builtin_cabinets.hpp>
+#include <ghostnote/core/builtin_captures.hpp>
 #include <ghostnote/core/builtin_rigs.hpp>
 #include <ghostnote/core/clipboard.hpp>
 #include <ghostnote/core/commands.hpp>
@@ -497,15 +498,6 @@ std::unique_ptr<Command> playingStyleStep(const Song& song, const Step& step) {
     return changePlayingStyle(song, step.index(1), *style);
 }
 
-// vary-takes <track> <on|off>: whether its repeated notes vary (ADR-0495)
-std::unique_ptr<Command> varyTakesStep(const Song& song, const Step& step) {
-    const std::string_view value = step.word(2);
-    if ((value != "on" && value != "off") || step.has(3)) {
-        throw StepSyntaxError("vary-takes: a track, and on or off", wordsOf({"on", "off"}));
-    }
-    return changeVariedTakes(song, step.index(1), value == "on");
-}
-
 // program <track> <0..127>: its sound (ADR-0206)
 std::unique_ptr<Command> programStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
@@ -552,7 +544,7 @@ std::unique_ptr<Command> keyStep(const Song& song, const Step& step) {
     return changeKeySignature(song, measure, *key);
 }
 
-// mix <track> <volume> <pan> [mute] [solo]
+// mix <track> <volume> <pan> [mute] [solo] [mono]
 std::unique_ptr<Command> mixStep(const Song& song, const Step& step) {
     TrackMix mix{.volume = step.decimal(2), .pan = step.decimal(3)};
     for (std::size_t i = 4; step.has(i); ++i) {
@@ -560,9 +552,11 @@ std::unique_ptr<Command> mixStep(const Song& song, const Step& step) {
             mix.mute = true;
         } else if (step.word(i) == "solo") {
             mix.solo = true;
+        } else if (step.word(i) == "mono") {
+            mix.mono = true;
         } else {
-            throw StepSyntaxError(std::format("mix: not mute or solo: {}", step.word(i)),
-                                  wordsOf({"mute", "solo"}));
+            throw StepSyntaxError(std::format("mix: not mute, solo or mono: {}", step.word(i)),
+                                  wordsOf({"mute", "solo", "mono"}));
         }
     }
     return changeTrackMix(song, step.index(1), mix);
@@ -623,6 +617,14 @@ bool onOrOff(const Step& step, std::size_t i) {
     }
     throw StepSyntaxError(std::format("{}: on or off, not {}", step.verb(), word),
                           wordsOf({"on", "off"}));
+}
+
+// vary-takes, doubled, human-touch and smart-articulations <track> <on|off>: the switches
+// of how a track is played (ADR-0495, ADR-0513, ADR-0514)
+template <auto change>
+std::unique_ptr<Command> trackSwitchStep(const Song& song, const Step& step) {
+    const bool on = onOrOff(step, 2); // first, so every compiler names the same word missing
+    return change(song, step.index(1), on);
 }
 
 // Where the kinds and their parameters are listed.
@@ -1727,20 +1729,29 @@ std::unique_ptr<Command> blockFileStep(const Song& song, const Step& step) {
         return setRigBlockFile(song, track, rig, block, place - 1, nullptr);
     }
     if (!step.namesFile()) {
-        // A cabinet that comes with the program, named and not carried (ADR-0436).
+        // A cabinet or a capture that comes with the program, named and not
+        // carried (ADR-0436, ADR-0521).
         const std::string_view name = step.word(5).substr(std::string_view("builtin:").size());
-        const std::optional<std::size_t> cabinet = core::findBuiltinCabinet(name);
-        if (!cabinet || plays.kind != AssetKind::ImpulseResponse) {
+        const bool capture = plays.kind == AssetKind::Capture;
+        std::shared_ptr<const Asset> file = core::builtinFile(name);
+        if (!file || file->kind() != plays.kind) {
             std::vector<std::string> names;
-            for (const core::BuiltinCabinet& each : core::builtinCabinets()) {
-                names.emplace_back(each.name);
-            }
-            throw StepSyntaxError(std::format("block-file: not a built-in cabinet: {}", name),
+            const auto list = [&names](const auto& files) {
+                for (const auto& each : files) {
+                    names.emplace_back(each.name);
+                }
+            };
+            capture ? list(core::builtinCaptures()) : list(core::builtinCabinets());
+            throw StepSyntaxError(std::format("block-file: not a built-in {}: {}",
+                                              capture ? "capture" : "cabinet", name),
                                   std::move(names),
                                   "block-file <track> <rig> <block> 1|2 builtin:<name>");
         }
-        return setRigBlockFile(song, track, rig, block, place - 1,
-                               core::builtinCabinetAsset(*cabinet));
+        if (file->missing()) {
+            throw std::runtime_error(std::format(
+                "block-file: the file of the built-in capture {} is not beside the program", name));
+        }
+        return setRigBlockFile(song, track, rig, block, place - 1, std::move(file));
     }
     return setRigBlockFile(song, track, rig, block, place - 1, assetAt(step.file(), plays.kind));
 }
@@ -2851,6 +2862,13 @@ void percussionStep(Document& doc, EditSession& session, const Step& step) {
         edit = assignDrumSource(doc.song(), track, step.index(2), step.number<int>(3));
     } else if (op == "brushes") {
         edit = setBrushes(doc.song(), track, flagAt(2));
+    } else if (op == "microphone") {
+        const int controller = step.number<int>(2);
+        const auto level = step.has(3) ? std::optional(step.number<int>(3)) : std::nullopt;
+        if (!isMidi(controller) || (level && !isMidi(*level))) {
+            throw StepSyntaxError("percussion: expected a controller and a level from 0 to 127");
+        }
+        edit = mixMicrophone(doc.song(), track, controller, level);
     } else {
         const auto index = step.index(2);
         if (index >= kDrumGroups) {
@@ -2866,7 +2884,8 @@ void percussionStep(Document& doc, EditSession& session, const Step& step) {
                              .mute = flagAt(5),
                              .solo = flagAt(6)});
         } else {
-            throw StepSyntaxError("percussion: expected hit, assign, brushes, mix or extract");
+            throw StepSyntaxError(
+                "percussion: expected hit, assign, brushes, microphone, mix or extract");
         }
     }
     if (edit) {
@@ -3060,6 +3079,38 @@ Entry markStep(const Song& song, const EditSession& session, const Step& step) {
 // sticking <right|left|none>
 Entry stickingStep(const Song& song, const EditSession& session, const Step& step) {
     return setSticking(song, session.caret(), kindOf<Sticking>(step.verb(), step.word(1)));
+}
+
+// hat-pedal <0..127|none> [0..127]: where it is, and where it goes as the hat rings
+Entry hatPedalStep(const Song& song, const EditSession& session, const Step& step) {
+    HatPedal pedal;
+    if (step.word(1) != "none") {
+        const auto pedalAt = [&step](std::size_t at) {
+            const int value = step.number<int>(at);
+            if (!isMidi(value)) {
+                throw StepSyntaxError(
+                    std::format("hat-pedal: 0, open, to {}, shut, not {}", kMidiMax, value));
+            }
+            return static_cast<std::int8_t>(value);
+        };
+        pedal.value = pedalAt(1);
+        pedal.to = step.has(2) ? pedalAt(2) : std::int8_t{-1};
+    }
+    return setHatPedal(song, session.caret(), pedal);
+}
+
+// palm-mute <1..100|none>: how much of the palm is on the caret's notes
+Entry palmMuteStep(const Song& song, const EditSession& session, const Step& step) {
+    PalmMute palm;
+    if (step.word(1) != "none") {
+        const int percent = step.number<int>(1);
+        if (percent < 1 || percent > PalmMute::kWhole) {
+            throw StepSyntaxError(
+                std::format("palm-mute: 1 to {} %, not {}", PalmMute::kWhole, percent));
+        }
+        palm = PalmMute::of(percent);
+    }
+    return setPalmMute(song, session.caret(), palm);
 }
 
 // pick <down|up|none>
@@ -3627,13 +3678,13 @@ constexpr std::array<SectionText, 10> kSectionTexts{{
               "and roll-remove edit notes on the written grid by measure, whole-note offset (e.g. "
               "1/4), voice 1 to 4, and pitch name (C#4) or MIDI key (60)."},
     {.name = "caret",
-     .about = "the caret and what typing at it enters",
+     .about = "the caret and what typing enters",
      .notes = "The caret is a track, measure and beat (from 0) and a string (from 1), in "
               "voice 1 to 4. fret, pitch and drum enter a note there in the input duration "
               "(duration sets it), as the keys do; typing insert puts beats in, overwrite "
               "replaces them."},
     {.name = "techniques",
-     .about = "marks on the caret's note, beat or measure",
+     .about = "marks on a note, beat or measure",
      .notes = "Each acts where the caret is: a note's mark on its note on the caret's "
               "string, a beat's on its beat, clef and simile on its measure, lyrics from its "
               "beat; none takes it away, and effect turns one on or off. lyric edits the rows "
@@ -3654,7 +3705,8 @@ constexpr std::array<SectionText, 10> kSectionTexts{{
          "elsewhere (C#4, Bb3), a drum's key on drums (d38); its grace notes before it "
          "({8,5:2}, {8,5:2,on} on the beat). A note's marks follow it after /: t h b=bend:200 "
          "b=0:0;60:200 sib sia ss sl sod sou v vw pm x g lr st sti ten ac mc, an ornament's "
-         "name, tr=2[:16] hm=natural[:12] fi=1..5 pl=p|i|m|a|c hand=right|left vel=1..127|+n|-n "
+         "name, tr=2[:16] hm=natural[:12] fi=1..5 pl=p|i|m|a|c hand=right|left hat=0..127 "
+         "vel=1..127|+n|-n "
          "off=+n|-n plen=1..61440, a dynamic. A beat's follow it "
          "in brackets, by commas: pick= strum=down[:arpeggio[:240[@50]]] scrape= tremolo= "
          "whammy= bar= bass= golpe buzz pizz= fade= stress= cresc dim fermata= slur "
@@ -3735,7 +3787,19 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
     {.verb = "vary-takes",
      .section = Section::Song,
      .forms = {"vary-takes <i> <on|off>"},
-     .run = &varyTakesStep},
+     .run = &trackSwitchStep<&changeVariedTakes>},
+    {.verb = "doubled",
+     .section = Section::Song,
+     .forms = {"doubled <i> <on|off>"},
+     .run = &trackSwitchStep<&changeDoubled>},
+    {.verb = "human-touch",
+     .section = Section::Song,
+     .forms = {"human-touch <i> <on|off>"},
+     .run = &trackSwitchStep<&changeHumanTouch>},
+    {.verb = "smart-articulations",
+     .section = Section::Song,
+     .forms = {"smart-articulations <i> <on|off>"},
+     .run = &trackSwitchStep<&changeSmartArticulations>},
     {.verb = "program",
      .section = Section::Song,
      .forms = {"program <track> <0..127>"},
@@ -3756,7 +3820,7 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
     {.verb = "key", .section = Section::Measures, .forms = {"key <m> <key>"}, .run = &keyStep},
     {.verb = "mix",
      .section = Section::Song,
-     .forms = {"mix <track> <volume 0..1> <pan -1..1> [mute] [solo]"},
+     .forms = {"mix <track> <volume 0..1> <pan -1..1> [mute] [solo] [mono]"},
      .run = &mixStep},
     {.verb = "mix-change",
      .section = Section::Song,
@@ -4224,7 +4288,7 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Caret,
      .forms = {"percussion hit <id>", "percussion extract <group>",
                "percussion mix <group> <volume> <pan> <mute> <solo>", "percussion brushes <0|1>",
-               "percussion assign <source> <id>"},
+               "percussion microphone <controller> [level]", "percussion assign <source> <id>"},
      .run = &percussionStep},
     {.verb = "drum", .section = Section::Caret, .forms = {"drum [key]"}, .run = &drumStep},
     {.verb = "effect",
@@ -4256,6 +4320,14 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Techniques,
      .forms = {"sticking <right|left|none>"},
      .run = &stickingStep},
+    {.verb = "hat-pedal",
+     .section = Section::Techniques,
+     .forms = {"hat-pedal <0..127|none> [0..127]"},
+     .run = &hatPedalStep},
+    {.verb = "palm-mute",
+     .section = Section::Techniques,
+     .forms = {"palm-mute <1..100|none>"},
+     .run = &palmMuteStep},
     {.verb = "bowing",
      .section = Section::Techniques,
      .forms = {"bowing <pizzicato|arco|none>"},

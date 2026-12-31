@@ -20,6 +20,8 @@ constexpr std::array kEditNames{
     // App-only edits
     Translation{"Reading options",
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Reading options")},
+    Translation{"Change percussion mix",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change percussion mix")},
     Translation{"Scale velocities",
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Scale velocities")},
     Translation{"Offset velocities",
@@ -86,6 +88,12 @@ constexpr std::array kEditNames{
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change playing style")},
     Translation{names::kChangeVariedTakes,
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change repeated notes")},
+    Translation{names::kChangeDoubled,
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change doubled track")},
+    Translation{names::kChangeHumanTouch,
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change human touch")},
+    Translation{names::kChangeSmartArticulations,
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change smart articulations")},
     Translation{names::kChangeSound,
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change sound")},
     Translation{names::kChangeTuning,
@@ -205,6 +213,8 @@ constexpr std::array kEditNames{
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change note velocity")},
     Translation{names::kChangeNoteTiming,
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change note timing")},
+    Translation{names::kChangeHatPedal,
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change hi-hat opening")},
     Translation{names::kResizeNote,
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Resize note")},
     Translation{names::kAddNote, QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Add note")},
@@ -489,7 +499,9 @@ constexpr std::array kLossTexts{
     QT_TRANSLATE_NOOP("ghostnote::app::Losses",
                       "hammer-ons and pull-offs struck again: no pitch events given"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "harmonics dropped"),
+    QT_TRANSLATE_NOOP("ghostnote::app::Losses", "hi-hat openings dropped"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "how long strums take dropped"),
+    QT_TRANSLATE_NOOP("ghostnote::app::Losses", "how much of the palm is on dropped"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "instrument changes dropped"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "invalid backing track enabled flag ignored"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "invalid backing track frame padding ignored"),
@@ -523,6 +535,7 @@ constexpr std::array kLossTexts{
     QT_TRANSLATE_NOOP("ghostnote::app::Losses",
                       "meter changes inside a measure moved to the next measure"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "modes other than major and minor read as major"),
+    QT_TRANSLATE_NOOP("ghostnote::app::Losses", "mono dropped"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "mordents and turns dropped"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses",
                       "more notes than 64ths in the measure: the last dropped"),
@@ -646,12 +659,12 @@ constexpr std::array kLossTexts{
         "the file {} could not be read (missing): it is kept in the song by its name and hash, and "
         "the sound goes past it"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses",
-                      "the file {} could not be read (the built-in cabinet {} is not in this "
+                      "the file {} could not be read (the built-in file {} is not in this "
                       "version): it is kept "
                       "in the song by its name and hash, and the sound goes past it"),
     QT_TRANSLATE_NOOP(
         "ghostnote::app::Losses",
-        "the file {} could not be read (the built-in cabinet {} is not the one it was): it is kept "
+        "the file {} could not be read (the built-in file {} is not the one it was): it is kept "
         "in the song by its name and hash, and the sound goes past it"),
     QT_TRANSLATE_NOOP(
         "ghostnote::app::Losses",

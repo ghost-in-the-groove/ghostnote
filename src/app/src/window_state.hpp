@@ -147,12 +147,16 @@ class WindowState : public QObject {
     /// Whether voices 2 to 4 have a colour each while none is softened; off,
     /// all are in the ink of the notes.
     Q_PROPERTY(bool voiceColours MEMBER voiceColours_ NOTIFY voiceColoursChanged)
+    /// Whether the caret says its voice's name over it, "V1", where a measure
+    /// has several; its colour says it anyway.
+    Q_PROPERTY(bool caretVoiceName MEMBER caretVoiceName_ NOTIFY caretVoiceNameChanged)
     Q_PROPERTY(bool extendOnWriteAdvance READ extendOnWriteAdvance WRITE setExtendOnWriteAdvance
                    NOTIFY extendOnWriteAdvanceChanged)
     Q_PROPERTY(
         bool showVoiceGaps READ showVoiceGaps WRITE setShowVoiceGaps NOTIFY showVoiceGapsChanged)
     /// How the score helps while one writes on it (ADR-0503): each choice, and
     /// all of them together for the score.
+    Q_PROPERTY(bool mouseWriting READ mouseWriting WRITE setMouseWriting NOTIFY writingChanged)
     Q_PROPERTY(
         bool writingPreview READ writingPreview WRITE setWritingPreview NOTIFY writingChanged)
     Q_PROPERTY(bool writingKeys READ writingKeys WRITE setWritingKeys NOTIFY writingChanged)
@@ -265,6 +269,8 @@ public:
     void setExtendOnWriteAdvance(bool on);
     [[nodiscard]] bool showVoiceGaps() const noexcept { return showVoiceGaps_; }
     void setShowVoiceGaps(bool on);
+    [[nodiscard]] bool mouseWriting() const noexcept { return writing_.mouse; }
+    void setMouseWriting(bool on);
     [[nodiscard]] bool writingPreview() const noexcept { return writing_.preview; }
     void setWritingPreview(bool on);
     [[nodiscard]] bool writingKeys() const noexcept { return writing_.keys; }
@@ -338,6 +344,7 @@ signals:
     void interfaceScaleChanged();
     void dimInactiveVoicesChanged();
     void voiceColoursChanged();
+    void caretVoiceNameChanged();
     void extendOnWriteAdvanceChanged();
     void showVoiceGapsChanged();
     void fillOnWriteAdvanceChanged();
@@ -414,6 +421,7 @@ private:
     bool playedStrokes_ = preferences::get("playedStrokes").defaultFlag();
     bool dimInactiveVoices_ = preferences::get("dimInactiveVoices").defaultFlag();
     bool voiceColours_ = preferences::get("voiceColours").defaultFlag();
+    bool caretVoiceName_ = preferences::get("caretVoiceName").defaultFlag();
     bool extendOnWriteAdvance_ = preferences::get("extendOnWriteAdvance").defaultFlag();
     bool showVoiceGaps_ = preferences::get("showVoiceGaps").defaultFlag();
     WritingAids writing_; // its own defaults are the table's

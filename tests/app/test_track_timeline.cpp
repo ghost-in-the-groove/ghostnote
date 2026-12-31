@@ -175,6 +175,23 @@ TEST_CASE("Track timeline: a track's clips are the measures it plays in", "[app]
     CHECK(std::abs(clips[0].end - 2 * measure) < 1e-6);
     CHECK(std::abs(clips[1].start - 3 * measure) < 1e-6);
     CHECK(overview.clips(9).empty());
+
+    // A hand that lets go of a whole note a little late does not hold it into the next.
+    for (int more = 0; more < 8; ++more) {
+        score.insertMeasure(true);
+    }
+    for (const int held : {3, 5, 7, 9, 11, 13}) {
+        score.caretToMeasure(held);
+        score.setInputValue(1);
+        score.typeDigit(5);
+        REQUIRE(song.laidOut());
+    }
+    score.setHumanTouch(0, true);
+    REQUIRE(song.laidOut());
+    CHECK(std::ranges::any_of(score.sequence()->notes(), [&](const auto& note) {
+        return note.end > static_cast<double>(note.pass + 1) * measure;
+    }));
+    CHECK(overview.clips(0).size() == 7);
 }
 
 TEST_CASE("Track timeline: the caret's measure and the selection move without painting the notes",

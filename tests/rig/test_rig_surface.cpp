@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/builtin_captures.hpp>
+
 #include "../app/songs_to_edit.hpp"
 #include "rig_editor.hpp"
 #include <QCoreApplication>
@@ -15,8 +17,14 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace core = ghostnote::core;
 
 namespace {
 
@@ -41,6 +49,14 @@ bool settle(Done done) {
         QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
     }
     return done();
+}
+
+// Whether something under `parent` shows `text`.
+bool shows(const QQuickItem& parent, const QString& text) {
+    return std::ranges::any_of(parent.childItems(), [&](const QQuickItem* child) {
+        return (child->isVisible() && child->property("text").toString() == text) ||
+               shows(*child, text);
+    });
 }
 
 // The chip of the snapshot shown, under `parent`.
@@ -151,6 +167,63 @@ TEST_CASE_METHOD(RigSurface, "Free rig cabinet library changes the selected resp
     CHECK(editor.surfaceFace(block) == before);
 }
 
+TEST_CASE_METHOD(RigSurface, "The capture library plays an amplifier and a pedal side by side",
+                 "[rig][surface]") {
+    const auto captures = core::builtinCaptures();
+    REQUIRE(editor.captures().size() == static_cast<qsizetype>(captures.size()));
+    const auto indexOf = [&](std::string_view name) {
+        return static_cast<int>(std::ranges::find(captures, name, &core::BuiltinCapture::name) -
+                                captures.begin());
+    };
+    const auto names = [&] {
+        std::vector<std::string> list;
+        for (const core::RigBlock& block :
+             song.score.editedSong()->track(0).rigs().front().blocks) {
+            if (block.effect.kind == core::EffectKind::Capture) {
+                list.emplace_back(core::builtinNameOf(*block.files.front()));
+            }
+        }
+        return list;
+    };
+    // Without the files beside the app nothing changes, and it says so.
+    core::setBuiltinCaptureFolder({});
+    CHECK_FALSE(editor.chooseCapture(indexOf("british-lead")));
+    CHECK(names().empty());
+    core::setBuiltinCaptureFolder(GHOSTNOTE_CAPTURE_DIR);
+    // It takes the amplifier's place, in one step: not two one after another.
+    const int amp = editor.surfaceTarget(QStringLiteral("amp"));
+    REQUIRE(amp != 0);
+    const int blocks = editor.count();
+    REQUIRE(editor.chooseCapture(indexOf("british-lead")));
+    CHECK(names() == std::vector<std::string>{"british-lead"});
+    CHECK(editor.surfaceTarget(QStringLiteral("capture")) == amp);
+    CHECK(editor.currentId() == amp);
+    CHECK(editor.count() == blocks);
+    song.score.undo();
+    CHECK(names().empty());
+    CHECK(editor.surfaceTarget(QStringLiteral("amp")) == amp);
+    // A circuit takes the capture's place in turn.
+    REQUIRE(editor.chooseCapture(indexOf("british-lead")));
+    CHECK(editor.ampForCircuit() == amp);
+    CHECK(names().empty());
+    CHECK(editor.count() == blocks);
+    song.score.undo();
+    const auto face = editor.surfaceFace(editor.surfaceTarget(QStringLiteral("capture")));
+    CHECK(face.value(QStringLiteral("file")) == QStringLiteral("British Lead"));
+    CHECK_FALSE(face.value(QStringLiteral("about")).toString().isEmpty());
+    CHECK_FALSE(face.value(QStringLiteral("pedal")).toBool());
+    // A pedal goes in front of the amplifier; each is changed for one of its sort.
+    REQUIRE(editor.chooseCapture(indexOf("pedal-vintage-fuzz")));
+    CHECK(names() == std::vector<std::string>{"pedal-vintage-fuzz", "british-lead"});
+    REQUIRE(editor.chooseCapture(indexOf("chorus-combo")));
+    REQUIRE(editor.chooseCapture(indexOf("pedal-clear-drive")));
+    CHECK(names() == std::vector<std::string>{"pedal-clear-drive", "chorus-combo"});
+    song.score.undo();
+    CHECK(names() == std::vector<std::string>{"pedal-vintage-fuzz", "chorus-combo"});
+    CHECK_FALSE(editor.chooseCapture(static_cast<int>(captures.size())));
+    core::setBuiltinCaptureFolder({});
+}
+
 TEST_CASE_METHOD(RigSurface, "Free rig DI restores the picked snapshot without editing the song",
                  "[rig][surface]") {
     AudioController audio;
@@ -169,6 +242,65 @@ TEST_CASE_METHOD(RigSurface, "Free rig DI restores the picked snapshot without e
     CHECK(audio.auditionAsked()->snapshot == 1);
     CHECK(song.score.undoName() == history);
     editor.setAudio(nullptr);
+}
+
+TEST_CASE_METHOD(RigSurface, "Every view of the rig names the captures that come with the app",
+                 "[rig][surface]") {
+    core::setBuiltinCaptureFolder(GHOSTNOTE_CAPTURE_DIR);
+    const auto choose = [&](std::string_view name) {
+        const auto captures = core::builtinCaptures();
+        REQUIRE(editor.chooseCapture(static_cast<int>(
+            std::ranges::find(captures, name, &core::BuiltinCapture::name) - captures.begin())));
+        return editor.currentId();
+    };
+    const int head = choose("vintage-crunch-1");
+    const int pedal = choose("pedal-vintage-fuzz");
+    QStringList warnings;
+    QQmlEngine engine;
+    QObject::connect(&engine, &QQmlEngine::warnings, &engine,
+                     [&](const QList<QQmlError>& messages) {
+                         for (const auto& warning : messages) {
+                             if (warning.url().fileName().startsWith(QStringLiteral("Rig"))) {
+                                 warnings.push_back(warning.toString());
+                             }
+                         }
+                     });
+    QQuickWindow window;
+    window.resize(1440, 610);
+    QQmlComponent component(&engine);
+    component.loadFromModule("Ghostnote.App", "RigPane");
+    REQUIRE(component.isReady());
+    std::unique_ptr<QObject> pane(component.createWithInitialProperties(
+        {{QStringLiteral("editor"), QVariant::fromValue(&editor)},
+         {QStringLiteral("width"), 1440},
+         {QStringLiteral("height"), 610}}));
+    REQUIRE(pane);
+    auto* item = qobject_cast<QQuickItem*>(pane.get());
+    REQUIRE(item);
+    item->setParentItem(window.contentItem());
+    window.show();
+    for (const auto* view : {"free:0", "quick:0", "board:0"}) {
+        CAPTURE(view);
+        editor.setView(QString::fromLatin1(view));
+        CHECK(settle([&] { return shows(*item, QStringLiteral("Vintage Crunch 1")); }));
+        // The pedal's own drawing has its name in capitals.
+        CHECK(settle([&] {
+            return shows(*item, QStringLiteral("Vintage Fuzz Pedal")) ||
+                   shows(*item, QStringLiteral("VINTAGE FUZZ PEDAL"));
+        }));
+        if (editor.freeView()) {
+            const auto* amp = visualChild(*item, QStringLiteral("rigDevice%1").arg(head));
+            const auto* box = visualChild(*item, QStringLiteral("rigDevice%1").arg(pedal));
+            REQUIRE(amp);
+            REQUIRE(box);
+            CHECK(amp->width() == 704.0);
+            CHECK(box->width() == 138.0);
+        }
+    }
+    INFO(warnings.join(QLatin1Char('\n')).toStdString());
+    CHECK(warnings.isEmpty());
+    pane.reset();
+    core::setBuiltinCaptureFolder({});
 }
 
 TEST_CASE_METHOD(RigSurface, "Free rig restores its view and exposes named icon controls",

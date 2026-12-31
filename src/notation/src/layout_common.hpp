@@ -289,7 +289,7 @@ struct MarkVoices {
 
 /// The marks of one column of notes that go into lanes.
 struct ColumnTechniques {
-    bool palmMute = false;
+    core::PalmMute palmMute{}; ///< the most of the palm on any of its strings
     bool letRing = false;
     core::Vibrato vibrato = core::Vibrato::None;
     core::PickStroke pickStroke = core::PickStroke::None;

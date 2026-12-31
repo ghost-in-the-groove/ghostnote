@@ -30,6 +30,12 @@ Item {
         restoreMode: Binding.RestoreNone
     }
 
+    /// Selects measures `first` to `last`, the caret at the first of them.
+    function selectMeasures(first: int, last: int) {
+        scoreGestures.selectMeasure(last, false);
+        scoreGestures.selectMeasure(first, true);
+    }
+
     function loopMeasures(first: int, last: int) {
         const span = document.loopSpan(first, last);
         if (span.length === 2 && chordAudio)
@@ -898,7 +904,7 @@ Item {
         }
     }
 
-    // The caret on the notation (ADR-0491): where one presses, one writes.
+    // The caret on the notation (ADR-0491): it marks the note to write.
     StaffCaret {
         id: staffCaret
 
@@ -1884,13 +1890,14 @@ Item {
                                 }
                             }
 
-                            // The A-B loop (ADR-0172): a band over the top of its
-                            // measures, a system at a time, as the song string
-                            // draws it; over A's measure while B is to come.
+                            // The A-B loop (ADR-0172): a band over the top of what
+                            // it repeats, a system at a time, as the song string
+                            // draws it; to the end of A's measure while B is to
+                            // come.
                             Repeater {
                                 model: root.loopFirst >= 0 && root.document.pageCount > 0
-                                       ? scoreGestures.loopSpans(sheet.index, root.loopFirst,
-                                                                 root.loopLast)
+                                       ? scoreGestures.loopSpans(sheet.index, root.loopFirst, root.loopLast,
+                                                                 root.loopFrom, root.looping ? root.loopTo : -1)
                                        : []
 
                                 delegate: Rectangle {
@@ -1919,7 +1926,9 @@ Item {
                                     readonly property int measure: first ? root.loopFirst : root.loopLast
                                     readonly property real factor: root.unit * root.shownZoom
                                     readonly property rect area: root.document.selectionRevision >= 0
-                                        ? scoreGestures.loopPlace(sheet.index, measure) : Qt.rect(0, 0, 0, 0)
+                                        ? scoreGestures.loopSpans(sheet.index, measure, measure, root.loopFrom,
+                                                                  root.loopTo)[0] ?? Qt.rect(0, 0, 0, 0)
+                                        : Qt.rect(0, 0, 0, 0)
                                     visible: area.width > 0
                                     activeFocusOnTab: true
                                     Accessible.role: Accessible.Slider
@@ -2648,7 +2657,7 @@ Item {
                                         }
                                     }
                                 }
-                                // Compact active-voice badge on the caret in polyphonic measures
+                                // Asked for, the active voice's name on the caret in polyphonic measures
                                 // or when typing into voices 2 to 4: past the band's end, never
                                 // on the string next to the cell.
                                 Rectangle {
@@ -2658,7 +2667,7 @@ Item {
                                                                              caretCell.y + caretCell.height)
 
                                     objectName: "caretVoiceBadge"
-                                    visible: caret.showVoiceCue
+                                    visible: caret.showVoiceCue && (root.settings?.caretVoiceName ?? false)
                                     x: -Math.max(0, (width - caretCell.width) / 2)
                                     y: bandTop < height + 3 ? bandEnd + 3 : bandTop - height - 3
                                     width: Math.max(20, voiceBadgeLabel.implicitWidth + 8)
@@ -2892,7 +2901,7 @@ Item {
                             // click anywhere else puts the caret on the beat and string
                             // under it and moves playback to that note. On a staff of
                             // notation it marks a pitch there, which a second click
-                            // writes (ADR-0491). Touch drags still scroll. One tap
+                            // writes while the mouse does. Touch drags still scroll. One tap
                             // handler, so none takes the click from another.
                             TapHandler {
                                 id: leftClick
@@ -2962,8 +2971,8 @@ Item {
                                             root.made(creditEditor)?.edit(credit, paper.mapToItem(root, x * scale, y * scale));
                                             return;
                                         }
-                                        // On the notation a second click writes.
-                                        const measure = staffCaret.active ? -1
+                                        // On the notation a second click may write.
+                                        const measure = staffCaret.active && staffCaret.aids.mouse ? -1
                                                         : scoreGestures.measureUnder(sheet.index, x, y);
                                         if (measure >= 0) {
                                             scoreGestures.selectMeasure(measure, false);

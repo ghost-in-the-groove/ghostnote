@@ -16,6 +16,7 @@
 #include "score_document.hpp"
 #include "stoppable_lane.hpp"
 #include "track_draft.hpp"
+#include <QElapsedTimer>
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -116,6 +117,9 @@ class AudioController : public QObject {
     Q_PROPERTY(bool countingIn READ countingIn NOTIFY countingInChanged)
     Q_PROPERTY(bool loopMarked READ loopMarked NOTIFY loopChanged)
     Q_PROPERTY(bool looping READ looping NOTIFY loopChanged)
+    // Whether markLoop() would loop what is selected: something is, and the
+    // loop is not already that.
+    Q_PROPERTY(bool loopsSelection READ loopsSelection NOTIFY loopChanged)
     Q_PROPERTY(double loopFrom READ loopFrom NOTIFY loopChanged)
     Q_PROPERTY(double loopTo READ loopTo NOTIFY loopChanged)
     // What is selected (ScoreGestures::passage), which Play loops while there
@@ -134,7 +138,8 @@ class AudioController : public QObject {
     Q_PROPERTY(int trainerPasses READ trainerPasses NOTIFY trainerChanged)
     Q_PROPERTY(int trainerPass READ trainerPass NOTIFY trainerPassChanged)
     // The sound of the tracks (ADR-0043): a SoundFont, or the built-in
-    // synthesizer, and SFZ instruments for the guitars and the basses (ADR-0066).
+    // synthesizer, and SFZ instruments for the guitars, the basses (ADR-0066)
+    // and the drums (ADR-0507).
     Q_PROPERTY(bool autoGp READ autoGp WRITE setAutoGp NOTIFY autoGpChanged)
     Q_PROPERTY(QString gpReport READ gpReport NOTIFY autoGpChanged)
     Q_PROPERTY(QString soundFont READ soundFont NOTIFY soundFontChanged)
@@ -143,7 +148,22 @@ class AudioController : public QObject {
     Q_PROPERTY(QString guitarSfzName READ guitarSfzName NOTIFY sfzChanged)
     Q_PROPERTY(QString bassSfz READ bassSfz NOTIFY sfzChanged)
     Q_PROPERTY(QString bassSfzName READ bassSfzName NOTIFY sfzChanged)
+    Q_PROPERTY(QString drumSfz READ drumSfz NOTIFY sfzChanged)
+    Q_PROPERTY(QString drumSfzName READ drumSfzName NOTIFY sfzChanged)
+    /// The keys of the sampled kit the drums play, each a map of its "key", the
+    /// "stroke" it is a take of (0 for none known) and the "name" the kit gives
+    /// it besides; empty when they play no sampled kit (ADR-0507).
+    Q_PROPERTY(QVariantList drumKeys READ drumKeys NOTIFY drumKeysChanged)
+    /// The groups of microphones that kit was recorded with (ADR-0515), each a map
+    /// of its "controller", the "level" the kit has it at, 0 to 127, its gain
+    /// "full" and its "name".
+    Q_PROPERTY(QVariantList drumMicrophones READ drumMicrophones NOTIFY drumMicrophonesChanged)
     Q_PROPERTY(bool loadingSoundFont READ loadingSoundFont NOTIFY loadingSoundFontChanged)
+    /// What is being read, once it takes long enough to be waited for, and how
+    /// much of it is read, from 0 to 1, or -1 while that is not known. Empty
+    /// while nothing is.
+    Q_PROPERTY(QString loadingText READ loadingText NOTIFY loadingProgressChanged)
+    Q_PROPERTY(double loadingProgress READ loadingProgress NOTIFY loadingProgressChanged)
     Q_PROPERTY(bool rememberSound MEMBER rememberSound_ NOTIFY rememberSoundChanged)
     // The format an audio export in one click writes (ADR-0252).
     Q_PROPERTY(QString audioFormat READ audioFormat WRITE setAudioFormat NOTIFY audioFormatChanged)
@@ -188,12 +208,12 @@ public:
 
     /// True while the score plays.
     [[nodiscard]] bool playingSong() const { return playingSong_; }
-    /// Seconds into the score, in the sequence that plays.
-    [[nodiscard]] double position() const { return position_; }
+    /// Seconds into the score, in the document's sequence, as every time asked
+    /// for or told here: what plays may still be the one before (ADR-0286).
+    [[nodiscard]] double position() const { return toDocument(position_); }
     /// The speed of the sequence `position` counts in: the position times it
     /// is seconds at the written tempo. Another speed asked for is the
-    /// document's at once but plays, and counts, once its sequence is made
-    /// (ADR-0265).
+    /// document's at once but counts once its sequence is made (ADR-0265).
     [[nodiscard]] double positionSpeed() const;
 
     /// True while the test tone sounds.
@@ -284,14 +304,16 @@ public:
     [[nodiscard]] bool loopMarked() const { return loop_ == Loop::Marked; }
     /// True while playback loops from loopFrom() to loopTo().
     [[nodiscard]] bool looping() const { return loop_ == Loop::Looping; }
+    [[nodiscard]] bool loopsSelection() const;
     /// Seconds of A, when it is marked.
-    [[nodiscard]] double loopFrom() const { return loopFrom_; }
+    [[nodiscard]] double loopFrom() const { return toDocument(loopFrom_); }
     /// Seconds of B, while looping.
-    [[nodiscard]] double loopTo() const { return loopTo_; }
-    /// Marks A at the playback position, then B (A again when the position is
-    /// not after A), playback going back to A as when it reaches B, and a
-    /// third time ends the loop. The loop keeps its place in the music when
-    /// the speed or a tempo changes; another song ends it.
+    [[nodiscard]] double loopTo() const { return toDocument(loopTo_); }
+    /// Loops what is selected (`passage`), unless that is the loop already.
+    /// With nothing selected it marks A at the playback position, then B (A
+    /// again when the position is not after A), playback going back to A as when
+    /// it reaches B. Once it loops, another time ends the loop. The loop keeps its place in the
+    /// music when the speed or a tempo changes; another song ends it.
     Q_INVOKABLE void markLoop();
     /// Loops from `from` to `to` seconds at once, playback going to A, as a
     /// named loop chosen does (ADR-0197); nothing when `to` is not after
@@ -332,12 +354,17 @@ public:
     [[nodiscard]] QString soundFont() const { return soundFont_.file; }
     /// Its file name without the extension.
     [[nodiscard]] QString soundFontName() const;
-    /// The SFZ instruments the guitars and the basses play; empty for none.
+    /// The SFZ instruments the guitars, the basses and the drums play; empty
+    /// for none.
     [[nodiscard]] QString guitarSfz() const { return guitars_.file; }
     [[nodiscard]] QString bassSfz() const { return basses_.file; }
+    [[nodiscard]] QString drumSfz() const { return drums_.file; }
     /// Their file names without the extension.
     [[nodiscard]] QString guitarSfzName() const;
     [[nodiscard]] QString bassSfzName() const;
+    [[nodiscard]] QString drumSfzName() const;
+    [[nodiscard]] QVariantList drumKeys() const { return drumKeys_; }
+    [[nodiscard]] QVariantList drumMicrophones() const { return drumMicrophones_; }
     /// The SoundFont that comes with Ghostnote's packages, which the tracks play
     /// through until another sound is chosen; empty when there is none.
     [[nodiscard]] QString includedSoundFont() const { return includedSoundFont_; }
@@ -346,6 +373,8 @@ public:
     [[nodiscard]] QString includedGuitarSfz() const { return includedGuitarSfz_; }
     /// True while a SoundFont or an SFZ instrument opens.
     [[nodiscard]] bool loadingSoundFont() const { return loading_; }
+    [[nodiscard]] QString loadingText() const { return loadingText_; }
+    [[nodiscard]] double loadingProgress() const { return loadingProgress_; }
     /// Opens the SoundFont at `file` (a path or a file URL) on a worker; once
     /// it has, the tracks play through it. A file that does not open leaves
     /// the sound as it was and says why in errorMessage().
@@ -359,11 +388,12 @@ public:
     void setGpLibrary(std::vector<std::filesystem::path> folders, std::size_t memory);
     Q_INVOKABLE void setSoundFont(const QString& file);
     /// Opens the SFZ instrument at `file` (a path or a file URL) and its
-    /// samples on a worker for the tracks of `tracks`, "guitars" or "basses";
-    /// once it has, those tracks play through it and the others as before. A
-    /// file that does not open leaves the sound as it was and says why.
+    /// samples on a worker for the tracks of `tracks`, "guitars", "basses" or
+    /// "percussion"; once it has, those tracks play through it and the others
+    /// as before. A file that does not open leaves the sound as it was and says
+    /// why.
     Q_INVOKABLE void setSfz(const QString& tracks, const QString& file);
-    /// The guitars or the basses play as the other tracks again.
+    /// The guitars, the basses or the drums play as the other tracks again.
     Q_INVOKABLE void clearSfz(const QString& tracks);
     /// Plays every track through the built-in synthesizer again.
     Q_INVOKABLE void useBuiltinSound();
@@ -505,6 +535,9 @@ public:
     Q_INVOKABLE bool listenToAudition();
     /// True while that plays.
     [[nodiscard]] bool listening() const { return listen_.has_value(); }
+    /// How long a song is shown before it is made ready for its first Play
+    /// (ADR-0520), for tests that do not wait or do without it.
+    void setAheadDelay(std::chrono::milliseconds delay) { aheadTimer_.setInterval(delay); }
     /// What the song's preparation lane did, for tests and measures.
     [[nodiscard]] ghostnote::app::LaneWork preparationWork() const { return preparing_.work(); }
 
@@ -512,7 +545,12 @@ public:
     /// Plays a brief audition tone for `midiKey` (`0..127`) when stopped
     /// without altering the test-tone `playing` state or timer.
     Q_INVOKABLE void auditionMidi(int midiKey);
-    Q_INVOKABLE void auditionDrum(int id);
+    /// Plays a drum of the caret's track, when stopped: the stroke `id`, or that
+    /// key of its kit with `ofKit`.
+    Q_INVOKABLE void auditionDrum(int id, bool ofKit = false);
+    /// A fader of the microphones of the caret's kit moves: playback hears it at
+    /// once. The song keeps it with PercussionEditor::mixMicrophone().
+    Q_INVOKABLE void previewMicrophone(int controller, int level);
     /// Plays one note as the caret's track sounds (notePhrase()), at half its
     /// strength when `soft`, unless the song plays.
     Q_INVOKABLE void auditionNote(int midi, int string, int fret, bool rings, bool soft);
@@ -533,6 +571,9 @@ public:
     /// takes of a repeated note (ADR-0495).
     Q_INVOKABLE [[nodiscard]] QVariantMap instrumentSoundStatus(const QString& kind,
                                                                 int midiProgram) const;
+    /// Whether track `track` of the song has two sides to hear, by its sound or
+    /// by its rig (audio::soundsInStereo()); false while the sounds load.
+    Q_INVOKABLE [[nodiscard]] bool trackInStereo(int track) const;
     /// Plays `phrase` once with the sound bank in use, while the song is
     /// stopped (ADR-0478): rendered on a worker, then handed to the player. One
     /// asked for meanwhile takes its place. Opens the device when it is not.
@@ -567,7 +608,10 @@ signals:
     void autoGpChanged();
     void soundFontChanged();
     void sfzChanged();
+    void drumKeysChanged();
+    void drumMicrophonesChanged();
     void loadingSoundFontChanged();
+    void loadingProgressChanged();
     void masterVolumeChanged();
     void rememberSoundChanged();
     void audioFormatChanged();
@@ -585,6 +629,7 @@ private:
     void deviceOpened(const QString& error);
     void deviceDisconnected();
     void makePlayer();
+    void prepareAhead();
     void loadSong();
     void loadSequence();
     void publishSequence(const std::shared_ptr<const ghostnote::audio::Sequence>& sequence,
@@ -592,6 +637,11 @@ private:
                          const std::shared_ptr<const Audition>& audition);
     void playLoaded();
     void songEdited();
+    /// Seconds of the document's sequence as seconds of what plays, and back:
+    /// position_ and the loop count in what plays.
+    [[nodiscard]] double toPlaying(double seconds) const;
+    [[nodiscard]] double toDocument(double seconds) const;
+    void goTo(double seconds); ///< seek(), in seconds of what plays
     [[nodiscard]] bool takeEffects(ghostnote::audio::Player& player, bool always);
     void previewMix();
     void previewEffect();
@@ -664,7 +714,9 @@ private:
 
         std::shared_ptr<const Bank> bank{};                       // null for none
         std::weak_ptr<const ghostnote::audio::SfzBank> sampled{}; // OpenedSound::sampled
+        std::size_t unread = 0; ///< samples of an SFZ instrument told that cannot be read
         QString file{};
+        QString asked{};                               ///< the file being opened
         ghostnote::app::StoppableLane<Opened> opening; // the last file asked for wins
 
         explicit SoundPart(AudioController* owner)
@@ -673,13 +725,16 @@ private:
     using SfzPart = SoundPart<ghostnote::audio::SfzBank>;
     SfzPart* sfzPart(const QString& tracks);
     void tellLoading();
+    [[nodiscard]] QString beingLoaded() const;
+    void followLoading();
+    void purgeSamples();
     template <typename Bank>
     void openSoundPart(SoundPart<Bank>& part, const QString& file);
     template <typename Bank>
     void useSoundPart(SoundPart<Bank>& part, std::type_identity_t<std::shared_ptr<const Bank>> bank,
                       const QString& file);
     template <typename Bank>
-    void setSoundPart(SoundPart<Bank>& part, std::type_identity_t<std::shared_ptr<const Bank>> bank,
+    bool setSoundPart(SoundPart<Bank>& part, std::type_identity_t<std::shared_ptr<const Bank>> bank,
                       const QString& file);
     [[nodiscard]] std::shared_ptr<const ghostnote::audio::SoundBank> chosenBank() const;
     using GpResolver = std::function<ghostnote::audio::GpResolution(
@@ -703,9 +758,13 @@ private:
     std::unique_ptr<ghostnote::app::RigTimings> timings_;
     bool playWhenOpen_ = false; // start playback once the device opens
     std::unique_ptr<ghostnote::audio::Player> player_;
+    QTimer aheadTimer_;           // until the song shown is prepared for its first Play
+    bool ahead_ = false;          // player_ was made before the device opened, and waits for it
+    double likelyRate_ = 48000.0; // the last device's, in Hz
     /// Songs prepared for player_ on a worker: only the newest is published
     /// (ADR-0112).
-    ghostnote::app::JobLane<std::shared_ptr<ghostnote::audio::PreparedSong>> preparing_{this};
+    ghostnote::app::JobLane<std::shared_ptr<ghostnote::audio::PreparedSong>> preparing_{
+        this, [this] { tellLoading(); }};
     bool playWhenLoaded_ = false; // start playback once player_ has the document's song
     /// A player made at the device's new rate, its song prepared on a worker
     /// before it takes over from player_.
@@ -785,6 +844,8 @@ private:
     bool playing_ = false;
     bool pendingTestTone_ = false;
     int pendingDrum_ = -1;
+    QVariantList drumKeys_;
+    QVariantList drumMicrophones_;
     bool instrumentAuditioning_ = false;
     bool instrumentSounding_ = false;
     QTimer instrumentAuditionTimer_;
@@ -820,9 +881,19 @@ private:
     SoundPart<ghostnote::audio::SoundBank> soundFont_{this};
     SfzPart guitars_{this};
     SfzPart basses_{this};
+    SfzPart drums_{this};
     QString includedSoundFont_;
     QString includedGuitarSfz_;
     bool loading_ = false; // a sound of the parts, or of Guitar Pro, opening
+    QTimer loadingTimer_;  // while something is read
+    QElapsedTimer loadingSince_;
+    QString loadingText_;
+    double loadingProgress_ = -1.0;
+    /// The instruments opened anew without the samples of a song closed.
+    ghostnote::app::StoppableLane<std::vector<std::shared_ptr<const ghostnote::audio::SfzBank>>>
+        purging_{this};
+    QTimer purgeTimer_;
+    bool purgeDue_ = false; // once playback stops
     bool autoGp_ = false;
     ghostnote::app::StoppableLane<std::shared_ptr<const ghostnote::audio::GpResolution>> gpLane_{
         this, [this] { tellLoading(); }};

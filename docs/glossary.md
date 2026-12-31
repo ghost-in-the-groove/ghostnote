@@ -111,12 +111,15 @@ base speaks one vocabulary. American terms follow MusicXML.
 | bend | bend | `BendCurve` | Points of (percent of the note, cents) |
 | ligado ascendente / descendente | hammer-on / pull-off | `legatoFromPrevious` | Up = hammer-on, down = pull-off |
 | deslizamiento | slide | `SlideIn`, `SlideOut` | |
-| palm mute | palm mute | `palmMute` | `P.M.` |
+| palm mute | palm mute | `palmMute` | `P.M.`, `P.M. 70 %` with part of the palm on (`PalmMute::percent`) |
 | dejar sonar | let ring | `letRing` | |
 | púa abajo / arriba | pick stroke | `PickStroke` | Down / up |
 | estilo de tocar | playing style | `PlayingStyle`, `playingStyleOf()` | How a track's strings are plucked where nothing is written: pick, fingers, slap... `Auto` is the instrument's usual one (ADR-0495) |
+| toque humano | human touch | `Track::humanTouch()`, `Performer`, `PitchTouch` | Plays what is written plain as a person does: with the weight of the metre and the hands, a little loose in time and force, and no two cycles of a vibrato alike. What the score marks stays (ADR-0513) |
+| articulaciones inteligentes | smart articulations | `Track::smartArticulations()`, `DrumPlace` | The player chooses what the score leaves open: where a hi-hat or a snare is struck, which long notes of a guitar shake (ADR-0514) |
 | golpe de la mano | hand stroke | `HandStroke`, `strokeOn()` | What strikes one note: the pick down or up, or a finger (ADR-0495) |
 | variar las notas repetidas | varied takes | `Track::variedTakes()` | Whether a sampled instrument goes round its takes of a note and changes each a little (ADR-0495) |
+| pista doblada | doubled track | `Track::doubled()`, `NoteStrike::player` | Plays other takes than a track on the same library, so that two on one part sound as two players (ADR-0495) |
 | rasgueo | strum | `Strum`, `StrumStyle::Brush` | Down strikes a chord from its lowest string, up from its highest; 0.01 s between strings in playback unless it says how long it takes (ADR-0025, ADR-0478) |
 | arpegio | arpeggio | `StrumStyle::Arpeggio` | A chord whose strings sound one by one, a wavy line beside it (ADR-0478) |
 | rasgueado | rasgueado | `StrumStyle::Rasgueado` | A chord strummed by each finger in turn, "rasg." (ADR-0478) |
@@ -129,6 +132,8 @@ base speaks one vocabulary. American terms follow MusicXML.
 | vibrato con palanca | whammy bar vibrato | `BeatEffects::barVibrato` | Made with the bar, not with the finger (ADR-0478) |
 | redoble cerrado | buzz roll | `BeatEffects::buzzRoll` | A roll whose strokes are not counted, "z" (ADR-0478) |
 | mano (baqueta) | sticking | `Sticking` | The hand a drum stroke is written for, R or L (ADR-0478) |
+| abertura del charles | hi-hat opening | `HatPedal`, `hatPedalOf()`, `setHatPedal()` | Where the pedal of a hi-hat is as a stick strikes it, as MIDI's controller 4: 0 open, 127 shut. It says the stroke the score writes (ADR-0508), and where the pedal goes while the hat rings (ADR-0511) |
+| micros de la batería | kit microphones | `DrumMicrophone`, `KitMicrophone` | A group of microphones a sampled kit was recorded with, close, over it or in the room, and how loud the track has it (ADR-0515) |
 | trémolo de púa | tremolo picking | `BeatEffects::tremoloPicking` | The note struck again and again at that note value (ADR-0025) |
 | nota muerta | dead note | `deadNote` | |
 | nota fantasma | ghost note | `ghost`, `Role::Parenthesis` | Played very softly; its fret number and notehead between parentheses (ADR-0099) |
@@ -181,7 +186,7 @@ base speaks one vocabulary. American terms follow MusicXML.
 | sonido de pista | track sound | `audio::TrackSound` | One track's sound as it plays, made by a sound bank for its instrument (ADR-0043) |
 | preset (de SoundFont) | preset | `SoundFontPreset`, `SoundFont::presetFor()` | One sound of a SoundFont, by bank and program; bank 128 holds drum kits |
 | mezclador | mixer | `Mixer` | |
-| mezcla de pista | track mix | `TrackMix` | Volume (fader position 0..1), pan (-1..1), mute, solo; `Song::audible()` (ADR-0020) |
+| mezcla de pista | track mix | `TrackMix` | Volume (fader position 0..1), pan (-1..1), mute, solo, mono (its two sides as one); `Song::audible()` (ADR-0020) |
 | cambio de mezcla (automatización) | mix change | `MixChange`, `Track::mixChanges()` | The volume or pan of a track changing at a place in the song, at once or gradually to the next change; `TrackMix` holds before the first one (ADR-0191). Also its General MIDI program, at once: a sound change (ADR-0208) |
 | efecto (de mezcla) | mixing effect | `Effect`, `EffectKind` | What changes a track's or the mix's sound after it is played: a kind, its values by parameter and a bypass flag (ADR-0340). Not a note's technique (`NoteEffects`) |
 | ficha de la clase (de efecto) | effect kind facts | `EffectKindFacts`, `effectKindFacts()` | The one row per `EffectKind` in core that says what the kind is whatever its values: where its blocks may stand (`Placement`: a chain and a rig, or a rig only), its `KindWidth`, whether it routes the sound, is made at the source or stands at a rig's input; a test walks every kind against the window's and the audio's own tables (ADR-0466) |
@@ -243,7 +248,8 @@ base speaks one vocabulary. American terms follow MusicXML.
 | envío | send | `TrackSends` | How much of a track goes to the reverb or delay bus, 0 to 1; the gain is the level squared (ADR-0340) |
 | máster | master | `Bus::Master` | The chain on the whole mix, before the soft limiter; the metronome's clicks go past it (ADR-0340) |
 | rig incluido | built-in rig | `BuiltinRig` | One of the six rigs that come with the program (clean, crunch, lead, metal, bass, acoustic), each with four macros (gain, tone, ambience, level) and a snapshot or two; `rig-load <track> builtin:<name>` copies one into a track, `rig-replace` puts one in place of a track's rig keeping its identifier, and each carries a style tag (clean, crunch, lead, metal, bass, acoustic) and a gain tag (low, medium, high) for the rig browser (ADR-0437, ADR-0441) |
-| gabinete incluido | built-in cabinet | `BuiltinCabinet` | One of the designed impulse responses that come with the program (1x12, 2x12, 4x12 closed and open, a bass 4x10); a song names it by `"builtin"` and does not carry its bytes (ADR-0436) |
+| gabinete incluido | built-in cabinet | `BuiltinCabinet` | One of the impulse responses that come with the program, seven designed (1x12, 2x12, 4x12 closed and open, a bass 4x10) and thirteen measured; a song names it by `"builtin"` and does not carry its bytes (ADR-0436, ADR-0521) |
+| captura incluida | built-in capture | `BuiltinCapture` | One of the captures of amplifiers and pedals that come with the program, a file beside it; a song names it by `"builtin"` as it does a built-in cabinet (ADR-0521) |
 | macro (de un efecto) | effect macro | `core::Macro` | One of up to four knobs on an effect's card that move several of its parameters together, each within a range its kind's table gives; keeps no value, its position is read from its lead parameter (ADR-0417) |
 | cara (de un efecto) | face | `EffectFace.qml` | What an effect shows without its full view: its drawing and the controls that fit, in the chain and the inspector, or its macros on a rig's card (ADR-0413, ADR-0484) |
 | disposición de los paneles | panel layout | `PanelLayout` | Where each panel docks, which one each edge shows and which are in a window of their own (ADR-0421) |

@@ -4,6 +4,7 @@
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/fraction.hpp>
 #include <ghostnote/core/midi.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/signature.hpp>
 
 #include <algorithm>
@@ -255,6 +256,7 @@ dynamicsLaneGeometry(const PlayedTime& time, std::size_t caretTrack, const core:
 
     // 1. Velocity stalks: binary-search sequence.notes() for attacks in [fromSeq, toSeq).
     const std::vector<audio::PlayedNote>& notes = sequence.notes();
+    const bool drums = song.track(caretTrack).instrument().kind == core::InstrumentKind::Percussion;
     if (!notes.empty()) {
         const auto beginIt =
             std::ranges::lower_bound(notes, fromSeq, {}, &audio::PlayedNote::start);
@@ -277,6 +279,8 @@ dynamicsLaneGeometry(const PlayedTime& time, std::size_t caretTrack, const core:
                 .beat = note.beat,
                 .note = note.note,
             };
+            const int stroke = drums ? note.strikeKey() : 0;
+            const bool hat = core::drumOnPedal(stroke);
             const bool isCaret = note.track == caret.track && note.staff == caret.staff &&
                                  writtenMeasure == caret.measure && note.voice == caret.voice &&
                                  note.beat == caret.beat;
@@ -304,6 +308,13 @@ dynamicsLaneGeometry(const PlayedTime& time, std::size_t caretTrack, const core:
                 .ghostNote = resolved.effects != nullptr ? resolved.effects->ghost : false,
                 .atCaret = isCaret,
                 .selected = isSelected,
+                .hatPedal =
+                    static_cast<std::int8_t>(!hat                 ? -1
+                                             : note.hatPedal >= 0 ? note.hatPedal
+                                                                  : core::hatPedalOf(stroke)),
+                .hatSaid = note.hatPedal >= 0,
+                .hatTo = static_cast<std::int8_t>(note.hatPedalTo()),
+                .end = static_cast<float>(time.x(note.end)),
             });
         }
     }
@@ -585,6 +596,20 @@ dynamicsLaneGeometry(const PlayedTime& time, std::size_t caretTrack, const core:
     });
 
     return geometry;
+}
+
+void showHatOpenings(DynamicsLaneGeometry& geometry) {
+    geometry.marks.clear();
+    geometry.hairpins.clear();
+    std::erase_if(geometry.stalks, [](const VelocityStalk& stalk) { return stalk.hatPedal < 0; });
+    for (VelocityStalk& stalk : geometry.stalks) {
+        stalk.velocity = hatOpeningFrom(stalk.hatPedal);
+        stalk.accent = core::Accent::None;
+        stalk.velocityOverride = {}; // its head says whether the pedal is the note's own
+        if (stalk.hatSaid) {
+            stalk.velocityOverride.mode = core::VelocityMode::Value;
+        }
+    }
 }
 
 std::optional<std::size_t> hitVelocityStalk(std::span<const VelocityStalk> stalks, double x,

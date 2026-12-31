@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "track_engine.hpp"
 
+#include <ghostnote/audio/sfz_bank.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/mix_changes.hpp>
+#include <ghostnote/core/performer.hpp>
+#include <ghostnote/core/song.hpp>
 
 #include "effect_processor.hpp"
 #include "program_set.hpp"
+#include "string_gestures.hpp"
 
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <limits>
+#include <map>
 #include <utility>
 
 namespace ghostnote::audio::detail {
@@ -34,9 +40,10 @@ std::optional<int> EngineTrack::seat(std::int64_t frame) noexcept {
     aheadEnd = static_cast<std::size_t>(
         std::ranges::lower_bound(ahead, next, {}, &AheadStrike::event) - ahead.begin());
     aheadNext = aheadEnd;
-    while (aheadNext > 0 && ahead[aheadNext - 1].bar >= frame) {
+    while (aheadNext > 0 && ahead[aheadNext - 1].latest >= frame) {
         --aheadNext;
     }
+    seated = frame;
     if (programs.empty()) {
         return std::nullopt;
     }
@@ -102,25 +109,38 @@ std::int64_t latencyOf(const core::Track& track, double sampleRate, bool exporti
 
 namespace {
 
-// The strikes of each track before the bar line of their note's measure, by
-// the place of their event in `events`. A note over by the bar line is not
-// one: a start there has nothing of it to play.
+// The strikes of each track before they are due, by the place of their event in
+// `events`. A note over by then is not one: a start there has nothing of it to
+// play.
 std::vector<std::vector<AheadStrike>>
-strikesAhead(const Sequence& sequence, const std::vector<std::vector<FrameEvent>>& events,
-             double rate) {
+strikesAhead(const core::Song& song, const Sequence& sequence,
+             const std::vector<std::vector<FrameEvent>>& events, double rate) {
     std::vector<std::vector<AheadStrike>> ahead(events.size());
-    for (const PlayedNote& note : sequence.notes()) {
-        const double bar = sequence.measures()[note.pass].start;
-        if (note.start >= bar || note.end <= bar || !note.struck) {
+    for (std::size_t i = 0; i < sequence.notes().size(); ++i) {
+        const PlayedNote& note = sequence.notes()[i];
+        const double due = sequence.dueAt(i);
+        if (note.start >= due || note.end <= due) {
             continue;
         }
+        const core::Track& track = song.track(note.track);
+        const bool grace =
+            note.grace != 0 && track.humanTouch() &&
+            track.instrument().kind == core::InstrumentKind::Percussion &&
+            core::isFlam(
+                track.staff(note.staff).measure(note.measure).voices[note.voice].beats[note.beat]);
         const std::vector<FrameEvent>& of = events[note.track];
         const std::int64_t frame = std::llround(note.start * rate);
         for (std::size_t at = firstAt(of, frame); at < of.size() && of[at].frame == frame; ++at) {
-            if (of[at].kind == EventKind::NoteOn && of[at].note.key == note.strikeKey() &&
-                of[at].note.string == note.string &&
-                of[at].note.staff == static_cast<std::uint8_t>(note.staff & 127U)) {
-                ahead[note.track].push_back({.bar = std::llround(bar * rate), .event = at});
+            // A joined note goes on with the voice, and so the key, of the one it joins.
+            const bool own = note.struck ? of[at].kind == EventKind::NoteOn &&
+                                               of[at].note.key == note.strikeKey()
+                                         : of[at].kind == EventKind::Legato;
+            if (own &&
+                of[at].note.string == (note.drumArticulation != 0 ? note.kitKey() : note.string) &&
+                (note.hatPedal >= 0 ||
+                 of[at].note.staff == static_cast<std::uint8_t>(note.staff & 127U))) {
+                ahead[note.track].push_back(
+                    {.due = std::llround(due * rate), .event = at, .grace = grace});
                 break;
             }
         }
@@ -130,8 +150,115 @@ strikesAhead(const Sequence& sequence, const std::vector<std::vector<FrameEvent>
         // Two notes on no string share a key, and its strike.
         const auto same = std::ranges::unique(track, {}, &AheadStrike::event);
         track.erase(same.begin(), same.end());
+        std::int64_t latest = 0;
+        for (AheadStrike& strike : track) {
+            strike.latest = latest = std::max(latest, strike.due);
+        }
     }
     return ahead;
+}
+
+// Moves the strikes `sound` starts before their time to where they start, each
+// of them then an AheadStrike, and with them the ends of the notes that end
+// where they are written. A strike keeps clear of the last note its string
+// starts: it begins that much later, never after its time.
+void startEarly(std::vector<FrameEvent>& events, std::vector<AheadStrike>& ahead,
+                const TrackSound& sound) {
+    std::vector<std::int64_t> leads(events.size(), 0);
+    std::map<std::pair<int, int>, std::int64_t> struck; // the last start on each staff's string
+    std::map<std::int64_t, std::int64_t> early;         // the longest lead at each time
+    for (std::size_t i = 0; i < events.size(); ++i) {
+        const FrameEvent& event = events[i];
+        if (event.kind != EventKind::NoteOn && event.kind != EventKind::Legato) {
+            continue;
+        }
+        const auto [last, first] = struck.try_emplace({event.note.staff, event.note.string},
+                                                      std::numeric_limits<std::int64_t>::min() / 2);
+        const std::int64_t room = event.frame - last->second;
+        last->second = event.frame;
+        if (event.kind != EventKind::NoteOn || room <= 0) {
+            continue;
+        }
+        leads[i] = std::min({sound.leadOf(event.note), room,
+                             std::int64_t{std::numeric_limits<std::int16_t>::max()}});
+        if (leads[i] > 0) {
+            std::int64_t& longest = early[event.frame];
+            longest = std::max(longest, leads[i]);
+        }
+    }
+    if (early.empty()) {
+        return;
+    }
+    std::map<std::pair<int, int>, std::int64_t> began; // when each note was struck
+    for (std::size_t i = 0; i < events.size(); ++i) {
+        const FrameEvent& event = events[i];
+        const std::pair<int, int> note{event.note.key, event.note.id};
+        if (event.kind == EventKind::NoteOn) {
+            began[note] = event.frame;
+        } else if (const auto next = early.find(event.frame);
+                   event.kind == EventKind::NoteOff && next != early.end()) {
+            const auto start = began.find(note);
+            leads[i] =
+                start == began.end() ? 0 : std::min(next->second, event.frame - start->second);
+        }
+    }
+    struct Placed {
+        FrameEvent event;
+        std::int64_t due = -1; // of an AheadStrike...
+        bool grace = false;    // ...and whether it is of a flam
+    };
+    std::vector<Placed> placed;
+    placed.reserve(events.size());
+    for (std::size_t i = 0; i < events.size(); ++i) {
+        placed.push_back({.event = events[i]});
+        if (leads[i] > 0) {
+            placed[i].event.frame -= leads[i];
+            placed[i].event.cents = static_cast<std::int16_t>(leads[i]);
+            placed[i].due = events[i].kind == EventKind::NoteOn ? events[i].frame : -1;
+        }
+    }
+    for (const AheadStrike& strike : ahead) {
+        placed[strike.event].due = std::max(placed[strike.event].due, strike.due);
+        placed[strike.event].grace = strike.grace;
+    }
+    std::ranges::stable_sort(placed, {}, [](const Placed& p) { return p.event.frame; });
+    ahead.clear();
+    std::int64_t latest = 0;
+    for (std::size_t i = 0; i < placed.size(); ++i) {
+        events[i] = placed[i].event;
+        if (placed[i].due >= 0) {
+            latest = std::max(latest, placed[i].due);
+            ahead.push_back(
+                {.due = placed[i].due, .latest = latest, .event = i, .grace = placed[i].grace});
+        }
+    }
+}
+
+// Whether two instruments play the samples of one library: guitars, basses and kits
+// are given one each, whatever their programs.
+bool shareLibrary(const core::Instrument& one, const core::Instrument& other) noexcept {
+    for (const SfzTracks tracks : {SfzTracks::Percussion, SfzTracks::Guitars, SfzTracks::Basses}) {
+        if (sfzPlays(tracks, one) || sfzPlays(tracks, other)) {
+            return sfzPlays(tracks, one) && sfzPlays(tracks, other);
+        }
+    }
+    return one.midiProgram == other.midiProgram;
+}
+
+// NoteStrike::player of track `t`: 0 unless it is a doubled one. By the song and not
+// by what sounds, so that a stem and a solo play the takes of the mix.
+std::uint8_t playerOf(const core::Song& song, std::size_t t) noexcept {
+    const core::Track& track = song.track(t);
+    if (!track.doubled()) {
+        return 0;
+    }
+    unsigned before = 0;
+    for (std::size_t other = 0; other < t; ++other) {
+        const core::Track& earlier = song.track(other);
+        before +=
+            earlier.doubled() && shareLibrary(earlier.instrument(), track.instrument()) ? 1U : 0U;
+    }
+    return static_cast<std::uint8_t>(1U + (before % 3U));
 }
 
 } // namespace
@@ -143,7 +270,29 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
     const std::size_t tracks = song.trackCount();
     // The metronome's events are the last list (Sequence::metronomeTrack()).
     auto events = eventsByTrack(sequence, tracks + 1, rate, options.only);
-    auto ahead = strikesAhead(sequence, events, rate);
+    std::vector<std::shared_ptr<TrackSound>> sounds(tracks);
+    for (std::size_t t = 0; t < tracks; ++t) {
+        if (events[t].empty()) {
+            // Nothing to play: no sound is made for it (a SoundFont preset or
+            // an SFZ instrument nothing plays is not loaded), and it is
+            // silent in the mix.
+            continue;
+        }
+        const core::Instrument& instrument = song.track(t).instrument();
+        sounds[t] =
+            soundOf(t, instrument,
+                    programsOf(instrument, sequence.mixPoints(t, core::MixParameter::Program)));
+        dragSlides(song, sequence, t, events[t], *sounds[t], rate);
+    }
+    prepareStringGestures(song, sequence, events, rate);
+    joinStrokes(song, sequence, events, sounds, rate);
+    for (std::size_t t = 0; t < tracks; ++t) {
+        const std::uint8_t player = playerOf(song, t);
+        for (FrameEvent& event : events[t]) {
+            event.note.player = player & 3U;
+        }
+    }
+    auto ahead = strikesAhead(song, sequence, events, rate);
     EngineTracks made{.headroom = headroom(sequence, tracks),
                       .endFrame = std::llround(sequence.duration() * rate)};
     made.tracks.reserve(tracks + 1);
@@ -155,17 +304,15 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
         made.tracks.push_back(std::move(track));
     };
     for (std::size_t t = 0; t < tracks; ++t) {
-        if (events[t].empty()) {
-            // Nothing to play: no sound is made for it (a SoundFont preset or
-            // an SFZ instrument nothing plays is not loaded), and it is
-            // silent in the mix.
+        if (sounds[t] == nullptr) {
             continue;
         }
         const core::Track& track = song.track(t);
         const core::Instrument& instrument = track.instrument();
         const std::span<const MixPoint> changes =
             sequence.mixPoints(t, core::MixParameter::Program);
-        std::shared_ptr<TrackSound> sound = soundOf(t, instrument, programsOf(instrument, changes));
+        std::shared_ptr<TrackSound> sound = std::move(sounds[t]);
+        startEarly(events[t], ahead[t], *sound);
         KeptEffects effects = keep ? keep(t, *sound) : KeptEffects{};
         const std::int64_t early = latencyOf(track, rate, options.exporting, options.captures);
         // Each rig it plays (ADR-0432), kept or made anew, its level from the
@@ -230,7 +377,8 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
              .programs = ProgramChanges(instrument.midiProgram, changes, rate),
              .curve = MixCurve::of(sequence, t),
              .rigs = std::move(rigs),
-             .chain = std::move(effects.chain)});
+             .chain = std::move(effects.chain),
+             .width = track.mix().mono ? 0.0f : 1.0f});
     }
     if (!events[tracks].empty()) {
         add({.index = tracks,

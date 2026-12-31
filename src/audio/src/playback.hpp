@@ -28,8 +28,11 @@ namespace ghostnote::audio::detail {
 struct FrameEvent {
     std::int64_t frame = 0;
     float glide = 0.0f;
-    std::int16_t cents = 0;
-    NoteStrike note{}; ///< as NoteEvent's; a Program event's key is the program
+    std::int16_t cents = 0; ///< of a NoteOn or a NoteOff: how many frames early it comes
+    /// As NoteEvent's; a Program event's key is the program. With slideJoin, a
+    /// Pitch event is the finger dragging the note to that fret, or with
+    /// slideOut too, sliding off it that way.
+    NoteStrike note{};
     EventKind kind = EventKind::NoteOn;
 };
 
@@ -329,8 +332,10 @@ public:
             return;
         }
         if (event.kind == EventKind::NoteOn) {
-            held_.takeString(event.note, event.frame, [](NoteRef) {});
-            held_.add(event.note, event.frame, {.cents = 0, .program = program_});
+            held_.takeString(event.note, event.frame, [](const auto&) {});
+            NoteStrike again = event.note;
+            again.slideJoin = false; // struck again, it is not slid into again
+            held_.add(again, event.frame, {.cents = 0, .program = program_});
             return;
         }
         if (event.kind == EventKind::NoteOff) {
@@ -338,8 +343,13 @@ public:
             return;
         }
         if (auto* const held = held_.find(event.note)) {
+            if (event.kind == EventKind::Pedal) {
+                held->note.setHatPedal(event.note.hatPedal());
+                return;
+            }
             if (event.kind == EventKind::Legato) {
                 held->note.velocity = event.note.velocity;
+                held->note.written = event.note.written;
             }
             held->value.cents = event.cents; // where it glides to: reached at once when struck
         }
@@ -387,24 +397,48 @@ private:
            event.note.key == note.key;
 }
 
-/// Tells `synth`, which has the calls of a TrackSound, what `event` is about.
+/// How many frames before its time `event` comes, a strike or a release moved
+/// for a sound that starts notes early (TrackSound::leadOf()).
+[[nodiscard]] inline std::int64_t aheadOf(const FrameEvent& event) noexcept {
+    return event.kind == EventKind::NoteOn || event.kind == EventKind::NoteOff ? event.cents : 0;
+}
+
+/// Tells `synth`, which has the calls of a TrackSound, what `event` is about:
+/// at its frame, or at `now` when that is later, as after a seek.
 template <typename Sound>
-void tell(Sound& synth, const FrameEvent& event) {
+void tell(Sound& synth, const FrameEvent& event,
+          std::int64_t now = std::numeric_limits<std::int64_t>::min()) {
     switch (event.kind) {
     case EventKind::NoteOn:
-        synth.noteOn(event.note);
+        if (const auto ahead = event.frame + aheadOf(event) - std::max(event.frame, now);
+            ahead > 0) {
+            synth.noteOnAhead(event.note, ahead);
+        } else {
+            synth.noteOn(event.note);
+        }
         break;
     case EventKind::NoteOff:
-        synth.noteOff(event.note);
+        if (aheadOf(event) > 0) {
+            synth.noteOffAhead(event.note);
+        } else {
+            synth.noteOff(event.note);
+        }
         break;
     case EventKind::Legato:
         synth.legato(event.note, event.cents);
         break;
     case EventKind::Pitch:
-        synth.glide(event.note, event.cents, static_cast<double>(event.glide));
+        if (event.note.slideJoin && event.frame >= now) {
+            synth.drag(event.note, event.cents);
+        } else {
+            synth.glide(event.note, event.cents, static_cast<double>(event.glide));
+        }
         break;
     case EventKind::Program:
         synth.changeProgram(event.note.key);
+        break;
+    case EventKind::Pedal:
+        synth.pedal(event.note, event.note.hatPedal());
         break;
     }
 }
@@ -448,6 +482,22 @@ void playTrack(Sound& synth, std::span<const FrameEvent> events, std::size_t& ne
         return sample;
     }
     return std::copysign(kKnee + kRoom * std::tanh((magnitude - kKnee) / kRoom), sample);
+}
+
+/// Tells `sound`, made for this, all the `events` a track plays, so that its bank
+/// has every sample that may take, wherever playback starts and whatever its
+/// turns and chance pick (SoundChoice::asPlayed, ADR-0512).
+inline void rehearse(TrackSound& sound, std::span<const FrameEvent> events) {
+    sound.rehearse();
+    for (const FrameEvent& event : events) {
+        if (event.kind == EventKind::NoteOn && event.note.slideJoin) {
+            NoteStrike again = event.note; // as HeldNotes strikes it, once it is slid into
+            again.slideJoin = false;
+            sound.noteOn(again);
+        }
+        tell(sound, event);
+    }
+    sound.goLive();
 }
 
 } // namespace ghostnote::audio::detail

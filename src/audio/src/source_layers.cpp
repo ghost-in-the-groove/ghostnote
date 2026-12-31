@@ -567,7 +567,7 @@ void LayeredSound::noteOn(NoteStrike note) noexcept {
     if (!validKey(note.key)) {
         return;
     }
-    held_.takeString(note, frame_, [](NoteRef) {}); // each member's sound ends them itself
+    held_.takeString(note, frame_, [](const auto&) {}); // each member's sound ends them itself
     const auto& held = held_.add(note, frame_, {.start = frame_});
     for (Member& m : members_) {
         if (m.awake) {
@@ -583,13 +583,15 @@ void LayeredSound::noteOff(NoteRef note) noexcept {
     held_.drop(note);
     for (const Member& m : members_) {
         if (const int struck = note.key + m.shift; m.awake && validKey(struck)) {
-            m.sound->noteOff({struck, note.id});
+            NoteRef own = note;
+            own.key = struck;
+            m.sound->noteOff(own);
         }
     }
 }
 
 void LayeredSound::takeString(NoteStrike next) noexcept {
-    held_.takeString(next, frame_, [](NoteRef) {});
+    held_.takeString(next, frame_, [](const auto&) {});
     for (const Member& m : members_) {
         m.sound->takeString(next);
     }
@@ -621,6 +623,14 @@ void LayeredSound::glide(NoteRef note, double cents, double seconds) noexcept {
     }
 }
 
+void LayeredSound::pedal(NoteRef note, int pedal) noexcept {
+    for (const Member& m : members_) {
+        if (m.awake) {
+            m.sound->pedal(NoteRef(note.key + m.shift, note.id), pedal);
+        }
+    }
+}
+
 void LayeredSound::legato(NoteStrike note, double cents) noexcept {
     if (!validKey(note.key) || !std::isfinite(cents)) {
         return;
@@ -630,6 +640,7 @@ void LayeredSound::legato(NoteStrike note, double cents) noexcept {
         held = &held_.add(note, frame_); // joined to one struck before a seek
     }
     held->note.velocity = note.velocity;
+    held->note.written = note.written;
     held->value = {.from = cents, .to = cents, .start = frame_};
     const double toStep = static_cast<double>(stepEnd_ - frame_) / rate_;
     for (const Member& m : members_) {
@@ -880,6 +891,25 @@ void LayeredSound::render(std::span<float> out) noexcept {
 void LayeredSound::setLevel(float gain) noexcept {
     for (const Member& m : members_) {
         m.sound->setLevel(gain);
+    }
+}
+
+void LayeredSound::rehearse() {
+    for (Member& m : members_) {
+        m.awake = true; // it plays the notes of wherever its rig is on
+        m.sound->rehearse();
+    }
+}
+
+void LayeredSound::goLive() noexcept {
+    for (const Member& m : members_) {
+        m.sound->goLive();
+    }
+}
+
+void LayeredSound::setMicrophones(std::span<const core::DrumMicrophone> levels) noexcept {
+    for (const Member& m : members_) {
+        m.sound->setMicrophones(levels);
     }
 }
 

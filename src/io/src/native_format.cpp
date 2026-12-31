@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/asset.hpp>
-#include <ghostnote/core/builtin_cabinets.hpp>
+#include <ghostnote/core/builtin_captures.hpp>
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_effects.hpp>
@@ -312,7 +312,7 @@ public:
     [[nodiscard]] std::vector<AssetRef> assets() const {
         std::vector<AssetRef> carried;
         for (const AssetRef& asset : assets_) {
-            if (!asset->missing() && !builtinCabinetOf(*asset)) {
+            if (!asset->missing() && builtinNameOf(*asset).empty()) {
                 carried.push_back(asset);
             }
         }
@@ -640,10 +640,8 @@ private:
             const AssetAbout& about = asset->about();
             out_.beginObject();
             text("hash", hexOf(asset->hash()));
-            if (const std::optional<std::size_t> builtin = builtinCabinetOf(*asset)) {
-                // It comes with the program: named, not carried (ADR-0436).
-                text("builtin", builtinCabinets()[*builtin].name);
-            }
+            // One that comes with the program is named, not carried (ADR-0436).
+            textIfAny("builtin", builtinNameOf(*asset));
             text("kind", nameOf(about.kind));
             text("type", about.extension);
             textIfAny("name", about.name);
@@ -1012,6 +1010,17 @@ private:
             out_.endObject();
         }
         out_.endArray();
+        if (!kit.microphones.empty()) {
+            out_.key("microphones");
+            out_.beginArray();
+            for (const auto& microphone : kit.microphones) {
+                out_.beginObject();
+                integer("controller", microphone.controller);
+                integer("level", microphone.level);
+                out_.endObject();
+            }
+            out_.endArray();
+        }
         out_.endObject();
     }
     void track(const Track& value) {
@@ -1023,7 +1032,10 @@ private:
         if (value.playingStyle() != PlayingStyle::Auto) {
             text("playingStyle", nameOf(value.playingStyle())); // ADR-0495
         }
-        flag("steadyTakes", !value.variedTakes()); // ADR-0495
+        flag("steadyTakes", !value.variedTakes());              // ADR-0495
+        flag("doubled", value.doubled());                       // ADR-0495
+        flag("humanTouch", value.humanTouch());                 // ADR-0513
+        flag("smartArticulations", value.smartArticulations()); // ADR-0514
         const Instrument& instrument = value.instrument();
         out_.key("instrument");
         out_.beginObject();
@@ -1063,6 +1075,7 @@ private:
             }
             flag("mute", mix.mute);
             flag("solo", mix.solo);
+            flag("mono", mix.mono);
             out_.endObject();
         }
         mixChanges(value.mixChanges());
@@ -1323,6 +1336,9 @@ private:
         enumIfNot("slideOut", fx.slideOut, SlideOut::None);
         enumIfNot("vibrato", fx.vibrato, Vibrato::None);
         flag("palmMute", fx.palmMute);
+        if (fx.palmMute.partial()) {
+            integer("palmMutePercent", fx.palmMute.percent);
+        }
         flag("deadNote", fx.deadNote);
         flag("ghost", fx.ghost);
         flag("letRing", fx.letRing);
@@ -1334,6 +1350,12 @@ private:
         enumIfNot("fingering", fx.fingering, Finger::None);
         enumIfNot("pluck", fx.pluck, Finger::None);
         enumIfNot("sticking", fx.sticking, Sticking::None);
+        if (fx.hatPedal.isSet()) {
+            integer("hatPedal", fx.hatPedal.value);
+            if (fx.hatPedal.moves()) {
+                integer("hatPedalTo", fx.hatPedal.to);
+            }
+        }
         enumIfNot("dynamic", fx.dynamic, Dynamic::MF);
         if (fx.velocity.isCustom()) {
             out_.key("velocity");
@@ -2028,6 +2050,21 @@ private:
                                  .solo = flag(item, "solo")};
             });
         }
+        if (auto* microphones = optionalArray(object, "microphones")) {
+            forEach(microphones, [&](std::size_t, yyjson_val* item) {
+                if (!yyjson_is_obj(item)) {
+                    fail("expected a kit's microphones");
+                }
+                const core::DrumMicrophone read{
+                    .controller = static_cast<int>(integer(item, "controller", 0, 127)),
+                    .level = static_cast<int>(integer(item, "level", 0, 127))};
+                if (!kit.microphones.empty() &&
+                    kit.microphones.back().controller >= read.controller) {
+                    fail("a kit's microphones out of order");
+                }
+                kit.microphones.push_back(read);
+            });
+        }
         return kit;
     }
     void readTrack(yyjson_val* object, Song& song) {
@@ -2077,6 +2114,7 @@ private:
             mix.pan = optionalNumberIn(mixJson, "pan", -1.0, 1.0).value_or(mix.pan);
             mix.mute = flag(mixJson, "mute");
             mix.solo = flag(mixJson, "solo");
+            mix.mono = flag(mixJson, "mono");
         }
 
         yyjson_val* stavesJson = requiredArray(object, "staves");
@@ -2118,8 +2156,14 @@ private:
             if (colour) {
                 track.setColour(*colour);
             }
-            track.setPlayingStyle(enumValue(object, "playingStyle", PlayingStyle::Auto));
+            // Trial builds saved the human touch of drums as the style "drummer".
+            const bool drummer = optionalText(object, "playingStyle") == "drummer";
+            track.setPlayingStyle(drummer ? PlayingStyle::Auto
+                                          : enumValue(object, "playingStyle", PlayingStyle::Auto));
             track.setVariedTakes(!flag(object, "steadyTakes"));
+            track.setDoubled(flag(object, "doubled"));
+            track.setHumanTouch(drummer || flag(object, "humanTouch"));
+            track.setSmartArticulations(flag(object, "smartArticulations"));
             return song.addTrack(std::move(track));
         });
 
@@ -2593,9 +2637,9 @@ private:
         }
         file.asset = readFile(hash, file);
         if (!file.asset) {
-            // A cabinet that comes with the program is known by its hash
-            // whatever the list says of it.
-            file.asset = builtinCabinetWithHash(hash);
+            // A file that comes with the program is known by its hash whatever
+            // the list says of it.
+            file.asset = builtinFileWithHash(hash);
             if (file.asset && file.listed && file.builtin.empty()) {
                 file.asset = file.asset->withAbout(file.about);
             }
@@ -2618,22 +2662,25 @@ private:
             file.why = lossOf(reason, std::move(args));
             return nullptr;
         };
-        // A cabinet that comes with the program is not in the archive: this
+        // A file that comes with the program is not in the archive: this
         // version's own copy, if it has one by that name and those bytes.
         if (!file.builtin.empty()) {
-            const std::optional<std::size_t> place = findBuiltinCabinet(file.builtin);
-            if (!place) {
-                return failure("the file {} could not be read (the built-in cabinet {} is not in "
+            std::shared_ptr<const Asset> own = builtinFile(file.builtin);
+            if (!own) {
+                return failure("the file {} could not be read (the built-in file {} is not in "
                                "this version): it is kept in the "
                                "song by its name and hash, and the sound goes past it",
                                {file.builtin});
             }
-            std::shared_ptr<const Asset> own = builtinCabinetAsset(*place);
             if (own->hash() != hash) {
-                return failure("the file {} could not be read (the built-in cabinet {} is not the "
+                return failure("the file {} could not be read (the built-in file {} is not the "
                                "one it was): it is kept in the "
                                "song by its name and hash, and the sound goes past it",
                                {file.builtin});
+            }
+            if (own->missing()) {
+                return failure("the file {} could not be read (missing): it is kept in the "
+                               "song by its name and hash, and the sound goes past it");
             }
             return own;
         }
@@ -3638,7 +3685,14 @@ private:
             const std::string_view key = keyOf(keyVal);
             yyjson_val* val = yyjson_obj_iter_get_val(keyVal);
             if (key == "palmMute") {
-                fx.palmMute = boolValue(val, "palmMute");
+                // Its percent, when it says one, may have come before.
+                fx.palmMute = !boolValue(val, "palmMute") ? core::PalmMute{}
+                              : fx.palmMute               ? fx.palmMute
+                                                          : core::PalmMute(true);
+            } else if (key == "palmMutePercent") {
+                Scope scope(*this, "palmMutePercent");
+                fx.palmMute = core::PalmMute::of(
+                    static_cast<int>(integerValue(val, 1, core::PalmMute::kWhole)));
             } else if (key == "legatoFromPrevious") {
                 fx.legatoFromPrevious = boolValue(val, "legatoFromPrevious");
             } else if (key == "tiedFromPrevious") {
@@ -3673,6 +3727,12 @@ private:
                 fx.pluck = enumValueOf<Finger>(val, "pluck");
             } else if (key == "sticking") {
                 fx.sticking = enumValueOf<Sticking>(val, "sticking");
+            } else if (key == "hatPedal") {
+                Scope scope(*this, "hatPedal");
+                fx.hatPedal.value = static_cast<std::int8_t>(integerValue(val, 0, kMidiMax));
+            } else if (key == "hatPedalTo") {
+                Scope scope(*this, "hatPedalTo");
+                fx.hatPedal.to = static_cast<std::int8_t>(integerValue(val, 0, kMidiMax));
             } else if (key == "dynamic") {
                 fx.dynamic = enumValueOf<Dynamic>(val, "dynamic");
             } else if (key == "harmonic") {

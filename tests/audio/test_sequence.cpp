@@ -843,6 +843,24 @@ TEST_CASE("Sequence: the sustain pedal holds the notes of its track until it com
     CHECK_THAT(endOf(57), WithinAbs(3.0, kEpsilon));
     CHECK_THAT(endOf(65), WithinAbs(4.0, kEpsilon));
     CHECK_THAT(endOf(71), WithinAbs(0.5, kEpsilon));
+    // Which notes were struck with it down (ADR-0516), as every sound is told.
+    const auto struckUnderIt = [](const Sequence& played, std::size_t track) {
+        std::vector<int> keys;
+        for (const NoteEvent& event : played.trackEvents(track)) {
+            if (event.kind == EventKind::NoteOn && event.note.sustained) {
+                keys.push_back(event.note.key);
+            }
+        }
+        std::ranges::sort(keys);
+        return keys;
+    };
+    CHECK(struckUnderIt(sequence, 0) == std::vector<int>{57, 60, 62, 64});
+    CHECK(struckUnderIt(sequence, 1).empty());
+    // F4 played a little early, 10 ms, is still struck as the pedal comes up.
+    Song early = song;
+    early.track(0).staff(0).measure(1).voices[0].beats[1].notes[0].effects.timing = {.startOffset =
+                                                                                         -10};
+    CHECK(struckUnderIt(Sequence(early), 0) == std::vector<int>{57, 60, 62, 64});
 
     // |: 0 :| 1: the pedal comes up where the repeat goes back and goes down
     // again with the measure; the second time it goes on into measure 1.
@@ -1050,12 +1068,48 @@ TEST_CASE("Sequence: a bend follows its curve over the note", "[audio][sequence]
                                                      {.position = 100, .cents = 0}});
     const Sequence sequence(song);
     // Up a whole tone over half the note and held; bent a semitone before the
-    // attack, held half the note and released; dipped and back.
-    CHECK(eventsOf(sequence) == std::vector<Event>{on(0.0, 57), pitch(0.0, 57, 200, 0.5),
-                                                   off(1.0, 57), on(1.0, 57), pitch(1.0, 57, 100),
-                                                   pitch(1.25, 57, 0, 0.25), off(1.5, 57),
-                                                   on(1.5, 57), pitch(1.5, 57, -200, 0.25),
-                                                   pitch(1.75, 57, 0, 0.25), off(2.0, 57)});
+    // attack, held half the note and released.
+    std::vector<Event> events = eventsOf(sequence);
+    const auto dip = std::ranges::find(events, on(1.5, 57));
+    REQUIRE(dip != events.end());
+    CHECK(std::vector<Event>(events.begin(), dip) ==
+          std::vector<Event>{on(0.0, 57), pitch(0.0, 57, 200, 0.5), off(1.0, 57), on(1.0, 57),
+                             pitch(1.0, 57, 100), pitch(1.25, 57, 0, 0.25), off(1.5, 57)});
+    // Dipped and back, as a hand does it: from rest it sets off a little late.
+    CHECK((dip + 1)->time > 1.52);
+    const auto low = std::ranges::min_element(events, {}, &Event::cents);
+    CHECK(low->cents == -200);
+    CHECK(std::abs(low->time + low->glide - 1.75) < 1e-6);
+    const Event& back = events[events.size() - 2];
+    CHECK(back.cents == 0);
+    CHECK(std::abs(back.time + back.glide - 2.0) < 1e-6);
+    CHECK(events.back() == off(2.0, 57));
+    // The sampler is told which pitches are the bar's.
+    for (const NoteEvent& event : sequence.events()) {
+        CHECK(event.note.barred == (event.kind == EventKind::Pitch && event.time > 1.5));
+    }
+}
+
+TEST_CASE("Sequence: the whammy bar takes each string of a chord as far as it gives, where the "
+          "guitarist chooses",
+          "[audio][sequence][pitch]") {
+    Song song = guitarSong(1);
+    voice(song, 0) = {beat(NoteValue::Whole, {fretted(song, 1, 0), fretted(song, 6, 0)})};
+    voice(song, 0)[0].effects.whammyBar =
+        BendCurve({{.position = 0, .cents = 0}, {.position = 100, .cents = -500}});
+    const auto lowest = [&](int key) {
+        int cents = 0;
+        for (const Event& event : eventsOf(Sequence(song))) {
+            cents = event.key == key ? std::min(cents, event.cents) : cents;
+        }
+        return cents;
+    };
+    CHECK(lowest(64) == -500);
+    CHECK(lowest(40) == -500);
+    song.track(0).setSmartArticulations(true);
+    CHECK(lowest(64) > -160);
+    CHECK(lowest(64) < -120);
+    CHECK(lowest(40) == -500);
 }
 
 TEST_CASE("Sequence: slides glide into, between and off notes", "[audio][sequence][pitch]") {
@@ -1109,7 +1163,7 @@ TEST_CASE("Sequence: a tied note ends as its last part says", "[audio][sequence]
     CHECK(played(2) == std::vector<Event>{on(1.0, 57), off(3.0, 57), on(3.0, 61), off(4.0, 61)});
 }
 
-TEST_CASE("Sequence: vibrato swings the pitch either side of the note",
+TEST_CASE("Sequence: vibrato comes in late and swings the pitch either side of the note",
           "[audio][sequence][pitch]") {
     Song song = guitarSong(1);
     const auto shaking = [&](Vibrato vibrato) {
@@ -1120,18 +1174,27 @@ TEST_CASE("Sequence: vibrato swings the pitch either side of the note",
     voice(song, 0) = {beat(NoteValue::Half, {shaking(Vibrato::Slight)}),
                       beat(NoteValue::Half, {shaking(Vibrato::Wide)})};
     const Sequence sequence(song);
-    std::vector<int> slight;
-    std::vector<int> wide;
+    std::vector<NoteEvent> slight;
+    std::vector<NoteEvent> wide;
     for (const NoteEvent& event : sequence.events()) {
         if (event.kind == EventKind::Pitch) {
             CHECK(event.glide <= 1.0f / 22.0f + 1e-6f); // a quarter of a 5.5 Hz cycle
-            (event.time < 1.0 ? slight : wide).push_back(event.cents);
+            (event.time < 1.0 ? slight : wide).push_back(event);
         }
     }
     REQUIRE(slight.size() >= 8);
     REQUIRE(wide.size() >= 8);
-    CHECK(std::vector<int>(slight.begin(), slight.begin() + 4) == std::vector<int>{20, 0, -20, 0});
-    CHECK(std::vector<int>(wide.begin(), wide.begin() + 4) == std::vector<int>{50, 0, -50, 0});
+    // A fifth of a second into each note, hardly moving at first (ADR-0498).
+    CHECK_THAT(slight.front().time, WithinAbs(0.2, kEpsilon));
+    CHECK_THAT(wide.front().time, WithinAbs(1.2, kEpsilon));
+    CHECK(wide.front().cents > 0);
+    CHECK(wide.front().cents < 10);
+    const auto widthOf = [](const std::vector<NoteEvent>& events) {
+        const auto [low, high] = std::ranges::minmax(events, {}, &NoteEvent::cents);
+        return std::pair<int, int>(low.cents, high.cents);
+    };
+    CHECK(widthOf(slight) == std::pair{-20, 20});
+    CHECK(widthOf(wide) == std::pair{-50, 50});
 }
 
 namespace {
@@ -1190,8 +1253,9 @@ TEST_CASE("Sequence: a slower or faster speed scales every tempo", "[audio][sequ
         const std::vector<NoteEvent> events = slow.events();
         const auto first = std::ranges::find(events, EventKind::Pitch, &NoteEvent::kind);
         REQUIRE(first != events.end());
+        CHECK_THAT(first->time, WithinAbs(0.2, kEpsilon));
         CHECK_THAT(first->glide, WithinAbs(1.0 / 22.0, 1e-6));
-        CHECK(first->cents == 50);
+        CHECK(std::ranges::max(events, {}, &NoteEvent::cents).cents == 50);
     }
 }
 
@@ -1528,6 +1592,30 @@ TEST_CASE("Sequence: mix changes become points in time, every time their measure
           std::vector<MixPoint>{{.time = 4.5, .value = 19.0}, {.time = 8.5, .value = 19.0}});
     CHECK(programs.mixPoints(0, MixParameter::Volume).empty());
     CHECK(programs.mixPoints(1, MixParameter::Program).empty());
+}
+
+TEST_CASE("Sequence: a roll grows under its hairpin", "[audio][sequence][velocity]") {
+    // A whole note of quarters from mf to the f after it.
+    Song song = pianoSong(2);
+    Beat roll = beat(NoteValue::Whole, {note(60)});
+    roll.effects.tremoloPicking = NoteValue::Quarter;
+    roll.effects.hairpin = ghostnote::core::Hairpin::Crescendo;
+    Note loud = note(60);
+    loud.effects.dynamic = Dynamic::F;
+    voice(song, 1) = {beat(NoteValue::Whole, {loud})};
+    const auto forces = [&] {
+        voice(song, 0) = {roll};
+        std::vector<int> found;
+        const Sequence sequence(song);
+        for (const PlayedNote& played : sequence.notes()) {
+            found.push_back(played.velocity);
+        }
+        return found;
+    };
+    CHECK(forces() == std::vector<int>{80, 84, 88, 92, 96});
+    // A velocity set by hand stays.
+    roll.notes[0].effects.velocity = NoteVelocity{.mode = VelocityMode::Value, .value = 50};
+    CHECK(forces() == std::vector<int>{50, 50, 50, 50, 96});
 }
 
 TEST_CASE("Sequence: per-note velocity offset and override apply after dynamics, hairpins, and "

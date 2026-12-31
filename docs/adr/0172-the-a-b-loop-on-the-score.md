@@ -1,6 +1,6 @@
 # 0172. The A-B loop on the score
 
-- Status: Accepted
+- Status: Accepted; the ends of the band amended by 0522
 - Date: 2026-11-28
 
 ## Context

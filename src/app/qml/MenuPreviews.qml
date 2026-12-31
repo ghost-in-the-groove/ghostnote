@@ -491,14 +491,15 @@ QtObject {
                                                   + art.text(24, 122, qsTr("Slower"), 10.5, art.soft) + art.text(264, 122, qsTr("At its tempo"), 10.5, art.soft, art.end)),
                                   item.chosen ? qsTr("A little faster each time") : qsTr("Without the trainer"), qsTr("The speed goes up at each turn of the loop.")],
         "sound.pedal": () => [dialog(qsTr("MIDI pedal"), [[qsTr("Play or pause"), qsTr("Learn")], [qsTr("Next page"), qsTr("Learn")], [qsTr("Previous page"), qsTr("Learn")]]), qsTr("With the foot"), qsTr("Press it and it learns: play, stop or turn the page.")],
-        "sound.loop": () => [line(here, playback.looping ? null : [playback.loopMarked ? Math.max(0, here - 2) : here, here, !playback.loopMarked]),
-                             playback.looping ? qsTr("Without the loop") : playback.loopMarked ? qsTr("The loop, closed") : qsTr("First A, then B"), qsTr("The same key marks A, marks B and takes it away.")],
-        "loopSelectionItem": () => [line(chosenMeasures()[0], chosenMeasures()), qsTr("The selection, without end"), span(...chosenMeasures())],
+        "sound.loop": () => playback.loopsSelection
+                            ? [line(chosenMeasures()[0], chosenMeasures()), qsTr("The selection, without end"), score.hasSelection ? span(...chosenMeasures()) : ""]
+                            : [line(here, playback.looping ? null : [playback.loopMarked ? Math.max(0, here - 2) : here, here, !playback.loopMarked]),
+                             playback.looping ? qsTr("Without the loop") : playback.loopMarked ? qsTr("The loop, closed") : qsTr("First A, then B"), qsTr("With something selected, it loops that at once.")],
         "loopsMenu": () => [line(here, score.loops[0] ? [score.loops[0].first, score.loops[0].last] : null), qsTr("%1 in this song").arg(score.loops.length), qsTr("They go in its file.")],
         "loop": item => [line(item.modelData.first, [item.modelData.first, item.modelData.last]), item.modelData.name, qsTr("It sounds at once. Delete takes it off the list.")],
         "saveLoopItem": () => [line(here, loopNow() ?? chosenMeasures()), qsTr("With a name"), qsTr("It offers the name of the section it starts in.")],
-        "soundbankMenu": () => [art.art(art.icon(Icons.sound, 24, 40, 50, art.accentInk) + [[qsTr("All"), playback.soundFontName], [qsTr("Guitars"), playback.guitarSfzName], [qsTr("Basses"), playback.bassSfzName]].map(([who, what], i) =>
-                                            art.text(92, 40 + i * 27, who, 11, art.soft) + art.text(148, 40 + i * 27, art.cut(what || (i ? qsTr("The SoundFont's") : qsTr("The synthesizer")), 22), 11.5)).join("")),
+        "soundbankMenu": () => [art.art(art.icon(Icons.sound, 24, 40, 50, art.accentInk) + [[qsTr("All"), playback.soundFontName], [qsTr("Guitars"), playback.guitarSfzName], [qsTr("Basses"), playback.bassSfzName], [qsTr("Drums"), playback.drumSfzName]].map(([who, what], i) =>
+                                            art.text(92, 32 + i * 24, who, 11, art.soft) + art.text(148, 32 + i * 24, art.cut(what || (i ? qsTr("The SoundFont's") : qsTr("The synthesizer")), 22), 11.5)).join("")),
                                 qsTr("Where the sounds come from"), qsTr("In Settings › Audio too.")],
         "sound.soundFont": () => [art.swap(playback.soundFontName || qsTr("The synthesizer"), qsTr("A .sf2 or .sf3 file of yours")), qsTr("Another SoundFont"), qsTr("It changes the sound of every track.")],
         "sound.includedSoundFont": () => [art.swap(playback.soundFontName || qsTr("The synthesizer"), "MuseScore General"), "MuseScore General", qsTr("The one that comes with Ghostnote.")],
@@ -506,6 +507,7 @@ QtObject {
         "sound.guitarSfz": () => [art.swap(playback.guitarSfzName || qsTr("The SoundFont's"), qsTr("A .sfz file of yours")), qsTr("Another guitar"), qsTr("With its own picks, slurs and harmonics.")],
         "sound.includedGuitar": () => [art.swap(playback.guitarSfzName || qsTr("The SoundFont's"), qsTr("Ghostnote's guitar")), qsTr("Ghostnote's guitar"), ""],
         "sound.bassSfz": () => [art.swap(playback.bassSfzName || qsTr("The SoundFont's"), qsTr("A .sfz file of yours")), qsTr("Another bass"), ""],
+        "sound.drumSfz": () => [art.swap(playback.drumSfzName || qsTr("The SoundFont's"), qsTr("A .sfz file of yours")), qsTr("Another drum kit"), ""],
         "outputMenu": () => [art.sign(Icons.sound, playback.outputDeviceName || qsTr("The system's")), qsTr("Where it sounds"), qsTr("In Settings › Audio too.")],
         "output": item => [art.sign(Icons.sound, item.text, item.chosen ? art.accentInk : art.soft), "", item.chosen ? qsTr("In use now.") : ""],
         "sound.testTone": () => [art.art(art.path(Array.from({ length: 121 }, (_, i) => `${i ? "L" : "M"}${24 + i * 2} ${(56 - 30 * Math.sin(i / 120 * Math.PI * 8)).toFixed(1)}`).join(""), art.accentInk, 2.2) + art.text(144, 116, "A, 440 Hz", 11.5, art.ink, art.mid)),

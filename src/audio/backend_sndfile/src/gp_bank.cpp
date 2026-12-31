@@ -530,7 +530,9 @@ OpenedBank openGpKit(const GpPieces& pieces, const std::string& name, bool brush
         stop);
 }
 
-OpenedBank openSampleBank(const fs::path& path, BankLoader& loader, const StopFlag& stop) {
-    return isGpBank(path) ? openGpInstrument(path, {}, loader, stop) : loader.openSfz(path, stop);
+OpenedBank openSampleBank(const fs::path& path, BankLoader& loader, const StopFlag& stop,
+                          bool asPlayed) {
+    return isGpBank(path) ? openGpInstrument(path, {}, loader, stop)
+                          : loader.openSfz(path, stop, asPlayed);
 }
 } // namespace ghostnote::audio

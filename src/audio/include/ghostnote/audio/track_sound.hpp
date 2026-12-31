@@ -4,6 +4,7 @@
 
 #include <ghostnote/audio/note_table.hpp>
 #include <ghostnote/audio/synth.hpp>
+#include <ghostnote/core/percussion.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -37,6 +38,21 @@ public:
     /// touch, its string, its attack) and leaves the rest.
     virtual void noteOn(NoteStrike note) noexcept = 0;
 
+    /// How many frames before its time `note` is to be struck with
+    /// noteOnAhead(): a recorded pluck that opens with the rub of the pick on
+    /// the string starts that early. 0 for most sounds. Off the audio thread,
+    /// before the first note.
+    [[nodiscard]] virtual std::int64_t leadOf(NoteStrike note) const noexcept = 0;
+
+    /// Strikes a note whose time comes `frames` from now, up to its leadOf():
+    /// what comes before the note sounds now, as much of it as fits, over the
+    /// end of what its string was playing.
+    virtual void noteOnAhead(NoteStrike note, std::int64_t frames) noexcept = 0;
+
+    /// Ends a note where one struck ahead begins, as early as that one: it
+    /// fades under what comes before it, with no release of its own.
+    virtual void noteOffAhead(NoteRef note) noexcept = 0;
+
     /// Releases `note` (ADR-0486).
     virtual void noteOff(NoteRef note) noexcept = 0;
 
@@ -56,6 +72,34 @@ public:
     /// samples of its own for it moves the note there at once, as
     /// glide(note, cents, 0) does.
     virtual void legato(NoteStrike note, double cents) noexcept = 0;
+
+    /// The pedal of `note`, a hi-hat still held, is now at `pedal`
+    /// (core::HatPedal, ADR-0511). A sound without the hat at several openings
+    /// leaves it ringing as it was struck.
+    virtual void pedal(NoteRef /*note*/, int /*pedal*/) noexcept {}
+
+    /// Whether it has the sound of the finger dragging the string of `note`
+    /// from the fret before to `key`, `up` the neck or down it; for a note
+    /// with slideOut, the whole slide off `key` that way, and for one with
+    /// slideIn, the noise of the finger alone as it passes `key`. Off the audio
+    /// thread, which may be running the sound.
+    [[nodiscard]] virtual bool drags(NoteStrike note, int key, bool up) const noexcept = 0;
+
+    /// Drags the finger that holds `note` to the fret `cents` above its key, on
+    /// its way along the string or at its end, at `note`'s velocity: only of a
+    /// sound that drags() there. The legato() of a slide's own note then finds
+    /// it there. With slideOut it leaves the note for good, that way. With
+    /// slideIn the note sounds on, and only the finger on that fret is heard.
+    virtual void drag(NoteStrike note, double cents) noexcept = 0;
+
+    /// Whether it has a hammer-on (`up`) or a pull-off of its own to `key` on
+    /// the string of `note`, for legato(); for a note with slideIn, the whole
+    /// slide into it from below (`up`) or above, which a strike with slideJoin
+    /// plays. Off the audio thread, as drags().
+    [[nodiscard]] virtual bool joins(NoteStrike note, int key, bool up) const noexcept = 0;
+
+    /// The key it plays the pick scraped along the strings with, -1 for none.
+    [[nodiscard]] virtual int scrapeKey() const noexcept = 0;
 
     /// Plays the notes struck from now on with General MIDI program
     /// `program` (ADR-0208), when it holds a sound for it; the notes still
@@ -78,6 +122,22 @@ public:
     /// once, before its first note, off the audio thread: a sound multiplies
     /// by a gain already, so its level costs nothing a frame (ADR-0506).
     virtual void setLevel(float gain) noexcept = 0;
+
+    /// From now on it only notes the samples that what it is told may need, where
+    /// its bank left them for later (SoundChoice::asPlayed), and sounds nothing:
+    /// a song told to it so, all its notes at once, has them read by goLive().
+    virtual void rehearse() = 0;
+
+    /// From now on the audio thread plays it, and it reads no file, those it
+    /// rehearsed read first. One not told so may read the samples a note needs as
+    /// it is struck, and waits for them.
+    virtual void goLive() noexcept = 0;
+
+    /// The groups of microphones of a sampled kit are now as loud as `levels`
+    /// says, and those it leaves out as the kit has them (ADR-0515). Told by the
+    /// control thread, also while the audio thread plays the sound: what rings
+    /// follows, without a click. Most sounds have none.
+    virtual void setMicrophones(std::span<const core::DrumMicrophone> levels) noexcept = 0;
 
     /// Adds the next `out.size()` mono frames to `out`.
     virtual void render(std::span<float> out) noexcept = 0;
@@ -110,10 +170,20 @@ void renderInMiddle(TrackSound& sound, std::span<float> left, std::span<float> r
 /// heard in the middle of two.
 class InstrumentSound : public TrackSound {
 public:
+    [[nodiscard]] std::int64_t leadOf(NoteStrike note) const noexcept override;
+    void noteOnAhead(NoteStrike note, std::int64_t frames) noexcept override;
+    void noteOffAhead(NoteRef note) noexcept override;
     void takeString(NoteStrike next) noexcept override;
     void legato(NoteStrike note, double cents) noexcept override;
+    [[nodiscard]] bool drags(NoteStrike note, int key, bool up) const noexcept override;
+    void drag(NoteStrike note, double cents) noexcept override;
+    [[nodiscard]] bool joins(NoteStrike note, int key, bool up) const noexcept override;
+    [[nodiscard]] int scrapeKey() const noexcept override;
     void changeProgram(int program) noexcept override;
     void position(std::int64_t frame) noexcept override;
+    void rehearse() override {}
+    void goLive() noexcept override {}
+    void setMicrophones(std::span<const core::DrumMicrophone> levels) noexcept override;
     [[nodiscard]] bool stereo() const noexcept override;
     void renderStereo(std::span<float> left, std::span<float> right) noexcept override;
 };
@@ -126,15 +196,26 @@ public:
     explicit WrappedSound(std::unique_ptr<TrackSound> sound) noexcept;
 
     void noteOn(NoteStrike note) noexcept override;
+    [[nodiscard]] std::int64_t leadOf(NoteStrike note) const noexcept override;
+    void noteOnAhead(NoteStrike note, std::int64_t frames) noexcept override;
+    void noteOffAhead(NoteRef note) noexcept override;
     void noteOff(NoteRef note) noexcept override;
     void takeString(NoteStrike next) noexcept override;
     void glide(NoteRef note, double cents, double seconds) noexcept override;
+    void pedal(NoteRef note, int pedal) noexcept override;
     void legato(NoteStrike note, double cents) noexcept override;
+    [[nodiscard]] bool drags(NoteStrike note, int key, bool up) const noexcept override;
+    void drag(NoteStrike note, double cents) noexcept override;
+    [[nodiscard]] bool joins(NoteStrike note, int key, bool up) const noexcept override;
+    [[nodiscard]] int scrapeKey() const noexcept override;
     void changeProgram(int program) noexcept override;
     void position(std::int64_t frame) noexcept override;
     void releaseAll() noexcept override;
     void reset() noexcept override;
     void setLevel(float gain) noexcept override;
+    void rehearse() override;
+    void goLive() noexcept override;
+    void setMicrophones(std::span<const core::DrumMicrophone> levels) noexcept override;
     [[nodiscard]] std::size_t activeVoices() const noexcept override;
 
 protected:
@@ -165,14 +246,27 @@ public:
     /// At least one sound and at most 256, none null.
     explicit SoundSet(std::vector<std::unique_ptr<TrackSound>> sounds);
 
+    /// 0: which sound strikes the note is only known when it is struck.
+    [[nodiscard]] std::int64_t leadOf(NoteStrike note) const noexcept override;
+    void noteOnAhead(NoteStrike note, std::int64_t frames) noexcept override;
+    void noteOffAhead(NoteRef note) noexcept override;
     void noteOff(NoteRef note) noexcept override;
     void takeString(NoteStrike next) noexcept override;
     void glide(NoteRef note, double cents, double seconds) noexcept override;
+    void pedal(NoteRef note, int pedal) noexcept override;
     void legato(NoteStrike note, double cents) noexcept override;
+    /// False, as leadOf() is 0.
+    [[nodiscard]] bool drags(NoteStrike note, int key, bool up) const noexcept override;
+    void drag(NoteStrike note, double cents) noexcept override;
+    [[nodiscard]] bool joins(NoteStrike note, int key, bool up) const noexcept override;
+    [[nodiscard]] int scrapeKey() const noexcept override;
     void position(std::int64_t frame) noexcept override;
     void releaseAll() noexcept override;
     void reset() noexcept override;
     void setLevel(float gain) noexcept override;
+    void rehearse() override;
+    void goLive() noexcept override;
+    void setMicrophones(std::span<const core::DrumMicrophone> levels) noexcept override;
     void render(std::span<float> out) noexcept override;
     [[nodiscard]] bool stereo() const noexcept override { return stereo_; }
     void renderStereo(std::span<float> left, std::span<float> right) noexcept override;

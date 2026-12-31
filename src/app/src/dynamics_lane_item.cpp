@@ -5,8 +5,10 @@
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/song.hpp>
 
+#include "score_common.hpp"
 #include "score_document.hpp"
 #include <QCursor>
 #include <QFocusEvent>
@@ -43,6 +45,9 @@ constexpr double kDragThresholdPx = 3.0;
 constexpr double kMarkHitRadiusPx = 14.0;
 /// Struck closer than this on the whole, the notes are plain stalks.
 constexpr double kCrowdedRoom = 3.0;
+/// How much an arrow key opens a hi-hat: more than half a step of the kits
+/// recorded in eight.
+constexpr int kHatNudge = 10;
 constexpr double kPillPadX = 6.0;
 constexpr double kPillPadY = 2.5;
 constexpr double kPillRadius = 4.0;
@@ -79,8 +84,7 @@ int hairpinAtBeat(const core::Song& song, std::size_t track, std::size_t staff, 
 
 void drawVelocityPill(QPainter* painter, const QFont& baseFont, const QColor& accent,
                       const QColor& surface, const QColor& ink, double itemWidth, double itemHeight,
-                      double anchorX, double anchorY, int velocity, bool preferLeft) {
-    const QString label = QString::number(velocity);
+                      double anchorX, double anchorY, const QString& label, bool preferLeft) {
     QFont badgeFont = baseFont;
     badgeFont.setItalic(false);
     badgeFont.setBold(true);
@@ -257,6 +261,13 @@ double DynamicsLaneView::stalkBottom() const noexcept {
 }
 
 QList<double> DynamicsLaneView::scaleYs(double height) const {
+    if (hatOpenings_) { // up, half-open's middle and shut
+        const auto at = [&](int pedal) {
+            return dynamicsVelocityY(hatOpeningFrom(pedal), dynamicsStalkTop(height),
+                                     dynamicsStalkBottom(height));
+        };
+        return {at(0), at((core::kHatClosed + core::kHatHalfOpen) / 2), at(core::kMidiMax)};
+    }
     const std::array<double, 3> at = dynamicsScaleYs(height);
     return {at.begin(), at.end()};
 }
@@ -297,6 +308,19 @@ void DynamicsLaneView::ensureGeometry() const {
     }
     geometry_ = dynamicsLaneGeometry(*played(), static_cast<std::size_t>(currentTrack()),
                                      document_->caret(), selection, document_->rollSelection());
+    if (hatOpenings_) {
+        showHatOpenings(geometry_);
+    }
+}
+
+QString DynamicsLaneView::valueText(int value) const {
+    if (!hatOpenings_) {
+        return QString::number(value);
+    }
+    const int pedal = hatPedalFrom(value);
+    return QStringLiteral("%1 · CC4 %2")
+        .arg(drumSoundName(core::drumSound(core::hatStrokeAt(pedal)).name))
+        .arg(pedal);
 }
 
 std::optional<std::size_t> DynamicsLaneView::markAt(double x) const {
@@ -533,6 +557,12 @@ void DynamicsLaneView::applyContextResetVelocity() {
     if (document_ == nullptr) {
         return;
     }
+    if (hatOpenings_) {
+        if (contextTarget_ && contextTarget_->noteIndex && contextTarget_->grace == 0) {
+            document_->moveHatOpening(contextTarget_->ref(), -1);
+        }
+        return;
+    }
     if (contextTarget_ && contextTarget_->noteIndex && contextTarget_->grace == 0) {
         const ContextTarget target = *contextTarget_;
         const core::RollNoteRef ref{.track = target.track,
@@ -552,6 +582,21 @@ void DynamicsLaneView::applyContextResetVelocity() {
         }
     }
     document_->resetSelectedVelocities();
+}
+
+int DynamicsLaneView::contextHatEnd() const {
+    const core::Note* const note =
+        document_ != nullptr && document_->song() && contextTarget_ && contextTarget_->noteIndex
+            ? core::noteAt(*document_->song(), contextTarget_->ref())
+            : nullptr;
+    return note != nullptr && note->effects.hatPedal.moves() ? note->effects.hatPedal.to : -1;
+}
+
+void DynamicsLaneView::applyContextHatEnd(int pedal) {
+    if (document_ != nullptr && contextTarget_ && contextTarget_->noteIndex &&
+        contextTarget_->grace == 0) {
+        document_->moveHatWhileItRings(contextTarget_->ref(), pedal);
+    }
 }
 
 void DynamicsLaneView::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) {
@@ -790,7 +835,9 @@ void DynamicsLaneView::mouseReleaseEvent(QMouseEvent* event) {
                                                draft->x1, draft->v1);
                 updates.emplace_back(stalk.ref(), vel);
             }
-            if (selectedOnly) { // the line is for those notes alone
+            if (hatOpenings_) {
+                document_->setRollHatOpenings(updates);
+            } else if (selectedOnly) { // the line is for those notes alone
                 document_->applyRollVelocities(updates, QStringLiteral("Draw velocity line"));
             } else {
                 document_->drawVelocityLine(updates, draft->x1 < draft->x0 ? draft->v0 - draft->v1
@@ -798,7 +845,11 @@ void DynamicsLaneView::mouseReleaseEvent(QMouseEvent* event) {
             }
         } else if (target) {
             if (didDrag && target->grace == 0 && wantedVel) {
-                if (*wantedVel != target->velocity) {
+                if (*wantedVel == target->velocity) {
+                    // Left as it was.
+                } else if (hatOpenings_) {
+                    document_->moveHatOpening(target->ref(), *wantedVel);
+                } else {
                     document_->setRollNoteVelocity(
                         static_cast<int>(target->track), static_cast<int>(target->staff),
                         static_cast<int>(target->measure), static_cast<int>(target->voice),
@@ -856,6 +907,11 @@ void DynamicsLaneView::keyPressEvent(QKeyEvent* event) {
     const core::Song& song = *document_->song();
     const core::Caret caret = document_->caret();
 
+    if (hatOpenings_ && (event->key() == Qt::Key_Up || event->key() == Qt::Key_Down)) {
+        document_->nudgeHatOpenings(event->key() == Qt::Key_Up ? kHatNudge : -kHatNudge);
+        event->accept();
+        return;
+    }
     if (event->key() == Qt::Key_Up || event->key() == Qt::Key_Down) {
         if (caret.track < song.trackCount() && caret.voice < core::Measure::kMaxVoices) {
             const core::Track& trackObj = song.track(caret.track);
@@ -922,7 +978,9 @@ void DynamicsLaneView::paint(QPainter* painter) {
     const double bottom = stalkBottom();
 
     drawSelectionBand(painter);
-    drawTopStrip(painter);
+    if (!hatOpenings_) {
+        drawTopStrip(painter);
+    }
     drawLevelGuides(painter, top, bottom);
     drawStalks(painter, top, bottom);
     drawDragPreview(painter, top, bottom);
@@ -1063,14 +1121,18 @@ void DynamicsLaneView::drawLevelGuides(QPainter* painter, double top, double bot
     if (!(bottom > top)) {
         return;
     }
-    const std::array<core::Dynamic, 3> guides{core::Dynamic::P, core::Dynamic::MF,
-                                              core::Dynamic::F};
-    for (const core::Dynamic dyn : guides) {
-        const qreal y =
-            std::floor(dynamicsVelocityY(core::dynamicVelocity(dyn), top, bottom)) + 0.5;
-        QColor guide = lineColour_;
-        guide.setAlphaF(dyn == core::Dynamic::MF ? 0.55f : 0.35f);
-        drawDashes(painter, y, guide);
+    const auto guide = [&](int value, float alpha) {
+        QColor colour = lineColour_;
+        colour.setAlphaF(alpha);
+        drawDashes(painter, std::floor(dynamicsVelocityY(value, top, bottom)) + 0.5, colour);
+    };
+    if (hatOpenings_) { // above each line the score writes the next sign
+        guide(hatOpeningFrom(core::kHatClosed), 0.55f);
+        guide(hatOpeningFrom(core::kHatHalfOpen), 0.55f);
+    } else {
+        guide(core::dynamicVelocity(core::Dynamic::P), 0.35f);
+        guide(core::dynamicVelocity(core::Dynamic::MF), 0.55f);
+        guide(core::dynamicVelocity(core::Dynamic::F), 0.35f);
     }
 
     const qreal baseY = std::floor(bottom) + 0.5;
@@ -1142,6 +1204,13 @@ void DynamicsLaneView::drawStalks(QPainter* painter, double top, double bottom) 
 
         painter->setPen(QPen(col, active ? 2.2 : 1.6, Qt::SolidLine, Qt::RoundCap));
         painter->drawLine(QPointF(sx, bottom), QPointF(sx, sy));
+
+        if (hatOpenings_ && stalk.hatTo >= 0) { // where the pedal goes as it rings
+            painter->setPen(QPen(col, 1.3, Qt::DashLine, Qt::RoundCap));
+            painter->drawLine(QPointF(sx, sy),
+                              QPointF(static_cast<qreal>(stalk.end),
+                                      dynamicsVelocityY(hatOpeningFrom(stalk.hatTo), top, bottom)));
+        }
 
         const bool customHead = stalk.hasCustomVelocity() ||
                                 (isDragged && displayVel != stalk.velocity) || isLineAffected;
@@ -1235,9 +1304,9 @@ void DynamicsLaneView::drawDragPreview(QPainter* painter, double top, double bot
 
         const bool dragRight = lineDraft_->x1 >= lineDraft_->x0;
         drawVelocityPill(painter, font_, accent_, surface_, ink_, width(), height(), lineDraft_->x0,
-                         y0, lineDraft_->v0, dragRight);
+                         y0, valueText(lineDraft_->v0), dragRight);
         drawVelocityPill(painter, font_, accent_, surface_, ink_, width(), height(), lineDraft_->x1,
-                         y1, lineDraft_->v1, !dragRight);
+                         y1, valueText(lineDraft_->v1), !dragRight);
         return;
     }
     if (!dragVelocity_) {
@@ -1253,7 +1322,7 @@ void DynamicsLaneView::drawDragPreview(QPainter* painter, double top, double bot
 
     const qreal anchorX = pressedStalk_ ? static_cast<qreal>(pressedStalk_->x) : hoverPos_.x();
     drawVelocityPill(painter, font_, accent_, surface_, ink_, width(), height(), anchorX, previewY,
-                     previewVel, false);
+                     valueText(previewVel), false);
 }
 
 } // namespace ghostnote::app

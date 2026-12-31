@@ -582,6 +582,7 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
       bank: events, buffers and new sounds off the interface thread (ADR-0112)
   - [x] The first Play and a device's new sample rate too: playback starts once
         the song's sounds are made, a second with MuseScore General (ADR-0148)
+  - [x] The first Play starts at once: the song shown is made ready before it (ADR-0520)
 - [x] A track with nothing to play gets no sound until its first note: no
       SoundFont preset or SFZ instrument made for it, live or offline, and the
       mixer still reaching each track by its place in the song
@@ -617,6 +618,7 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
         `edit --from` and `copy ... from` steps
   - [x] Songs in tabs: new, open, close and switch; files opened together
         load in parallel; the transport follows the song shown
+  - [x] A later start opens its songs in the window already open (ADR-0519)
 - [x] Measures that add up: the app says which measures are short or long and
       by how much, fills them with rests, and types without overwriting what
       follows
@@ -645,7 +647,8 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
         pointer with its ledger lines, a click puts it, Shift and a click adds
         it to the chord
   - [x] No mode for it: the caret goes to the notation too, where a click marks
-        a note and Enter, a letter or a second click writes it (ADR-0491)
+        a note and Enter, a letter or a second click writes it (ADR-0491);
+        the second click only with the mouse let write in Settings (ADR-0522)
   - [x] The string it goes on, by the hand and shown before it is written, or
         picked with a digit, a click or Ctrl and an arrow; no note moved by
         accident, chords picked by their parts, and how much the score helps
@@ -719,7 +722,8 @@ Guitar Pro, MuseScore and Dorico lay out the same job.
 - [x] Nothing runs past the right margin: a measure wider than the page gets smaller
       staves, and a section's name, a beat's text and a tempo mark end with their
       system (ADR-0176)
-- [x] The A-B loop as a band over its measures on the score (ADR-0172)
+- [x] The A-B loop as a band over its measures on the score (ADR-0172), and made of
+      what is selected with one command (ADR-0522)
 - [x] The caret's cell frames the fret number or the note instead of covering it, the
       playback cursor hides while the score is worked on, and a song opens from its top
       (ADR-0173)
@@ -1676,6 +1680,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         inspector and track lists (ADR-0474)
   - [x] A playing style for each plucked track, repeated notes that vary, and
         the track's panel with both and its strings at hand (ADR-0495)
+  - [x] Any track played as a person plays it, and the articulations the score
+        leaves open chosen by its player (ADR-0513, ADR-0514)
   - [x] The panel at any height: the console, one track and a line of 48 px, the
         inspector in pages, a drawing for every effect, and the song heard
         without its effects (ADR-0484)
@@ -1914,11 +1920,10 @@ it still needs headless and its pull requests in order: ADR-0441.
   - [ ] A capture holds its knobs where they were when it was made: a tone
         stack before and after it, and the capture's own name, author and
         settings shown
-  - [ ] Kilobytes each (about 128 KiB deflated for both A2 sizes, 18 KiB for
-        a Lite alone): a few included in the packages, made for Ghostnote under
-        CC0 (none published as CC0 or CC-BY was found; GPL-3.0 community
-        captures only with each author's word); each one's author and licence
-        shown, the player's own files loaded from disk
+  - [x] Kilobytes each (about 135 KiB deflated for both A2 sizes): 34
+        included in the packages, published by their authors under MIT; each
+        one's author and licence shown, the player's own files loaded from disk
+        (ADR-0521)
 - [ ] A cabinet: impulse responses loaded from WAV files of any rate and length,
       trimmed to what is heard (a cabinet is mostly in its first 10-20 ms),
       convolved outside the oversampling; a few of Ghostnote's own included, one
@@ -2274,12 +2279,13 @@ repository. Every reader is bounded and fuzzed from its first pull request.
 ### SFZ in full
 
 - [ ] **SL-05** Stereo. A stereo sample stays stereo when its channels
-      differ; `pan`, `width`, `position`. A library with neither keeps the
-      mono voice at its cost of today, measured.
+      differ (done, ADR-0507); `pan`, `width`, `position`. A library with
+      neither keeps the mono voice at its cost of today, measured.
 - [ ] **SL-06** Samples kept at the width they were recorded, 16-bit or
-      float, the budget counted in bytes as kept. Measure each reference
-      library's size and the peak while it opens, and decide from the
-      figures whether streaming from disk (SL-23) is needed before 1.0.
+      float, the budget counted in bytes as kept (done, ADR-0473). Measure
+      each reference library's size and the peak while it opens, and decide
+      from the figures whether streaming from disk (SL-23) is needed before
+      1.0.
 - [ ] **SL-07** Filters: `fil_type`, `cutoff`, `resonance`, key and velocity
       tracking, the filter envelope, the second filter and the three
       `eqN` peaks, on the equaliser's state-variable core, made only for the
@@ -2295,10 +2301,14 @@ repository. Every reader is bounded and fuzzed from its first pull request.
       `loprog`/`hiprog`, `on_loccN`, `note_polyphony`, `polyphony`,
       `loop_crossfade`, `direction`, exclusive groups as sets, and up to 256
       voices with the quietest released one taken first.
-- [ ] **SL-11** A sampled kit for the percussion tracks: a fourth place,
-      `percussion`. A stroke picks its key (ADR-0458), an open or closed
-      hi-hat sets the kit's controller for that note, chokes are the kit's
-      own groups.
+- [x] **SL-11** A sampled kit for the percussion tracks: a fourth place,
+      `percussion`. A stroke picks its key, chokes are the kit's own
+      groups and the piano roll has a row for each key of the kit
+      (ADR-0507); each hi-hat sets the kit's controller, as far open as it is
+      (ADR-0508), and moves it while it rings (ADR-0511). Only the samples
+      its song plays are in memory, as those of the guitars and basses, and
+      they go when the song is closed (ADR-0512). A track sets how loud each
+      group of its microphones is (ADR-0515).
 - [ ] **SL-12** AIFF samples through a bounded reader of Ghostnote's own,
       fuzzed; Ogg Vorbis samples through the libsndfile backend.
 - [ ] **SL-25** LFOs and envelopes at the standing controller values: pitch,
@@ -2348,9 +2358,9 @@ repository. Every reader is bounded and fuzzed from its first pull request.
 ### After 1.0
 
 - [ ] **SL-20** After 1.0: controllers that move while a note sounds. The
-      sustain pedal reaches the library (`sustain_sw`, pedal samples), a
-      track's dynamics reach the controller a library names for them,
-      smoothed.
+      sustain pedal reaches the library (`sustain_sw`; its pedal samples play
+      since ADR-0516, chosen as a note is struck), a track's dynamics reach
+      the controller a library names for them, smoothed.
 - [ ] **SL-21** After 1.0: the modulation of SL-25 follows a moving
       controller, with Decent Sampler's controller bindings.
 - [ ] **SL-22** After 1.0: a library's named controls listed, set per track,

@@ -1108,19 +1108,26 @@ std::vector<std::size_t> rigChangeMeasures(std::span<const Rig> wasRigs,
     return measures;
 }
 
+namespace {
+
+// Refuses a file that a block of `kind` does not play.
+void checkPlays(EffectKind kind, const Asset* file) {
+    const BlockFiles plays = blockFiles(kind);
+    if (file != nullptr && (plays.most == 0 || plays.kind != file->kind())) {
+        throw std::invalid_argument(
+            std::format("a {} block does not play {} files", nameOf(kind), nameOf(file->kind())));
+    }
+}
+
+} // namespace
+
 std::unique_ptr<Command> addRigBlock(const Song& song, std::size_t track, RigId rig,
                                      EffectKind kind, std::optional<RigBlockId> before,
                                      std::shared_ptr<const Asset> file,
                                      std::span<const double> start) {
     FoundRig found = rigsWith(song, track, rig);
     Rig& target = found.rig();
-    if (file) {
-        const BlockFiles plays = blockFiles(kind);
-        if (plays.most == 0 || plays.kind != file->kind()) {
-            throw std::invalid_argument(std::format("a {} block does not play {} files",
-                                                    nameOf(kind), nameOf(file->kind())));
-        }
-    }
+    checkPlays(kind, file.get());
     if (target.blocks.size() >= kMaxRigBlocks) {
         throw RigRefused(RigRefusal::TooManyBlocks,
                          std::format("a rig holds at most {} blocks", kMaxRigBlocks));
@@ -2238,7 +2245,9 @@ std::unique_ptr<Command> resetRigBlock(const Song& song, std::size_t track, RigI
 }
 
 std::unique_ptr<Command> changeRigBlockKind(const Song& song, std::size_t track, RigId rig,
-                                            RigBlockId block, EffectKind kind) {
+                                            RigBlockId block, EffectKind kind,
+                                            std::shared_ptr<const Asset> file) {
+    checkPlays(kind, file.get());
     FoundRig found = rigsWith(song, track, rig);
     Rig& target = found.rig();
     RigBlock& held = target.blocks[blockAt(target, block)];
@@ -2253,6 +2262,10 @@ std::unique_ptr<Command> changeRigBlockKind(const Song& song, std::size_t track,
     held.files.clear();
     // A snapshot's switch stays where the new kind has one.
     forgetRigBlock(target, block, !rigBlockSwitches(kind));
+    if (file) {
+        held.files.emplace_back(std::move(file));
+        return editedWithFiles(song, track, std::move(found.rigs), edit_names::kChangeBlockKind);
+    }
     return edited(track, std::move(found.rigs), std::string(edit_names::kChangeBlockKind));
 }
 

@@ -99,6 +99,8 @@ Rectangle {
             return { title: name, does: [["click", qsTr("write this note")], ["drag", qsTr("select several")],
                                          ["wheel", qsTr("move about")], [timeKeys, qsTr("zoom in")],
                                          [rowKeys, qsTr("height of the rows")]] };
+        case "gap":
+            return ofGap();
         case "taken":
             return { title: "", does: [["click", fretted ? qsTr("no string is free here")
                                                          : qsTr("there is a note here")],
@@ -106,11 +108,18 @@ Rectangle {
                                        [timeKeys, qsTr("zoom in")]] };
         }
         return chosen > 0 ? ofChosen()
-                          : { title: "", does: [["click", qsTr("on a gap: write a note")],
-                                                ["drag", qsTr("on a gap: select several")],
-                                                ["right", qsTr("more options")],
-                                                [timeKeys, qsTr("zoom in")],
-                                                [rowKeys, qsTr("height of the rows")]] };
+             : !(lane?.clickWrites ?? false) ? ofGap()
+             : { title: "", does: [["click", qsTr("on a gap: write a note")],
+                                   ["drag", qsTr("on a gap: select several")],
+                                   ["right", qsTr("more options")],
+                                   [timeKeys, qsTr("zoom in")],
+                                   [rowKeys, qsTr("height of the rows")]] };
+    }
+    // A gap while clicks do not write.
+    function ofGap(): var {
+        return { title: "", does: [["right", qsTr("add a note here")], ["drag", qsTr("select several")],
+                                   ["wheel", qsTr("move about")], [timeKeys, qsTr("zoom in")],
+                                   [rowKeys, qsTr("height of the rows")]] };
     }
     function ofChosen(): var {
         const does = [];

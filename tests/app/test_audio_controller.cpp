@@ -13,6 +13,7 @@
 #include <ghostnote/audio/output_device.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
+#include <ghostnote/audio/wav_writer.hpp>
 #include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/builtin_cabinets.hpp>
 #include <ghostnote/core/commands.hpp>
@@ -33,6 +34,7 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QSettings>
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QThread>
@@ -53,6 +55,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -247,6 +250,8 @@ struct Rig {
 
     // The transport makes its device once, the first time it needs one.
     Rig() : audio([this] { return std::move(made); }) {
+        // Only the tests about it have the song made ready before its first Play.
+        audio.setAheadDelay(std::chrono::hours(1));
         score.newSong(QStringLiteral("electric-guitar"));
         audio.setDocument(&score);
     }
@@ -406,6 +411,102 @@ TEST_CASE("transport: the first Play makes the song's sounds on a worker, then p
     // From where the transport was moved meanwhile.
     rig.device.play(0.5);
     CHECK(rig.reaches(1.5));
+}
+
+// The song's sounds are made before anything asks for them.
+bool preparedAhead(const std::shared_ptr<SlowBank>& bank) {
+    return settle([&bank] { return bank->made() == kMadeForATrack; });
+}
+
+TEST_CASE("transport: a song shown is made ready for its first Play, its device closed") {
+    Rig rig;
+    REQUIRE(rig.typeANote());
+    const auto bank = std::make_shared<SlowBank>();
+    rig.audio.setSoundBank(bank);
+    rig.audio.setAheadDelay(std::chrono::milliseconds(0));
+    REQUIRE(preparedAhead(bank));
+    CHECK_FALSE(bank->madeOnInterfaceThread());
+    REQUIRE(settle([&rig] { return rig.audio.preparationWork().run == 1; }));
+    pump(50);
+    // The interface goes on as before, with the player waiting.
+    rig.audio.seek(1.0);
+    CHECK(rig.audio.position() == Catch::Approx(1.0));
+
+    SECTION("Play makes nothing more and starts from where the transport was put") {
+        rig.audio.togglePlayback();
+        REQUIRE(rig.startsPlaying());
+        CHECK(rig.audio.preparationWork().run == 1);
+        CHECK(rig.device.opened().size() == 1);
+        rig.device.play(0.5);
+        CHECK(rig.reaches(1.5));
+        rig.audio.seek(0.0);
+        CHECK(rig.device.play(0.1) > 0.01f);
+    }
+    SECTION("a second Play while the device opens takes the first back") {
+        rig.device.holdOpen = true;
+        rig.audio.togglePlayback();
+        rig.audio.togglePlayback();
+        rig.device.holdOpen = false;
+        REQUIRE(rig.deviceSettled());
+        CHECK_FALSE(rig.audio.playingSong());
+    }
+    SECTION("a device at another rate gets a player of its own, at the same place") {
+        rig.device.rates = {{"", 44100.0}};
+        rig.audio.togglePlayback();
+        REQUIRE(rig.startsPlaying());
+        CHECK(bank->made() > kMadeForATrack);
+        rig.device.play(0.5);
+        CHECK(rig.reaches(1.5));
+    }
+    SECTION("an edit is made ready too, with the sounds there are") {
+        rig.score.typeDigit(7);
+        REQUIRE(settle([&rig] { return rig.audio.preparationWork().run == 2; }, 5000));
+        rig.audio.togglePlayback();
+        REQUIRE(rig.startsPlaying());
+        CHECK(bank->made() == kMadeForATrack);
+    }
+    CHECK_FALSE(bank->madeOnInterfaceThread());
+}
+
+// The settings of the application, kept in a folder of the test's own.
+struct OwnSettings {
+    QTemporaryDir dir;
+
+    OwnSettings() {
+        QCoreApplication::setOrganizationName(QStringLiteral("Ghostnote test"));
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
+    }
+    OwnSettings(const OwnSettings&) = delete;
+    OwnSettings& operator=(const OwnSettings&) = delete;
+    ~OwnSettings() {
+        QSettings::setDefaultFormat(QSettings::NativeFormat);
+        QCoreApplication::setOrganizationName({});
+    }
+};
+
+TEST_CASE("transport: the next start makes the song ready at the rate of the last device") {
+    const OwnSettings own;
+    REQUIRE(own.dir.isValid());
+    {
+        Rig rig;
+        rig.audio.setProperty("rememberSound", true);
+        rig.device.rates = {{"", 44100.0}};
+        rig.audio.togglePlayback();
+        REQUIRE(rig.startsPlaying());
+    }
+    Rig rig;
+    rig.audio.setProperty("rememberSound", true);
+    rig.audio.restoreSound();
+    REQUIRE(rig.typeANote());
+    const auto bank = std::make_shared<SlowBank>();
+    rig.audio.setSoundBank(bank);
+    rig.audio.setAheadDelay(std::chrono::milliseconds(0));
+    REQUIRE(preparedAhead(bank));
+    rig.device.rates = {{"", 44100.0}};
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    CHECK(bank->made() == kMadeForATrack);
 }
 
 TEST_CASE("transport: a track with nothing to play gets its sound with its first note") {
@@ -876,6 +977,7 @@ TEST_CASE("transport: Play loops what is selected, with no A-B loop made") {
                      [&audio] { audio.setPassage({8.0, 10.0}); });
     rig.score.setSpeed(50);
     REQUIRE(rig.reaches(8.5));
+    pump(200); // the player has it too
     rig.device.play(2.0);
     CHECK(rig.reaches(8.5));
 
@@ -902,6 +1004,45 @@ TEST_CASE("transport: a selection does not hold playback put elsewhere, nor an A
     rig.device.play(1.25);
     CHECK(rig.reaches(3.25));
     CHECK(audio.looping());
+}
+
+TEST_CASE("transport: a jump and a loop asked while another speed is prepared land in the music") {
+    const bool looped = GENERATE(false, true);
+    Rig rig;
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    rig.device.play(1.0);
+    REQUIRE(rig.reaches(1.0));
+    const double before = rig.audio.position();
+
+    // The document has the speed now; the player is given it by a later event.
+    bool asked = false;
+    QObject::connect(&rig.score, &ScoreDocument::sequenceChanged, &rig.audio, [&] {
+        asked = true;
+        CHECK(rig.audio.positionSpeed() == 0.5);
+        CHECK(samePlace(rig.audio.position(), 2.0 * before)); // the arrows step from there
+        if (looped) {
+            rig.audio.setLoop(rig.score.measureStart(1), rig.score.measureStart(2));
+        } else {
+            rig.audio.seek(rig.score.measureStart(1));
+        }
+        CHECK(samePlace(rig.audio.position(), rig.score.measureStart(1)));
+        // What loops already is known for what is selected, in the document's time too.
+        rig.audio.setPassage({rig.score.measureStart(1), rig.score.measureStart(2)});
+        CHECK(rig.audio.loopsSelection() != looped);
+    });
+    rig.score.setSpeed(50);
+    REQUIRE(settle([&asked] { return asked; }));
+    pump(200); // the player has it too
+    const double start = rig.score.measureStart(1);
+    CHECK(samePlace(rig.audio.position(), start));
+    CHECK(rig.audio.looping() == looped);
+    if (looped) {
+        CHECK(samePlace(rig.audio.loopFrom(), start));
+        CHECK(samePlace(rig.audio.loopTo(), rig.score.measureStart(2)));
+    }
+    rig.device.play(0.5);
+    CHECK(rig.reaches(start + 0.5));
 }
 
 TEST_CASE("transport: another song starts from the beginning, without the loop") {
@@ -1101,6 +1242,47 @@ TEST_CASE(
 }
 
 // ADR-0197: a named loop chosen in the window loops at once, from its A.
+TEST_CASE("transport: the loop command loops what is selected before it marks anything") {
+    Paused paused("new");
+    AudioController& audio = paused.audio;
+    const double measure = paused.song.score.duration() / paused.song.score.measureCount();
+    int told = 0;
+    QObject::connect(&audio, &AudioController::loopChanged, &audio, [&told] { ++told; });
+    CHECK_FALSE(audio.loopsSelection());
+
+    // The end of measure 2 and the start of measure 3, playback elsewhere.
+    audio.seek(5.0 * measure);
+    audio.setPassage({1.5 * measure, 2.25 * measure});
+    CHECK(audio.loopsSelection());
+    CHECK(told == 1);
+    audio.markLoop();
+    REQUIRE(audio.looping());
+    CHECK(samePlace(audio.loopFrom(), 1.5 * measure));
+    CHECK(samePlace(audio.loopTo(), 2.25 * measure));
+    CHECK_FALSE(audio.loopsSelection()); // it does already
+
+    // Something else selected takes the loop there, and again ends it.
+    audio.setPassage({4.0 * measure, 6.0 * measure});
+    CHECK(audio.loopsSelection());
+    audio.markLoop();
+    CHECK(audio.looping());
+    CHECK(samePlace(audio.loopFrom(), 4.0 * measure));
+    audio.markLoop();
+    CHECK_FALSE(audio.looping());
+
+    // With nothing selected it marks A where playback is; a selection then wins.
+    audio.setPassage({});
+    CHECK_FALSE(audio.loopsSelection());
+    audio.seek(3.0 * measure);
+    audio.markLoop();
+    CHECK(audio.loopMarked());
+    CHECK(samePlace(audio.loopFrom(), 3.0 * measure));
+    audio.setPassage({0.0, measure});
+    audio.markLoop();
+    CHECK(audio.looping());
+    CHECK(samePlace(audio.loopTo(), measure));
+}
+
 TEST_CASE("transport: a loop set at once plays from its A, and one not forward is ignored") {
     Paused paused("new");
     ScoreDocument& score = paused.song.score;
@@ -2273,6 +2455,29 @@ TEST_CASE("A device that restarts at another rate keeps the audition", "[app][ri
     REQUIRE(settle([&a] { return a.loud(); }));
 }
 
+TEST_CASE("Listen counts a note its player strikes before the bar line in its own measure",
+          "[app][rig][audition]") {
+    Rig rig;
+    REQUIRE(settle([&rig] { return !rig.score.busy() && rig.score.sequence() != nullptr; }));
+    rig.score.setHumanTouch(0, true);
+    int early = 0;
+    for (int measure = 4; measure < 8; ++measure) {
+        CAPTURE(measure);
+        rig.score.caretToMeasure(measure);
+        REQUIRE(rig.typeANote());
+        const auto& note = rig.score.sequence()->notes().front();
+        const double bar = rig.score.sequence()->measures()[note.pass].start;
+        early += note.start < bar ? 1 : 0;
+        CHECK(rig.audio.listenProblem(0).isEmpty());
+        rig.score.caretToMeasure(measure - 4);
+        CHECK_FALSE(rig.audio.listenProblem(0).isEmpty());
+        rig.score.undo();
+        REQUIRE(settle(
+            [&rig] { return !rig.score.busy() && rig.score.sequence()->trackEvents(0).empty(); }));
+    }
+    CHECK(early > 0);
+}
+
 TEST_CASE("Listen plays the caret's measure and the three after it through the audition",
           "[app][rig][audition]") {
     Rig rig;
@@ -2749,4 +2954,134 @@ TEST_CASE("The song's share in the status bar is read only while a song with a r
     CHECK(load.text().startsWith(QStringLiteral("Rig ")));
     rig.audio.togglePlayback();
     CHECK_FALSE(load.ticking());
+}
+
+namespace {
+
+constexpr std::size_t kTakeFrames = 4800;
+constexpr std::size_t kTakeBytes = kTakeFrames * sizeof(std::int16_t);
+
+// A guitar whose every key has a take of its own beside the plain one that all
+// share: what is in memory tells which keys were played.
+QString guitarOfTakes(const QTemporaryDir& folder) {
+    const std::filesystem::path at = std::filesystem::path(folder.path().toStdU16String());
+    const auto take = [&](const std::string& name) {
+        const std::vector<float> frames(kTakeFrames, 0.25f);
+        REQUIRE(
+            ghostnote::audio::writeWavPcm16(at / name, frames, {.sampleRate = 48000}).has_value());
+    };
+    take("plain.wav");
+    std::ofstream sfz(at / "guitar.sfz", std::ios::binary);
+    for (int key = 40; key <= 88; ++key) {
+        const std::string own = std::to_string(key) + ".wav";
+        take(own);
+        sfz << "<region> key=" << key << " seq_length=2 seq_position=1 sample=plain.wav\n"
+            << "<region> key=" << key << " seq_length=2 seq_position=2 sample=" << own << "\n";
+    }
+    return folder.filePath(QStringLiteral("guitar.sfz"));
+}
+
+} // namespace
+
+TEST_CASE("transport: the samples only a closed song played are let go", "[app][sfz][purge]") {
+    const QTemporaryDir folder;
+    const QString guitar = guitarOfTakes(folder);
+    auto made = std::make_unique<FakeDevice>();
+    FakeDevice& device = *made;
+    AudioController audio([&made] { return std::move(made); });
+    const auto newSong = [](int digit) {
+        auto score = std::make_unique<ScoreDocument>();
+        score->newSong(QStringLiteral("electric-guitar"));
+        REQUIRE(settle([&score] { return !score->busy() && score->sequence() != nullptr; }));
+        const auto before = score->sequence();
+        score->typeDigit(digit);
+        REQUIRE(settle([&score, &before] {
+            return !score->busy() && score->sequence() != before &&
+                   !score->sequence()->trackEvents(0).empty();
+        }));
+        return score;
+    };
+    auto a = newSong(5);
+    auto b = newSong(7);
+    // The audio thread takes each song it is given.
+    const auto holds = [&](std::size_t takes) {
+        return settle([&] {
+            device.play(0.01);
+            return audio.sampleBytes() == takes * kTakeBytes;
+        });
+    };
+
+    audio.setSfz(QStringLiteral("guitars"), guitar);
+    REQUIRE(settle([&audio] { return !audio.loadingSoundFont(); }));
+    CHECK(audio.sampleBytes() == kTakeBytes); // the plain one
+    audio.setDocument(a.get());
+    audio.togglePlayback();
+    REQUIRE(settle([&audio] { return audio.playingSong(); }));
+    audio.togglePlayback();
+    // With those the instrument's level is measured by (ADR-0506).
+    const std::size_t one = audio.sampleBytes() / kTakeBytes;
+    REQUIRE(one > 1);
+    audio.setDocument(b.get());
+    CHECK(holds(one + 1));
+    audio.setDocument(a.get());
+    pump(700);
+    CHECK(holds(one + 1)); // both are open
+
+    SECTION("the song closed was not the one shown") {
+        b.reset();
+        CHECK(holds(one));
+        CHECK(audio.errorMessage().isEmpty());
+        CHECK(audio.guitarSfz() == guitar);
+        // And a song that plays what went reads it again.
+        b = newSong(7);
+        audio.setDocument(b.get());
+        CHECK(holds(one + 1));
+    }
+    SECTION("while a song plays, once it stops") {
+        audio.togglePlayback();
+        REQUIRE(settle([&audio] { return audio.playingSong(); }));
+        b.reset();
+        pump(700);
+        device.play(0.01);
+        CHECK(audio.sampleBytes() == (one + 1) * kTakeBytes);
+        audio.togglePlayback();
+        CHECK(holds(one));
+    }
+    SECTION("no song is left") {
+        ScoreDocument empty;
+        audio.setDocument(&empty);
+        a.reset();
+        b.reset();
+        CHECK(holds(1));
+        audio.setDocument(nullptr);
+    }
+}
+
+TEST_CASE("transport: a sound that takes long to open is told, and one that does not is not",
+          "[app][sfz][loading]") {
+    const QTemporaryDir folder;
+    const QString guitar = guitarOfTakes(folder);
+    Rig rig;
+    REQUIRE(settle([&rig] { return !rig.score.busy(); }));
+    QStringList told;
+    QObject::connect(&rig.audio, &AudioController::loadingProgressChanged,
+                     [&] { told.append(rig.audio.loadingText()); });
+    {
+        PoolHeld held; // the worker that would read it is slow to start
+        rig.audio.setSfz(QStringLiteral("guitars"), guitar);
+        CHECK(rig.audio.loadingText().isEmpty()); // not yet
+        REQUIRE(settle([&rig] { return !rig.audio.loadingText().isEmpty(); }));
+        CHECK(rig.audio.loadingText().contains(QStringLiteral("guitar")));
+        CHECK(rig.audio.loadingProgress() == -1.0); // nothing read, nothing known
+        // The song is written meanwhile: nothing waits for the sound.
+        rig.score.typeDigit(5);
+        CHECK(rig.score.canUndo());
+    }
+    REQUIRE(settle([&rig] { return rig.audio.loadingText().isEmpty(); }));
+    CHECK(told.size() >= 2);
+    told.clear();
+    rig.audio.setSfz(QStringLiteral("guitars"), guitar); // read at once
+    pump(500);
+    CHECK_FALSE(rig.audio.loadingSoundFont());
+    CHECK(told.isEmpty());
 }

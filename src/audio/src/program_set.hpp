@@ -35,4 +35,9 @@ namespace ghostnote::audio::detail {
 [[nodiscard]] std::vector<const void*>
 sourcesOf(const SoundBank& bank, const core::Instrument& instrument, std::span<const int> programs);
 
+/// Whether a sound of `programs` for `instrument` may still read samples
+/// (SoundChoice::asPlayed).
+[[nodiscard]] bool readAsPlayed(const SoundBank& bank, const core::Instrument& instrument,
+                                std::span<const int> programs);
+
 } // namespace ghostnote::audio::detail

@@ -44,6 +44,11 @@ inline void store(float* p, F4 a) noexcept {
 [[nodiscard]] inline F4 loadu(const float* p) noexcept {
     return {_mm_loadu_ps(p)};
 }
+/// Four whole numbers of 16 bits from `p`, aligned or not.
+[[nodiscard]] inline F4 loadu(const std::int16_t* p) noexcept {
+    const __m128i four = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(p));
+    return {_mm_cvtepi32_ps(_mm_srai_epi32(_mm_unpacklo_epi16(four, four), 16))};
+}
 /// Stores `a` at `p`, aligned or not.
 inline void storeu(float* p, F4 a) noexcept {
     _mm_storeu_ps(p, a.v);
@@ -83,6 +88,18 @@ inline void storeu(float* p, F4 a) noexcept {
     const __m128 halves = _mm_add_ps(a.v, _mm_movehl_ps(a.v, a.v));
     return _mm_cvtss_f32(_mm_add_ss(halves, _mm_shuffle_ps(halves, halves, 1)));
 }
+/// (a, b, c, d).
+[[nodiscard]] inline F4 of(float a, float b, float c, float d) noexcept {
+    return {_mm_setr_ps(a, b, c, d)};
+}
+/// a0.
+[[nodiscard]] inline float first(F4 a) noexcept {
+    return _mm_cvtss_f32(a.v);
+}
+/// Turns the four rows into the four columns: `a` holds every first lane.
+inline void transpose(F4& a, F4& b, F4& c, F4& d) noexcept {
+    _MM_TRANSPOSE4_PS(a.v, b.v, c.v, d.v);
+}
 /// Bit i set where lane i is zero (either sign).
 [[nodiscard]] inline unsigned zeros(F4 a) noexcept {
     return static_cast<unsigned>(_mm_movemask_ps(_mm_cmpeq_ps(a.v, _mm_setzero_ps())));
@@ -118,6 +135,9 @@ inline void store(float* p, F4 a) noexcept {
 [[nodiscard]] inline F4 loadu(const float* p) noexcept {
     return {vld1q_f32(p)};
 }
+[[nodiscard]] inline F4 loadu(const std::int16_t* p) noexcept {
+    return {vcvtq_f32_s32(vmovl_s16(vld1_s16(p)))};
+}
 inline void storeu(float* p, F4 a) noexcept {
     vst1q_f32(p, a.v);
 }
@@ -149,6 +169,21 @@ inline void storeu(float* p, F4 a) noexcept {
 [[nodiscard]] inline float sum(F4 a) noexcept {
     const float32x2_t halves = vadd_f32(vget_low_f32(a.v), vget_high_f32(a.v));
     return vget_lane_f32(halves, 0) + vget_lane_f32(halves, 1);
+}
+[[nodiscard]] inline F4 of(float a, float b, float c, float d) noexcept {
+    const std::array<float, 4> lanes{a, b, c, d};
+    return {vld1q_f32(lanes.data())};
+}
+[[nodiscard]] inline float first(F4 a) noexcept {
+    return vgetq_lane_f32(a.v, 0);
+}
+inline void transpose(F4& a, F4& b, F4& c, F4& d) noexcept {
+    const float32x4x2_t ab = vtrnq_f32(a.v, b.v); // (a0 b0 a2 b2), (a1 b1 a3 b3)
+    const float32x4x2_t cd = vtrnq_f32(c.v, d.v);
+    a.v = vcombine_f32(vget_low_f32(ab.val[0]), vget_low_f32(cd.val[0]));
+    b.v = vcombine_f32(vget_low_f32(ab.val[1]), vget_low_f32(cd.val[1]));
+    c.v = vcombine_f32(vget_high_f32(ab.val[0]), vget_high_f32(cd.val[0]));
+    d.v = vcombine_f32(vget_high_f32(ab.val[1]), vget_high_f32(cd.val[1]));
 }
 [[nodiscard]] inline unsigned zeros(F4 a) noexcept {
     const uint32x4_t zero = vceqq_f32(a.v, vdupq_n_f32(0.0f));
@@ -185,6 +220,10 @@ inline void store(float* p, F4 a) noexcept {
 [[nodiscard]] inline F4 loadu(const float* p) noexcept {
     return load(p);
 }
+[[nodiscard]] inline F4 loadu(const std::int16_t* p) noexcept {
+    return {{static_cast<float>(p[0]), static_cast<float>(p[1]), static_cast<float>(p[2]),
+             static_cast<float>(p[3])}};
+}
 inline void storeu(float* p, F4 a) noexcept {
     store(p, a);
 }
@@ -219,6 +258,21 @@ inline void storeu(float* p, F4 a) noexcept {
 }
 [[nodiscard]] inline float sum(F4 a) noexcept {
     return (a.v[0] + a.v[2]) + (a.v[1] + a.v[3]);
+}
+[[nodiscard]] inline F4 of(float a, float b, float c, float d) noexcept {
+    return {{a, b, c, d}};
+}
+[[nodiscard]] inline float first(F4 a) noexcept {
+    return a.v[0];
+}
+inline void transpose(F4& a, F4& b, F4& c, F4& d) noexcept {
+    const std::array<F4, 4> rows{a, b, c, d};
+    const std::array<F4*, 4> columns{&a, &b, &c, &d};
+    for (std::size_t column = 0; column < 4; ++column) {
+        for (std::size_t row = 0; row < 4; ++row) {
+            columns[column]->v[row] = rows[row].v[column];
+        }
+    }
 }
 [[nodiscard]] inline unsigned zeros(F4 a) noexcept {
     unsigned bits = 0;

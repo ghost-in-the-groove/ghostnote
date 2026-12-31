@@ -16,6 +16,9 @@ namespace ghostnote::app {
 struct WritingAids {
     Q_GADGET
     QML_VALUE_TYPE(writingAids)
+    /// Whether a click writes: the second where a note is marked on the staff,
+    /// one on a gap of the piano roll. Off, clicks only choose and mark.
+    Q_PROPERTY(bool mouse MEMBER mouse)
     /// Whether the tablature shows the number a note marked on the staff would
     /// have. One of a string asked for shows all the same.
     Q_PROPERTY(bool preview MEMBER preview)
@@ -38,6 +41,7 @@ struct WritingAids {
     Q_PROPERTY(bool advance MEMBER advance)
 
 public:
+    bool mouse = false;
     bool preview = true;
     bool keys = true;
     QString notices = QStringLiteral("all");

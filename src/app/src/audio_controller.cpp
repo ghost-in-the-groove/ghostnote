@@ -21,6 +21,7 @@
 #include <ghostnote/core/heard_effects.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/song_with_rig.hpp>
 #include <ghostnote/core/song_without_effects.hpp>
 #include <ghostnote/core/tuning.hpp>
@@ -57,6 +58,12 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
+
+namespace {
+
+const QString kSampleRateKey = QStringLiteral("audio/sampleRate");
+
+} // namespace
 
 struct AudioController::RecordingOpenResult {
     std::shared_ptr<ghostnote::audio::RecordingStream> stream;
@@ -115,6 +122,16 @@ AudioController::AudioController(DeviceFactory makeDevice, QObject* parent)
     tidyTimer_.setSingleShot(true);
     tidyTimer_.setInterval(100ms);
     connect(&tidyTimer_, &QTimer::timeout, this, &AudioController::tidyRetired);
+    loadingTimer_.setInterval(100ms);
+    connect(&loadingTimer_, &QTimer::timeout, this, &AudioController::followLoading);
+    // Once for the songs closed together.
+    purgeTimer_.setSingleShot(true);
+    purgeTimer_.setInterval(500ms);
+    connect(&purgeTimer_, &QTimer::timeout, this, &AudioController::purgeSamples);
+    // The score is laid out and shown first.
+    aheadTimer_.setSingleShot(true);
+    aheadTimer_.setInterval(500ms);
+    connect(&aheadTimer_, &QTimer::timeout, this, &AudioController::prepareAhead);
     setRigTimings(std::make_unique<ghostnote::app::RigTimings>());
 }
 
@@ -145,6 +162,11 @@ void AudioController::setDocument(ghostnote::app::ScoreDocument* document) {
                 &AudioController::songEdited);
         connect(document_, &ghostnote::app::ScoreDocument::sequenceChanged, this,
                 &AudioController::songEdited);
+        // The position and the loop are told in its time.
+        connect(document_, &ghostnote::app::ScoreDocument::sequenceChanged, this,
+                &AudioController::positionChanged);
+        connect(document_, &ghostnote::app::ScoreDocument::sequenceChanged, this,
+                &AudioController::loopChanged);
         connect(document_, &ghostnote::app::ScoreDocument::sequenceSongChanged, this,
                 &AudioController::songEdited);
         connect(document_, &ghostnote::app::ScoreDocument::noteEntered, this,
@@ -394,7 +416,20 @@ void AudioController::deviceOpened(const QString& error) {
     }
     setErrorMessage({});
     followTimings();
-    if (player_) {
+    if (const double rate = device_.sampleRate(); rate > 0.0 && rate != likelyRate_) {
+        likelyRate_ = rate;
+        if (rememberSound_) {
+            QSettings().setValue(kSampleRateKey, rate);
+        }
+    }
+    if (player_ && ahead_) {
+        if (player_->sampleRate() == device_.sampleRate()) {
+            ahead_ = false;
+            device_.setSource(player_.get());
+        } else {
+            makePlayer(); // it was made for another rate
+        }
+    } else if (player_) {
         followDeviceRate(); // the new device may run at another rate
     }
     if (playWhenOpen_) {
@@ -419,13 +454,17 @@ QString AudioController::outputDeviceName() const {
 // which is prepared on a worker as an edited one is: a SoundFont's sounds
 // read their samples as they are made, a second for a band through MuseScore
 // General, and the interface goes on meanwhile. The player is silent until
-// the song is published.
+// the song is published. Made before a device is open (prepareAhead()), it
+// renders at the rate the last one had and waits for deviceOpened().
 void AudioController::makePlayer() {
     tidyTimer_.stop();
     mayHaveRetired_ = false;
     dropNextPass();
     session_.reset(); // it drives the player that goes
-    player_ = std::make_unique<ghostnote::audio::Player>(device_.sampleRate());
+    ahead_ = !device_.isReady();
+    loaded_.reset();
+    player_ =
+        std::make_unique<ghostnote::audio::Player>(ahead_ ? likelyRate_ : device_.sampleRate());
     player_->setSoundBank(bank_);
     player_->setCaptureSource(ghostnote::audio::namCaptures());
     player_->setCostStore(timings_->store());
@@ -436,10 +475,26 @@ void AudioController::makePlayer() {
     if (training_ && loop_ == Loop::Looping) {
         makeTrainerSession();
     }
-    device_.setSource(player_.get());
+    if (!ahead_) {
+        device_.setSource(player_.get());
+    }
     loadSequence();
     followTimings();
     emit playerChanged();
+}
+
+// Makes the player, and its song's sounds, while the song is only looked at, so
+// that the first Play waits for the device alone. The device stays closed until
+// something is played.
+void AudioController::prepareAhead() {
+    if (player_ || !document_ || !document_->song() || !document_->sequence()) {
+        return; // a sequence on its way asks again (songEdited())
+    }
+    if (loading_ || gpLane_.busy() || device_.isBusy()) {
+        aheadTimer_.start(); // for the sounds chosen and the device's own rate
+        return;
+    }
+    makePlayer();
 }
 
 std::optional<ghostnote::audio::Meter> AudioController::meter(ghostnote::audio::MeterPoint point) {
@@ -498,7 +553,30 @@ double stoppedPosition(const ghostnote::audio::Sequence& from, double seconds,
     return carried;
 }
 
+// `seconds` of `from` at the same place in the music of `to`, or the same time
+// when an edit changed the measures between them.
+double sameMusic(const std::shared_ptr<const ghostnote::audio::Sequence>& from, double seconds,
+                 const std::shared_ptr<const ghostnote::audio::Sequence>& to) {
+    using ghostnote::audio::PlayedMeasure;
+    if (!from || !to || from == to ||
+        !std::ranges::equal(from->measures(), to->measures(), {}, &PlayedMeasure::measure,
+                            &PlayedMeasure::measure)) {
+        return seconds;
+    }
+    return ghostnote::audio::carriedPosition(*from, seconds, *to);
+}
+
 } // namespace
+
+// What plays is a moment behind the document while another speed or an edit is
+// prepared. The window asks and is told in the document's time.
+double AudioController::toPlaying(double seconds) const {
+    return document_ ? sameMusic(document_->sequence(), seconds, placed_) : seconds;
+}
+
+double AudioController::toDocument(double seconds) const {
+    return document_ ? sameMusic(placed_, seconds, document_->sequence()) : seconds;
+}
 
 void AudioController::songEdited() {
     followTimings();
@@ -522,9 +600,8 @@ void AudioController::songEdited() {
         if (placed_) {
             carryLoop(*placed_, *sequence);
         }
-        const double speed = positionSpeed();
         placed_ = sequence;
-        if (position != position_ || positionSpeed() != speed) {
+        if (position != position_) {
             position_ = position;
             emit positionChanged();
         }
@@ -532,6 +609,8 @@ void AudioController::songEdited() {
         // is published, with those sounds kept, rather than made again.
         if (player_ && !preparing_.busy()) {
             loadSequence();
+        } else if (!player_ && !aheadTimer_.isActive()) {
+            aheadTimer_.start();
         }
         return;
     }
@@ -882,6 +961,9 @@ void AudioController::loadSequence() {
     if (audition && !heard) {
         return;
     }
+    // What it reads goes with the song, whether or not it gets to play.
+    connect(document_.data(), &QObject::destroyed, &purgeTimer_, qOverload<>(&QTimer::start),
+            Qt::UniqueConnection);
     preparing_.request(
         [prepare = player_->preparer(), song = std::move(heard), sequence = document_->sequence(),
          withRig = audition != nullptr] {
@@ -938,7 +1020,6 @@ void AudioController::publishSequence(
     if (placed_) {
         carryLoop(*placed_, *sequence); // so does the loop
     }
-    const double speed = positionSpeed();
     loaded_ = sequence;
     placed_ = sequence;
     // What the player plays has the rig of that audition on its track, or
@@ -947,13 +1028,21 @@ void AudioController::publishSequence(
         auditionLoaded_ = audition;
         emit auditionChanged();
     }
-    // The position counts in the new sequence from now: told with its speed.
-    if (const double position = player_->position();
-        position != position_ || positionSpeed() != speed) {
+    // The position counts in the new sequence from now.
+    if (const double position = player_->position(); position != position_) {
         position_ = position;
         emit positionChanged();
     }
     player_->updateMix(*document_->song());
+    // Reading what the song now strikes may have found samples it cannot read.
+    for (SfzPart* const part : {&guitars_, &basses_, &drums_}) {
+        const auto bank = part->sampled.lock();
+        if (bank && bank->unreadSamples() > part->unread) {
+            part->unread = bank->unreadSamples();
+            setErrorMessage(tr("%n sample(s) of the SFZ instrument could not be read", "",
+                               static_cast<int>(part->unread)));
+        }
+    }
     const bool effectsTaken = takeEffects(*player_, true);
     if (activeRecordingStream_ && recordingController_) {
         if (!player_->hasRecording()) {
@@ -1010,7 +1099,6 @@ void AudioController::loadSong() {
     loaded_.reset();
     playWhenOpen_ = false; // Play was asked for the song before
     playWhenLoaded_ = false;
-    const double speed = positionSpeed();
     placed_ = document_ ? document_->sequence() : nullptr;
     if (player_) {
         player_->pause();
@@ -1021,14 +1109,13 @@ void AudioController::loadSong() {
         if (document_ && document_->song() && document_->sequence()) {
             loadSequence();
         }
+    } else {
+        aheadTimer_.start();
     }
     pollTransport();
     // The player goes there once it has the song (publishSequence()).
-    const double start = document_ ? document_->caretPlaysAt() : 0.0;
-    if (position_ != start || positionSpeed() != speed) {
-        position_ = start;
-        emit positionChanged();
-    }
+    position_ = document_ ? document_->caretPlaysAt() : 0.0;
+    emit positionChanged(); // its speed may be another though it is not
     followTimings();
 }
 
@@ -1044,7 +1131,7 @@ void AudioController::togglePlayback() {
     // A player whose device is changing plays or pauses at once; without a
     // device ready, playback starts once it is, and a second press while it
     // opens takes that back.
-    if (!device_.isReady() && !(player_ && device_.isBusy())) {
+    if (!device_.isReady() && !(player_ && !ahead_ && device_.isBusy())) {
         playWhenOpen_ = !playWhenOpen_;
         if (playWhenOpen_) {
             device_.open();
@@ -1118,6 +1205,10 @@ void AudioController::stopPlayback() {
 }
 
 void AudioController::seek(double seconds) {
+    goTo(toPlaying(seconds));
+}
+
+void AudioController::goTo(double seconds) {
     endListening(false); // the transport is somewhere else now
     passageNew_ = false;
     if (player_ && loaded_) {
@@ -1135,9 +1226,6 @@ void AudioController::seek(double seconds) {
 }
 
 double AudioController::positionSpeed() const {
-    if (placed_) {
-        return placed_->speed();
-    }
     return document_ && document_->sequence() ? document_->sequence()->speed() : 1.0;
 }
 
@@ -1167,7 +1255,6 @@ void AudioController::pollTransport() {
     const bool playing = player_->isPlaying();
     // Until the player has the document's song, the position is the one the
     // transport keeps for it.
-    const double speed = positionSpeed();
     bool moved = false;
     if (const double position = player_->position(); loaded_ && position != position_) {
         position_ = position;
@@ -1184,14 +1271,17 @@ void AudioController::pollTransport() {
     }
     followTrainer();
     // Told once the trainer's next pass, if it came, is taken: the position
-    // with the speed it counts at.
-    if (moved || positionSpeed() != speed) {
+    // counts in it.
+    if (moved) {
         emit positionChanged();
     }
     if (!playing) {
         transportTimer_.stop();
         if (mayHaveRetired_ && !tidyTimer_.isActive()) {
             tidyTimer_.start();
+        }
+        if (purgeDue_) {
+            purgeTimer_.start();
         }
     }
 }
@@ -1355,7 +1445,18 @@ void AudioController::auditionClicks() {
                 .gain = clickGain(clickVolume_)});
 }
 
+bool AudioController::loopsSelection() const {
+    constexpr double kSame = 1e-3; // seconds, as an edit carries the loop
+    return passage_.size() == 2 &&
+           (loop_ != Loop::Looping || std::abs(passage_[0].toDouble() - loopFrom()) > kSame ||
+            std::abs(passage_[1].toDouble() - loopTo()) > kSame);
+}
+
 void AudioController::markLoop() {
+    if (loopsSelection()) {
+        setLoop(passage_[0].toDouble(), passage_[1].toDouble());
+        return;
+    }
     dropNextPass();
     switch (loop_) {
     case Loop::None:
@@ -1381,7 +1482,7 @@ void AudioController::markLoop() {
         // B is where playback is: it goes back to A, as reaching B does. By
         // the time the mark arrives the audio thread is past B, and a loop
         // that playback starts after would run on to the end.
-        seek(loopFrom_);
+        goTo(loopFrom_);
         if (training_) {
             startTraining();
         }
@@ -1394,11 +1495,11 @@ void AudioController::setLoop(double from, double to) {
     }
     dropNextPass();
     loop_ = Loop::Looping;
-    loopFrom_ = from;
-    loopTo_ = to;
+    loopFrom_ = toPlaying(from);
+    loopTo_ = toPlaying(to);
     applyLoop();
     emit loopChanged();
-    seek(loopFrom_);
+    goTo(loopFrom_);
     if (training_) {
         startTraining();
     }
@@ -1421,9 +1522,13 @@ void AudioController::setPassage(const QVariantList& passage) {
     if (passage == passage_) {
         return;
     }
+    const bool looped = loopsSelection();
     passage_ = passage;
     passageNew_ = true;
     emit passageChanged();
+    if (loopsSelection() != looped) {
+        emit loopChanged();
+    }
     if (loop_ == Loop::Passage && player_ && player_->isPlaying()) {
         loopPassage();
     }
@@ -1484,14 +1589,14 @@ std::optional<Passage> listenPassage(const ghostnote::audio::Sequence& sequence,
         return std::nullopt;
     }
     Passage passage{.from = span->first, .to = span->second, .notes = false, .last = last};
-    const auto events = sequence.trackEvents(track);
-    auto at =
-        std::ranges::lower_bound(events, passage.from, {}, &ghostnote::audio::NoteEvent::time);
-    for (; at != events.end() && at->time < passage.to; ++at) {
-        if (at->kind == ghostnote::audio::EventKind::NoteOn) {
-            passage.notes = true;
-            break;
-        }
+    // By where they are due: a hand may strike the first of them before its bar line.
+    const auto& notes = sequence.notes();
+    for (std::size_t i = 0; i < notes.size() && notes[i].start < passage.to && !passage.notes;
+         ++i) {
+        const auto& note = notes[i];
+        const double due = std::max(note.start, sequence.dueAt(i));
+        passage.notes =
+            note.track == track && note.struck && due >= passage.from && due < passage.to;
     }
     return passage;
 }
@@ -1836,12 +1941,8 @@ ghostnote::audio::TrainerSession::Source AudioController::trainerSource() const 
 // The player plays the next pass's song: so do the transport, the loop and
 // the document, whose speed and sequence it now is.
 void AudioController::followPass(const ghostnote::audio::TrainerSession::Pass& pass) {
-    const double speed = positionSpeed();
     loaded_ = pass.sequence;
     placed_ = pass.sequence;
-    if (positionSpeed() != speed) {
-        emit positionChanged();
-    }
     if (pass.from != loopFrom_ || pass.to != loopTo_) {
         loopFrom_ = pass.from;
         loopTo_ = pass.to;
@@ -1910,6 +2011,7 @@ namespace {
 const QString kSoundFontKey = QStringLiteral("audio/soundFont");
 const QString kGuitarSfzKey = QStringLiteral("audio/guitarSfz");
 const QString kBassSfzKey = QStringLiteral("audio/bassSfz");
+const QString kDrumSfzKey = QStringLiteral("audio/drumSfz");
 const QString kOutputTypeKey = QStringLiteral("audio/outputDeviceType");
 const QString kOutputNameKey = QStringLiteral("audio/outputDeviceName");
 const QString kBufferKey = QStringLiteral("audio/bufferFrames");
@@ -1947,13 +2049,134 @@ QString AudioController::bassSfzName() const {
     return baseName(basses_.file);
 }
 
+QString AudioController::drumSfzName() const {
+    return baseName(drums_.file);
+}
+
 void AudioController::tellLoading() {
     const bool loading = soundFont_.opening.busy() || guitars_.opening.busy() ||
-                         basses_.opening.busy() || gpLane_.busy();
+                         basses_.opening.busy() || drums_.opening.busy() || gpLane_.busy();
     if (loading_ != loading) {
         loading_ = loading;
         emit loadingSoundFontChanged();
     }
+    if ((loading || preparing_.busy()) && !loadingTimer_.isActive()) {
+        loadingSince_.start();
+        loadingTimer_.start();
+    }
+}
+
+// Preparing a song reads files only when it plays what no song did: an edit is
+// not told as loading.
+QString AudioController::beingLoaded() const {
+    QStringList files;
+    const auto opening = [&files](const auto& part) {
+        if (part.opening.busy()) {
+            files.append(baseName(part.asked));
+        }
+    };
+    opening(soundFont_);
+    opening(guitars_);
+    opening(basses_);
+    opening(drums_);
+    files.removeDuplicates();
+    if (!files.isEmpty()) {
+        return tr("Loading %1").arg(files.join(QStringLiteral(", ")));
+    }
+    const ghostnote::audio::ReadingProgress reading = loader_->reading();
+    return gpLane_.busy() || (preparing_.busy() && reading.read < reading.asked)
+               ? tr("Loading the song's sounds")
+               : QString();
+}
+
+// Told once it has gone on for long enough to be waited for: most ends sooner,
+// and would only flash.
+void AudioController::followLoading() {
+    constexpr qint64 kWaitedFor = 300; // ms
+    QString text = beingLoaded();
+    if (text.isEmpty()) {
+        loadingSince_.start();
+        if (!loading_ && !preparing_.busy()) {
+            loadingTimer_.stop();
+        }
+    } else if (loadingSince_.elapsed() < kWaitedFor) {
+        text.clear();
+    }
+    const ghostnote::audio::ReadingProgress reading = loader_->reading();
+    const double progress =
+        !text.isEmpty() && reading.read < reading.asked
+            ? static_cast<double>(reading.read) / static_cast<double>(reading.asked)
+            : -1.0;
+    if (text != loadingText_ || progress != loadingProgress_) {
+        loadingText_ = std::move(text);
+        loadingProgress_ = progress;
+        emit loadingProgressChanged();
+    }
+}
+
+// Lets go the samples that only songs closed since played. Each instrument is
+// opened anew beside the one played: it shares what the song shown plays, reads
+// nothing of it again, and the rest goes with the one before. Another song still
+// open has its own read again once it is shown.
+void AudioController::purgeSamples() {
+    // Other sounds would cut the notes that ring: pollTransport() asks again.
+    purgeDue_ = player_ && player_->isPlaying();
+    if (purgeDue_) {
+        return;
+    }
+    struct Played {
+        SfzPart* part;
+        std::filesystem::path file;
+        std::weak_ptr<const ghostnote::audio::SfzBank> bank;
+    };
+    std::vector<Played> played;
+    for (SfzPart* const part : {&guitars_, &basses_, &drums_}) {
+        if (part->bank) {
+            played.push_back({part, QFileInfo(part->file).filesystemFilePath(), part->sampled});
+        }
+    }
+    if (played.empty()) {
+        return;
+    }
+    purging_.request(
+        [played, loader = loader_](const ghostnote::audio::StopFlag& stop) {
+            std::vector<std::shared_ptr<const ghostnote::audio::SfzBank>> fresh;
+            for (const Played& one : played) {
+                loader->forget(one.bank);
+                fresh.push_back(ghostnote::audio::openSampleBank(one.file, *loader, stop, true)
+                                    .value_or(nullptr));
+            }
+            return fresh;
+        },
+        [this, played](const auto& fresh) {
+            if (player_ && player_->isPlaying()) {
+                purgeDue_ = true;
+                return;
+            }
+            bool changed = false;
+            for (std::size_t i = 0; i < played.size(); ++i) {
+                SfzPart& part = *played[i].part;
+                // Another may have been chosen meanwhile.
+                if (fresh[i] && part.bank && part.bank == played[i].bank.lock()) {
+                    part.bank = fresh[i];
+                    part.sampled = fresh[i];
+                    part.unread = fresh[i]->unreadSamples();
+                    changed = true;
+                }
+            }
+            if (!changed) {
+                return;
+            }
+            if (autoGp_) {
+                refreshGpSounds();
+            }
+            useSoundBank();
+            if (player_ && !(document_ && document_->song())) {
+                // No song takes the place of the one closed in the player.
+                const ghostnote::core::Song none;
+                player_->load(none, ghostnote::audio::Sequence(none));
+            }
+        });
 }
 
 namespace {
@@ -1998,6 +2221,7 @@ void AudioController::openSoundPart(SoundPart<Bank>& part, const QString& file) 
     if (path == part.file) {
         played = part.sampled;
     }
+    part.asked = path;
     part.opening.request(
         [path, played, loader = loader_](const ghostnote::audio::StopFlag& stop) ->
         typename SoundPart<Bank>::Opened {
@@ -2010,7 +2234,8 @@ void AudioController::openSoundPart(SoundPart<Bank>& part, const QString& file) 
                 ghostnote::app::stampStart(ghostnote::app::StartPoint::SoundRestored);
                 return opened;
             } else {
-                return ghostnote::audio::openSampleBank(local, *loader, stop)
+                // It reads the samples each song plays with it (ADR-0512).
+                return ghostnote::audio::openSampleBank(local, *loader, stop, true)
                     .transform([](const auto& bank) {
                         return ghostnote::app::OpenedSound<Bank>{.bank = bank, .sampled = bank};
                     });
@@ -2031,6 +2256,9 @@ void AudioController::openSoundPart(SoundPart<Bank>& part, const QString& file) 
             }
             setErrorMessage(message);
             part.sampled = opened->sampled;
+            if constexpr (std::is_same_v<Bank, ghostnote::audio::SfzBank>) {
+                part.unread = opened->bank->unreadSamples();
+            }
             useSoundPart(part, opened->bank, path);
         },
         [failed](const std::exception_ptr& failure) {
@@ -2048,6 +2276,9 @@ AudioController::SfzPart* AudioController::sfzPart(const QString& tracks) {
     }
     if (tracks == QStringLiteral("basses")) {
         return &basses_;
+    }
+    if (tracks == QStringLiteral("percussion")) {
+        return &drums_;
     }
     return nullptr;
 }
@@ -2069,12 +2300,17 @@ void AudioController::useBuiltinSound() {
     setAutoGp(false);
     const auto clear = [this](auto& part) {
         part.opening.drop(); // a sound still opening is no longer wanted
-        setSoundPart(part, nullptr, {});
+        return setSoundPart(part, nullptr, {});
     };
-    clear(soundFont_);
-    clear(guitars_);
-    clear(basses_);
-    useSoundBank(); // once, for the three parts
+    const bool font = clear(soundFont_);
+    const int sfz = clear(guitars_) + clear(basses_) + clear(drums_);
+    useSoundBank(); // once, for all the parts
+    if (font) {
+        emit soundFontChanged();
+    }
+    if (sfz > 0) {
+        emit sfzChanged();
+    }
 }
 
 void AudioController::setSoundBank(std::shared_ptr<const ghostnote::audio::SoundBank> bank) {
@@ -2229,10 +2465,17 @@ void AudioController::restoreSound() {
     if (const QString file = saved(kBassSfzKey); !file.isEmpty()) {
         setSfz(QStringLiteral("basses"), file);
     }
+    if (const QString file = saved(kDrumSfzKey); !file.isEmpty()) {
+        setSfz(QStringLiteral("percussion"), file);
+    }
     // Not looked for now: a device that is gone says so on the first play.
     setOutputDevice(settings.value(kOutputTypeKey).toString(),
                     settings.value(kOutputNameKey).toString());
     setBufferFrames(settings.value(kBufferKey, 0).toInt());
+    if (const double rate = settings.value(kSampleRateKey).toDouble();
+        rate >= 8000.0 && rate <= 768000.0) {
+        likelyRate_ = rate;
+    }
     setAudioFormat(settings.value(kAudioFormatKey, audioFormat_).toString());
     if (!gone.isEmpty()) {
         setErrorMessage(tr("Not found: %1. Another sound plays in its place; choose the file again "
@@ -2383,55 +2626,88 @@ template <typename Bank>
 void AudioController::useSoundPart(SoundPart<Bank>& part,
                                    std::type_identity_t<std::shared_ptr<const Bank>> bank,
                                    const QString& file) {
-    setSoundPart(part, std::move(bank), file);
+    const bool changed = setSoundPart(part, std::move(bank), file);
     if (autoGp_) {
         refreshGpSounds();
     }
     useSoundBank();
-}
-
-// `part` is `bank`, from `file`, which is remembered when rememberSound is
-// on; useSoundBank() makes the tracks play through it.
-template <typename Bank>
-void AudioController::setSoundPart(SoundPart<Bank>& part,
-                                   std::type_identity_t<std::shared_ptr<const Bank>> bank,
-                                   const QString& file) {
-    constexpr bool font = std::is_same_v<Bank, ghostnote::audio::SoundBank>;
-    part.bank = std::move(bank);
-    if (part.file != file) {
-        part.file = file;
-        if constexpr (font) {
+    // Told once the tracks play it: who hears asks what each track plays.
+    if (changed) {
+        if constexpr (std::is_same_v<Bank, ghostnote::audio::SoundBank>) {
             emit soundFontChanged();
         } else {
             emit sfzChanged();
         }
     }
+}
+
+// `part` is `bank`, from `file`, which is remembered when rememberSound is
+// on; useSoundBank() makes the tracks play through it. Whether the file is
+// another one, which is to be told after that.
+template <typename Bank>
+bool AudioController::setSoundPart(SoundPart<Bank>& part,
+                                   std::type_identity_t<std::shared_ptr<const Bank>> bank,
+                                   const QString& file) {
+    constexpr bool font = std::is_same_v<Bank, ghostnote::audio::SoundBank>;
+    part.bank = std::move(bank);
+    const bool changed = part.file != file;
+    part.file = file;
     if (rememberSound_) {
         if constexpr (font) {
             QSettings().setValue(kSoundFontKey, file);
         } else {
-            QSettings().setValue(&part == &guitars_ ? kGuitarSfzKey : kBassSfzKey, file);
+            QSettings().setValue(&part == &guitars_  ? kGuitarSfzKey
+                                 : &part == &basses_ ? kBassSfzKey
+                                                     : kDrumSfzKey,
+                                 file);
         }
     }
+    return changed;
 }
 
-// The SoundFont's bank with the guitars' and the basses' instruments over it;
-// null when none is chosen.
+// The SoundFont's bank with the guitars', the basses' and the drums'
+// instruments over it; null when none is chosen.
 std::shared_ptr<const ghostnote::audio::SoundBank> AudioController::chosenBank() const {
     using ghostnote::audio::SfzLayer;
     using ghostnote::audio::SfzTracks;
     const SfzLayer layers[] = {{basses_.bank, SfzTracks::Basses},
-                               {guitars_.bank, SfzTracks::Guitars}};
+                               {guitars_.bank, SfzTracks::Guitars},
+                               {drums_.bank, SfzTracks::Percussion}};
     return ghostnote::audio::stackSoundBanks(soundFont_.bank, layers);
 }
 
 // The tracks play through the SoundFont, or the built-in synthesizer, and
-// the guitars and basses through their SFZ instruments, from now on, playing
-// or not, at the same place: the player makes again, as it loads the
+// the guitars, basses and drums through their SFZ instruments, from now on,
+// playing or not, at the same place: the player makes again, as it loads the
 // sequence, the sounds of the tracks whose part changed. The instruments
 // share their samples with the banks they had.
 void AudioController::useSoundBank() {
     bank_ = ghostnote::audio::levelledBank(gpBank_ ? gpBank_ : chosenBank());
+    QVariantList keys;
+    const ghostnote::audio::SoundChoice drums =
+        bank_->choose({.kind = ghostnote::core::InstrumentKind::Percussion});
+    for (const ghostnote::audio::KitKey& key : drums.kit) {
+        keys.append(QVariantMap{{QStringLiteral("key"), key.key},
+                                {QStringLiteral("stroke"), key.stroke},
+                                {QStringLiteral("name"), QString::fromStdString(key.name)},
+                                {QStringLiteral("pedal"), key.pedal}});
+    }
+    if (keys != drumKeys_) {
+        drumKeys_ = std::move(keys);
+        emit drumKeysChanged();
+    }
+    QVariantList microphones;
+    for (const ghostnote::audio::KitMicrophone& microphone : drums.microphones) {
+        microphones.append(
+            QVariantMap{{QStringLiteral("controller"), microphone.controller},
+                        {QStringLiteral("level"), microphone.level},
+                        {QStringLiteral("full"), microphone.full},
+                        {QStringLiteral("name"), ghostnote::app::drumSoundName(microphone.name)}});
+    }
+    if (microphones != drumMicrophones_) {
+        drumMicrophones_ = std::move(microphones);
+        emit drumMicrophonesChanged();
+    }
     if (player_) {
         player_->setSoundBank(bank_);
         if (document_ && document_->song() && document_->sequence()) {
@@ -2453,7 +2729,23 @@ void AudioController::playTestTone(double frequencyHz, double seconds) {
     }
 }
 
-void AudioController::auditionDrum(int id) {
+void AudioController::previewMicrophone(int controller, int level) {
+    if (!player_ || !document_ || !document_->editedSong()) {
+        return;
+    }
+    const auto& song = *document_->editedSong();
+    const auto track = document_->caret().track;
+    if (track >= song.trackCount()) {
+        return;
+    }
+    const auto kept = ghostnote::core::drumMicrophones(song.track(track).instrument());
+    std::vector<ghostnote::core::DrumMicrophone> levels(kept.begin(), kept.end());
+    std::erase_if(levels, [&](const auto& other) { return other.controller == controller; });
+    levels.push_back({.controller = controller, .level = level});
+    player_->updateMicrophones(track, levels);
+}
+
+void AudioController::auditionDrum(int id, bool ofKit) {
     if (playingSong_ || id < 0 || id > 127 || !document_ || !document_->editedSong()) {
         return;
     }
@@ -2464,6 +2756,13 @@ void AudioController::auditionDrum(int id) {
     }
     const auto& instrument = song.track(track).instrument();
     if (instrument.kind != ghostnote::core::InstrumentKind::Percussion) {
+        return;
+    }
+    if (!soundBank()->choose(instrument).kit.empty()) {
+        // As the kit plays it.
+        playPhrase(
+            ghostnote::app::drumPhrase(song.track(track), ofKit ? ghostnote::core::drumNoteOfKey(id)
+                                                                : ghostnote::core::drumNote(id)));
         return;
     }
     const bool brushes = instrument.kit && instrument.kit->brushes;
@@ -2675,6 +2974,14 @@ QVariantMap AudioController::instrumentSoundStatus(const QString& kind, int midi
     out.insert(QStringLiteral("message"),
                tr("Without a SoundFont, the built-in synthesizer plays it."));
     return out;
+}
+
+bool AudioController::trackInStereo(int track) const {
+    const auto song = document_ ? document_->song() : nullptr;
+    return song && !loading_ && track >= 0 &&
+           static_cast<std::size_t>(track) < song->trackCount() &&
+           ghostnote::audio::soundsInStereo(*soundBank(),
+                                            song->track(static_cast<std::size_t>(track)));
 }
 
 void AudioController::pollPlayback() {

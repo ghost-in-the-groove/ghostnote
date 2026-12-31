@@ -6,6 +6,7 @@
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/signature.hpp>
+#include <ghostnote/core/stray.hpp>
 #include <ghostnote/core/string_choice.hpp>
 #include <ghostnote/core/tie_chain.hpp>
 #include <ghostnote/core/transpose.hpp>
@@ -183,10 +184,12 @@ bool isDrumStaff(const Track& track, const Staff& staff) {
            track.instrument().kind == InstrumentKind::Percussion;
 }
 
-int drumLaneFor(int midiKey) {
-    const auto pieces = drumPieces();
-    const auto found = std::ranges::find(pieces, midiKey, &DrumPiece::key);
-    return found == pieces.end() ? 1 : static_cast<int>(found - pieces.begin()) + 1;
+// The lane of the caret on a drum of `midiKey`, written as `stroke` or, with 0, as itself.
+int drumLaneFor(int midiKey, int stroke = 0) {
+    stroke = stroke == kDrumByPedal ? 42 : stroke; // open or closed, on one lane
+    return std::max(drumLane({.pitch = Pitch::fromMidi(midiKey),
+                              .drumArticulation = static_cast<std::uint8_t>(stroke)}),
+                    1);
 }
 
 Pitch spellPitch(const Song& song, std::size_t trackIdx, std::size_t staffIdx, std::size_t measure,
@@ -449,7 +452,7 @@ InsertOutcome insertNoteIntoWorkspace(
     std::size_t voiceIdx, std::size_t startMeasure, const Fraction& startOffset, int midiKey,
     const Fraction& totalLength, DurationHint preferredDuration, const NoteEffects& attackEffects,
     StringChoice preferredString, bool fingerLocked, bool whole, std::optional<int> sourceFret,
-    const Note* samePitch = nullptr, const Beat* movedWholeBeat = nullptr) {
+    const Note* sameDrum = nullptr, const Beat* movedWholeBeat = nullptr) {
     const Track& track = song.track(trackIdx);
     const Staff& staff = track.staff(staffIdx);
     Caret outCaret{.track = trackIdx,
@@ -628,7 +631,7 @@ InsertOutcome insertNoteIntoWorkspace(
                 if (staff.isFretted() && n.position) {
                     outCaret.string = n.position->string;
                 } else if (isDrumStaff(track, staff)) {
-                    outCaret.string = drumLaneFor(midiKey);
+                    outCaret.string = std::max(drumLane(n), 1);
                 } else {
                     outCaret.string = 1;
                 }
@@ -652,7 +655,7 @@ InsertOutcome insertNoteIntoWorkspace(
         chosenString = placed.string;
         outCaret.string = chosenString;
     } else if (isDrumStaff(track, staff)) {
-        outCaret.string = drumLaneFor(midiKey);
+        outCaret.string = drumLaneFor(midiKey, sameDrum ? sameDrum->drumArticulation : 0);
     } else {
         outCaret.string = 1;
     }
@@ -691,9 +694,8 @@ InsertOutcome insertNoteIntoWorkspace(
         const auto makeNote = [&](Part part) {
             return Note{.pitch = spelled,
                         .position = planPositions[i],
-                        .drumArticulation =
-                            samePitch ? samePitch->drumArticulation : std::uint8_t{},
-                        .drumSource = samePitch ? samePitch->drumSource : std::uint8_t{},
+                        .drumArticulation = sameDrum ? sameDrum->drumArticulation : std::uint8_t{},
+                        .drumSource = sameDrum ? sameDrum->drumSource : std::uint8_t{},
                         .effects = partOf(effects, part)};
         };
 
@@ -769,7 +771,7 @@ int noteCaretString(const Track& track, const Staff& staff, const Note& note) {
         return note.position->string;
     }
     if (isDrumStaff(track, staff)) {
-        return drumLaneFor(drumLaneKey(note));
+        return std::max(drumLane(note), 1);
     }
     return 1;
 }
@@ -1734,7 +1736,7 @@ Caret caretOn(const Song& song, const RollNoteRef& ref) {
 }
 
 Entry addRollNote(const Song& song, const RollPlace& place, int midiKey, Duration duration,
-                  std::optional<int> preferredString) {
+                  std::optional<int> preferredString, std::uint8_t stroke) {
     checkTrackStaffMeasureVoice(song, place.track, place.staff, place.measure, place.voice);
     const Fraction measureLen = song.measureHeader(place.measure).timeSignature.measureLength();
     if (place.offset < Fraction(0) || place.offset >= measureLen) {
@@ -1762,9 +1764,12 @@ Entry addRollNote(const Song& song, const RollPlace& place, int midiKey, Duratio
 
     MeasureWorkspace ws(song, place.track, place.staff);
     const DurationHint durationHint{.has = true, .value = duration};
+    Note drum;
+    strikeDrumKey(drum, midiKey, stroke);
+    effects.hatPedal = drum.effects.hatPedal;
     const InsertOutcome outcome = insertNoteIntoWorkspace(
         song, ws, place.track, place.staff, place.voice, place.measure, place.offset, midiKey,
-        duration.length(), durationHint, effects, prefString, false, false, std::nullopt);
+        duration.length(), durationHint, effects, prefString, false, false, std::nullopt, &drum);
     if (outcome.refused) {
         return refuse(outcome.caret, *outcome.refused);
     }
@@ -1864,11 +1869,9 @@ Caret fallbackRefusalCaret(const Song& song, const RollNoteRef& ref) {
 }
 
 constexpr std::uint64_t splitMix64Next(std::uint64_t& state) noexcept {
+    const std::uint64_t next = mixed(state, 0);
     state += 0x9E3779B97F4A7C15ULL;
-    std::uint64_t z = state;
-    z = (z ^ (z >> 30U)) * 0xBF58476D1CE4E5B9ULL;
-    z = (z ^ (z >> 27U)) * 0x94D049BB133111EBULL;
-    return z ^ (z >> 31U);
+    return next;
 }
 
 std::uint64_t mixAttackSeed(std::uint64_t seed, const RollNoteRef& attack) noexcept {
@@ -1936,6 +1939,7 @@ struct GroupNote {
     std::vector<ChainNote> chain{};
     Fraction length{};
     int key = 0;
+    std::uint8_t stroke = 0; // how a drum is written on a key it was not on
     WrittenPlace place{};
     int string = 1;            // as Caret::string counts
     std::optional<int> onto{}; // the string it goes to, and no other
@@ -2147,11 +2151,15 @@ NoteGroupEdit placeGroup(const Song& song, const Song& from, NoteGroup group, bo
             if (note.chain.size() == 1) {
                 duration = {.has = true, .value = beat.duration};
             }
+            Note drum = was;
+            if (was.pitch.midiNumber() != note.key) {
+                strikeDrumKey(drum, note.key, note.stroke);
+                effects.hatPedal = drum.effects.hatPedal;
+            }
             const InsertOutcome outcome = insertNoteIntoWorkspace(
                 song, staves.of(note.lane), note.lane.track, note.lane.staff, note.lane.voice,
                 note.place.measure, note.place.offset, note.key, note.length, duration, effects,
-                preferred, locked, true, fret, was.pitch.midiNumber() == note.key ? &was : nullptr,
-                carried);
+                preferred, locked, true, fret, &drum, carried);
             if (outcome.refused || outcome.alreadyPresent) {
                 return {.refused = outcome.refused.value_or(Refusal::Occupied)};
             }
@@ -2247,16 +2255,15 @@ NoteGroupEdit rekeyGroup(const Song& song, NoteGroup group, bool falling, std::s
                 }
                 note.string = placed.string;
             } else if (isDrumStaff(track, staff)) {
-                note.string = drumLaneFor(note.key);
+                note.string = drumLaneFor(note.key, note.stroke);
             }
 
             for (const ChainNote& item : note.chain) {
                 const RollNoteRef at = tiedAt(note.head, item);
                 Note rekeyed = *noteAt(song, at);
                 if (!note.onto || rekeyed.pitch.midiNumber() != note.key) {
+                    strikeDrumKey(rekeyed, note.key, note.stroke);
                     rekeyed.pitch = spellPitch(song, at.track, at.staff, item.measure, note.key);
-                    rekeyed.drumArticulation = {};
-                    rekeyed.drumSource = {};
                 }
                 if (&item == &note.chain.front()) {
                     rekeyed.effects.tiedFromPrevious = false;
@@ -2296,7 +2303,8 @@ NoteGroupEdit rekeyGroup(const Song& song, NoteGroup group, bool falling, std::s
 // The notes of `refs` moved or copied `by` whole notes and `semitones`, and
 // `strings` strings down.
 NoteGroupEdit shiftGroup(const Song& song, std::span<const RollNoteRef> refs, const Fraction& by,
-                         int semitones, bool lift, std::string_view name, int strings = 0) {
+                         int semitones, bool lift, std::string_view name, int strings = 0,
+                         const DrumKeys& strokes = {}) {
     std::optional<NoteGroup> group = groupOf(song, refs);
     if (!group) {
         return {.refused = Refusal::NothingAtCaret};
@@ -2314,6 +2322,7 @@ NoteGroupEdit shiftGroup(const Song& song, std::span<const RollNoteRef> refs, co
         if (!isMidi(note.key)) {
             return {.refused = Refusal::OutOfRange};
         }
+        note.stroke = strokes[static_cast<std::size_t>(note.key)];
         if (strings != 0) {
             const Staff& staff = song.track(note.head.track).staff(note.head.staff);
             const Tuning* const tuning = staff.tuningAt(note.place.measure);
@@ -2419,12 +2428,13 @@ RollNoteRef asWritten(const Song& song, RollNoteRef ref) {
 // value given to a chain being the one it takes, as one edit named `name`.
 template <typename Value, typename Set>
 Entry setOverChains(const Song& song, std::span<const std::pair<RollNoteRef, Value>> values,
-                    std::string_view name, Set set) {
+                    std::string_view name, Set set,
+                    ReplaceMeasure::LayoutChange layout = ReplaceMeasure::LayoutChange::Unchanged) {
     StaffWorkspaces staves(song);
     std::optional<Caret> caret;
     for (const auto& [given, value] : values) {
         if (!value.isValid()) {
-            throw std::invalid_argument("a note's velocity or timing is out of range");
+            throw std::invalid_argument("a note's velocity, timing or pedal is out of range");
         }
         const RollNoteRef ref = asWritten(song, given);
         if (noteAt(song, ref) == nullptr) {
@@ -2436,7 +2446,7 @@ Entry setOverChains(const Song& song, std::span<const std::pair<RollNoteRef, Val
         }
         bool struck = true;
         for (const ChainNote& item : collectForwardChain(song, head)) {
-            set(staves.note(tiedAt(head, item)).effects, value, struck);
+            set(staves.note(tiedAt(head, item)), value, struck);
             struck = false;
         }
     }
@@ -2444,8 +2454,7 @@ Entry setOverChains(const Song& song, std::span<const std::pair<RollNoteRef, Val
         return refuse(values.empty() ? Caret{} : fallbackRefusalCaret(song, values.front().first),
                       Refusal::NothingAtCaret);
     }
-    return Entry{.command = staves.buildCommand(name, ReplaceMeasure::SoundChange::Changed,
-                                                ReplaceMeasure::LayoutChange::Unchanged),
+    return Entry{.command = staves.buildCommand(name, ReplaceMeasure::SoundChange::Changed, layout),
                  .caret = *caret};
 }
 
@@ -2696,11 +2705,12 @@ NoteGroupEdit shiftNotesToString(const Song& song, std::span<const RollNoteRef> 
 }
 
 NoteGroupEdit moveNotesAcross(const Song& song, std::span<const RollNoteRef> notes,
-                              const Fraction& by, int semitones, int strings) {
+                              const Fraction& by, int semitones, int strings,
+                              const DrumKeys& strokes) {
     const bool stays = strings != 0 && by.isZero() && semitones == 0;
     return shiftGroup(song, notes, by, semitones, true,
-                      stays ? edit_names::kMoveNoteToAnotherString : edit_names::kMoveNote,
-                      strings);
+                      stays ? edit_names::kMoveNoteToAnotherString : edit_names::kMoveNote, strings,
+                      strokes);
 }
 
 Entry removeRollNote(const Song& song, const RollNoteRef& ref) {
@@ -2732,18 +2742,38 @@ Entry setRollNoteVelocities(const Song& song,
                             std::span<const std::pair<RollNoteRef, NoteVelocity>> notes,
                             std::string_view name) {
     return setOverChains(song, notes, name,
-                         [](NoteEffects& effects, const NoteVelocity& velocity, bool /*struck*/) {
-                             effects.velocity = velocity;
+                         [](Note& note, const NoteVelocity& velocity, bool /*struck*/) {
+                             note.effects.velocity = velocity;
                          });
 }
 
 Entry setRollNoteTimings(const Song& song,
                          std::span<const std::pair<RollNoteRef, NoteTiming>> notes,
                          std::string_view name) {
-    return setOverChains(song, notes, name,
-                         [](NoteEffects& effects, const NoteTiming& timing, bool struck) {
-                             effects.timing = struck ? timing : NoteTiming{};
-                         });
+    return setOverChains(song, notes, name, [](Note& note, const NoteTiming& timing, bool struck) {
+        note.effects.timing = struck ? timing : NoteTiming{};
+    });
+}
+
+Entry setRollHatPedals(const Song& song, std::span<const std::pair<RollNoteRef, HatPedal>> notes,
+                       std::string_view name) {
+    std::vector<std::pair<RollNoteRef, HatPedal>> hats(notes.begin(), notes.end());
+    std::erase_if(hats, [&](const auto& given) {
+        const RollNoteRef ref = asWritten(song, given.first);
+        const Note* const note = noteAt(song, ref);
+        return note == nullptr || !drumOnPedal(drumId(*note)) ||
+               !isDrumStaff(song.track(ref.track), song.track(ref.track).staff(ref.staff));
+    });
+    Entry entry = setOverChains(
+        song, std::span<const std::pair<RollNoteRef, HatPedal>>(hats), name,
+        [](Note& note, const HatPedal& pedal, bool /*struck*/) { setHatPedal(note, pedal); },
+        ReplaceMeasure::LayoutChange::Unknown);
+    if (!entry.refused) { // an open one is on a lane of its own
+        Note first = *noteAt(song, asWritten(song, hats.front().first));
+        setHatPedal(first, hats.front().second);
+        entry.caret.string = drumLane(first);
+    }
+    return entry;
 }
 
 Entry setRollNoteVelocity(const Song& song, const RollNoteRef& ref, NoteVelocity velocity) {

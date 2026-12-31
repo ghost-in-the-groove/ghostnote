@@ -28,6 +28,7 @@ rule 1 forbids.
 | `pan` | -1 to 1 | 0 | -1 hard left, 0 the centre, 1 hard right |
 | `mute` | | false | The track is silent |
 | `solo` | | false | Only soloed tracks sound |
+| `mono` | | false | Its two sides are heard as one (2026-12-30) |
 
 `Song::audible(i)` says whether track `i` sounds: it is not muted, and either
 it is soloed or no track is. The mix is part of the song: it is saved in the
@@ -35,6 +36,15 @@ native format (only when it is not the default, so older files and songs
 without a mix are unchanged), it counts for `Song` equality, and the app
 changes it through the undoable `core::SetTrackMix` command ("Change mix",
 ADR-0005). `setMix` rejects values outside the ranges.
+
+**In mono** (2026-12-30) the two sides of a track become half their sum each,
+after its rig and its effects and before its fader and its sends, so that it
+holds whatever made it stereo: a SoundFont (ADR-0207), a sampled kit (ADR-0507)
+or a block of its rig. It is then as loud as a mono sound and the pan places it
+as one, where that of a stereo track only balances its sides. What a bus gives
+back, such as the reverb, keeps its two sides. The panel of a track offers it
+where there are two sides to hear (`audio::soundsInStereo()`). Utility
+(ADR-0340) can do it too, at its place in a chain.
 
 **A fader position, not a gain.** The volume is where the fader stands, as in
 the formats, which all store a position rather than decibels. The default 0.8

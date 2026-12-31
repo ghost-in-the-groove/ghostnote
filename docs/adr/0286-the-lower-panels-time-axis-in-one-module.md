@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-03
-- Amended by ADR-0405
+- Amended by ADR-0405, and on 2026-12-30 (the last section)
 
 ## Context
 
@@ -60,3 +60,20 @@ speed asked for, it stood at half its place in the music.
 - Anything else that shows a time from the transport's position, at a speed
   other than 1, takes `positionSpeed` with it. The document's speed is the
   one asked for, not the one that plays.
+
+## Amendment, 2026-12-30: the transport speaks in the document's time
+
+The lower panel gave and took times of the sequence that plays; the score, the
+song string, the tempo map and the named loops, times of the document's. Until
+another speed reached the player, a few milliseconds, a jump or a loop asked
+there landed elsewhere in the music, and the arrows of the song string stepped
+from another measure.
+
+`AudioController` now asks for and tells every time in the document's sequence:
+`seek`, `setLoop`, `position`, `positionSpeed`, `loopFrom` and `loopTo`. It
+alone knows what plays, and carries each time to and from it with
+`audio::carriedPosition`. The axis and the panel are as they were, since
+`positionSpeed` is now the speed of the sequence they mark. A tempo edit is
+covered as another speed is. While an edit that adds or removes measures is
+prepared, a time is passed as it is, as before: neither sequence has the other's
+measures.

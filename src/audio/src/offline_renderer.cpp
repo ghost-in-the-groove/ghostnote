@@ -79,10 +79,12 @@ struct OfflineRenderer::TrackPlayer {
     void record(const detail::FrameEvent& event, bool log) {
         ++played;
         if (log) {
-            dispatched.push_back({.frame = event.frame,
+            // Logged at its written time, however early it comes.
+            const auto early = static_cast<std::int16_t>(detail::aheadOf(event));
+            dispatched.push_back({.frame = event.frame + early,
                                   .track = engine.index,
                                   .glide = event.glide,
-                                  .cents = event.cents,
+                                  .cents = static_cast<std::int16_t>(event.cents - early),
                                   .note = event.note,
                                   .kind = event.kind});
         }
@@ -108,6 +110,7 @@ struct OfflineRenderer::TrackPlayer {
         std::array<detail::SongPiece, 2> pieces{};
         const std::size_t made = detail::piecesOf(from, count, heldAt, pieces);
         engine.runEffects(count, std::span(pieces).first(made));
+        engine.join(count, mix.mono);
     }
 };
 

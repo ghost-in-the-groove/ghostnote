@@ -10,6 +10,7 @@
 #include "score_document.hpp"
 #include "settle.hpp"
 #include "window.hpp"
+#include "window_state.hpp"
 #include <QCoreApplication>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -884,7 +885,12 @@ TEST_CASE("app.score a second click on the notation writes, and Escape goes back
     CHECK(fx.scoreView->property("staffNote").toString() == QStringLiteral("B4"));
     CHECK(doc.editRevision() == revision);
     click();
-    CHECK(doc.editRevision() != revision);
+    CHECK(doc.editRevision() == revision); // the mouse writes only when it is let
+    ghostnote::app::WindowState settings;
+    settings.setMouseWriting(true);
+    REQUIRE(fx.scoreView->setProperty("settings", QVariant::fromValue(&settings)));
+    click();
+    REQUIRE(doc.editRevision() != revision);
     CHECK(doc.song()->track(0).staff(0).measure(0).voices[0].beats.front().notes.size() == 1);
     CHECK(doc.caret().beat == 1); // on to the next one
     CHECK(fx.scoreView->property("staffNote").toString() == QStringLiteral("B4"));

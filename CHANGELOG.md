@@ -13,12 +13,28 @@ writes songs.
 
 ### Interface
 
+- The rig comes with captures of real gear: 26 of guitar amplifiers, 3 for bass and 5 of
+  pedals, and 13 measured cabinets beside the seven designed ones. Choose them in the rig's
+  catalogue, under Ghostnote Captures and Cabinets; an amplifier takes the place of the
+  rig's. Who made each is in the third-party notices.
+- Loop (Ctrl+L and its button) repeats what is selected: notes, beats, measures or a
+  section, which a click in the Song panel selects. It marked A where playback was. With
+  nothing selected it still marks A and then B. The band over the score covers just what
+  is repeated.
+- Writing notes with the mouse is an option, off at first: Settings ▸ Editor ▸ Write notes
+  with the mouse. Clicks mark and select, on the score and in the piano roll.
+- The numbers of the tablature are in the middle of their string and of the caret's box.
+- The dynamics of the symbols panel are drawn at one size, as they are on the score, and
+  the box round the symbol a note has is about square.
+- The name of the caret's voice, V1, is off at first, as its colour says it already. It
+  covered stems. Settings ▸ Score ▸ View has it.
 - Play loops what is selected, measures, beats or notes, without marking an A-B loop. It
   starts where the selection does, and lets go of it once nothing is selected.
 - A drag that starts between a staff and its tablature selects the beats it goes over, as
   one inside them does. It drew a box.
 - A note written far from the chord's others is no longer called a stretch when its beat is
   marked as tapping, which has both hands. One no hand reaches says that tapping would.
+- A song opened from the desktop while Ghostnote runs opens in its window, in a tab.
 - Typing in a filter without accents finds every command, effect, rig, sound and drum:
   some boxes asked for the accent.
 - With no song open, View ▸ Panels no longer ticks panels that cannot be shown.
@@ -90,6 +106,9 @@ writes songs.
 - A plucked track has a playing style: pick on the beat, alternate or down, fingers,
   hybrid, slap, three fingers, clawhammer or thumb. It decides the strokes the score does
   not write, and an eye shows them, faint, over the notes.
+- The vibrato of a guitar or a bass comes in once the note is there, or its bend is up, and
+  opens little by little. It began with the note, over the bend. The piano roll and the MIDI
+  export show and write the same.
 - Repeated notes vary: a sampled instrument goes round its takes and changes each a
   little. A switch in the track's panel turns it off.
 - Tracks in view, a new panel at the left: an eye for each track says whether the score
@@ -470,6 +489,7 @@ writes songs.
 
 ### Command line
 
+- `--sfz percussion=FILE` plays the percussion tracks through an SFZ drum kit.
 - `meters`, `trainer` and `rigs` hear each instrument as loud as it plays;
   they measured it as it was recorded.
 - `pitch E4 string 0` is refused, as any string the instrument does not have.
@@ -881,6 +901,19 @@ writes songs.
 
 ### Playing
 
+- The palm of the picking hand stops the open strings of a sampled guitar, and the chord they
+  are in, all at once before a rest; a finger leaves a fretted note. Every note ended as if a
+  finger left it.
+- A palm mute can have only part of the palm on, 75, 50 or 25 %, or open or close little by
+  little over the notes chosen. The score says how much, "P.M. 70 %", and controller 21
+  carries it in MIDI files. It is heard in the sampled guitars that say what the palm takes
+  from their strings.
+- The samples of an instrument recorded at 16 bits take half the memory, and sound the same.
+  One in stereo may be twice as large before it plays in the middle.
+- Two instruments of one library, as a guitar with a pick and with the fingers, keep the
+  samples they both play in memory once, and changing from one to the other is quick.
+- An instrument of thousands of samples opens in about half the time.
+- Sampled instruments take a fraction of the processor they took, and sound the same.
 - Every instrument starts as loud as the next, whatever its SoundFont or library was
   recorded at: a distorted guitar no longer buries the drums and the bass, and the piano,
   the acoustic guitar and the small percussion are heard. The faders do what they did.
@@ -925,6 +958,64 @@ writes songs.
 - An SFZ instrument can have samples of its own for down strokes, up strokes and fingers:
   the score's are played, and where it writes none they go by turns. `amp_random`,
   `pitch_random` and `offset_random` are played, so two takes of a note differ.
+- A new note on a string of a sampled guitar or bass ends what the string still sounds of
+  the one before, also after a slide or a hammer-on, however slowly its library lets it go.
+- An SFZ instrument can let a note go in two paces, fast and then slowly, with
+  `ampeg_release_tail` and `ampeg_release_tail_time`, as a string does under the finger.
+- The noise of the finger that leaves a string is not played under a ghost note on it.
+- The whammy bar sounds more like one: it sets off and stops little by little, the string dies at its own
+  pace and, with samples that say where their pickup resonates, its colour stays. Samples may add the
+  string on the frets and the springs of the bridge.
+- Smart articulations: the bar takes each string of a chord as far as it gives, and shakes a long chord or
+  harmonic on a guitar whose part uses it.
+- Hammer-ons and pull-offs with samples of their own go on in step with the note before.
+- With `drag_follow`, an SFZ instrument's slide goes on as loud as its string is by then,
+  fret after fret. One with slides into a note recorded with the fingers plays them.
+- An SFZ instrument with the finger's own noise on each fret (`DragUp`, `DragDown` with
+  `trigger=release`) slides to a note struck again on the string that rings, and in a slide
+  to one that is not, each sample goes on in step with the wave of the one before.
+- A slide off a note that an SFZ instrument has in one sample no longer rings on under the next
+  note when that is on another string.
+- An SFZ instrument recorded in stereo is heard in stereo, as a drum kit's drums where
+  they stand. One too large for the memory with both sides plays in the middle, as before.
+- An SFZ drum kit can play the drums: choose it in the Soundbank menu, in Settings or
+  with `--drum-sfz`. Each stroke plays the kit's own sample for it, or its General MIDI key.
+- An SFZ piano recorded with the sustain pedal down plays those samples under the pedal
+  marks of the score. One without them sounds as before.
+  The Track panel names the kit and offers Vary repeated notes, which shuffles the kit's
+  takes so that none comes twice running.
+- The piano roll of a drum track that plays an SFZ kit has a row for everything the kit
+  has: the edge and the bell of a hi-hat, the bell of a crash. The score writes the stroke,
+  and MIDI files keep the key both ways.
+- Each hi-hat can say how far open it is. The piano roll draws it in a lane of its own,
+  Hi-hat opening: drag one, or draw across several. The score's sign follows, closed,
+  half-open or open, a kit recorded at several openings plays the nearest, and MIDI files
+  keep it as controller 4, the one electronic kits send.
+- A hi-hat can close or open while it rings, from its menu in that lane. A kit recorded at
+  several openings goes from one to the next, and MIDI files keep the way.
+- Doubled track, in the panel of a sampled one: two guitars that play the same part, one
+  to each side, sound as two, for this one plays other takes. Without it they are one
+  guitar in the middle.
+- Stereo, in the panel of a track that has two sides, turns it to mono: a kit, a piano or a
+  guitar through a stereo effect is then heard as one, where its pan puts it.
+- A roll, a tremolo or a trill under a hairpin grows or fades stroke by stroke. All its
+  strokes had the force of the first.
+- A drum kit recorded with several groups of microphones keeps every cymbal ringing through
+  a dense passage: an SFZ instrument has 128 voices a track, twice as many.
+- Human touch, in the panel of a track, plays it as a person would. The beat weighs
+  more, lines rise as they climb, a pick crosses the strings one by one, a pianist brings
+  out the top note, a drummer's hands take turns and fills grow. No two notes come quite
+  alike in time or force, and no two turns of a vibrato either, but a quick run is even.
+  The strings of a chord are let go one after another, some notes cut dry and others left
+  with care. A string hammered on and on fades until it is picked again, and the pick goes
+  lighter inside a quick run.
+  Accents and ghost notes stay what they are, and the velocities and times you set do not
+  move. Off at first.
+- Smart articulations, beside it, chooses what the score leaves open: a hi-hat struck on
+  its edge on the beat and with the tip between, rimshots on loud backbeats, a slight
+  vibrato on the long notes of a guitar. Off at first.
+- An instrument chosen with the Track panel open is named there at once: it kept
+  the one before.
 - SFZ instruments play the slap, pop and tapping keyswitches they name, as the MIDI
   export already wrote.
 - A note tapped with the left hand sounds as a tap with the instruments that record one.
@@ -934,6 +1025,19 @@ writes songs.
   the middle.
 - Fixed a Guitar Pro bank opened as the sound bank taking the drums from the
   synthesizer.
+- An SFZ instrument for the guitars, the basses or the drums reads the samples the song
+  plays and leaves the rest on disk: it opens sooner and takes less memory. A note written
+  while the song plays comes with its sound. Closing a song lets go the samples only it
+  played.
+- The status bar tells the sounds being read, and how far they have got, when they take
+  long enough to be waited for. The song can be written meanwhile.
+- The first Play of a song starts at once: its sounds are made ready while the song is
+  looked at.
+- A sampled drum kit recorded with several groups of microphones has a fader for each in
+  the percussion panel, under Mix: more room, or the close ones alone. They are heard as they
+  move, also while the song plays.
+- A jump or a loop asked right after another speed or tempo lands on the measure asked
+  for.
 - An instrument chosen for the guitars and the basses is read once, and one replaced
   while it opens stops being read. The sampled instruments open together may take 2 GiB
   of memory.

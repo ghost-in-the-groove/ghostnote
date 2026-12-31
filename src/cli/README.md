@@ -367,11 +367,13 @@ A note's marks follow it after `/`, a beat's in brackets:
 | `sib` `sia` | slide in from below, above | `whammy=dive:200` | whammy bar |
 | `ss` `sl` `sod` `sou` | slide out | `bass=slap` | slap, pop, tap, left-tap |
 | `hand=right` | the hand of a drum stroke | `bar=wide` | vibrato of the whammy bar |
+| `hat=60` `hat=20:127` | a hi-hat's pedal, 0 open, 127 shut, and where it goes as the hat rings | | |
 | | | `scrape=down` `golpe` | pick scrape, golpe |
 | | | `fade=in` `stress=sfz` | volume within the beat, sforzando |
 | | | `pizz=pizzicato` `buzz` | plucked or bowed, buzz roll |
 | `v` `vw` | vibrato, wide | `cresc` `dim` | hairpins |
 | `pm` `x` `g` `lr` | palm mute, dead, ghost, let ring | `fermata=long` | fermata |
+| `pm=70` | a palm mute with that per cent of the palm on, 1 to 100 | | |
 | `st` `sti` `ten` `ac` `mc` | articulations | `slur` | slur |
 | `turn`, `mordent`... | ornaments | `ottava=8va` | ottava |
 | `tr=2:16` | trill | `pedal=down` | sustain pedal |
@@ -758,14 +760,25 @@ played in, or `auto` for the instrument's own; each fretted track of the output
 says the one it plays in as `playingStyle`, ADR-0495),
 `vary-takes <i> <on|off>` (whether a sampled instrument varies its repeated
 notes, on at first; a track with it off says `"variedTakes":false`, ADR-0495),
+`doubled <i> <on|off>` (whether a sampled instrument plays other takes than a track
+on the same library, so that two on one part sound as two players, off at first; a
+track with it on says `"doubled":true`, ADR-0495),
+`human-touch <i> <on|off>` (whether the track is played as a person plays it, no
+two notes quite alike in time and force, off at first; a track with it on says
+`"humanTouch":true`, ADR-0513),
+`smart-articulations <i> <on|off>` (whether the player chooses the articulations
+the score leaves open, such as where a hi-hat is struck or a vibrato on a long
+note, off at first; a track with it on says `"smartArticulations":true`,
+ADR-0514),
 `program <track> <0..127>` (its General MIDI program, counted from 0; not on
 drums; each track of the output says its `kind`, `program` and `sound`,
 ADR-0206), `track-colour <i> <#rrggbb>` (the colour the window shows it in;
 each track of the output says its `colour`, ADR-0419),
 `insert-measures <at> [n]`,
 `append-measures <n>`, `remove-measures <at> [n]`, `time <m> <N/D>`,
-`key <m> <key>`, `mix <track> <volume 0..1> <pan -1..1> [mute] [solo]` (pan -1 left to 1
-right, ADR-0020),
+`key <m> <key>`, `mix <track> <volume 0..1> <pan -1..1> [mute] [solo] [mono]` (pan -1 left to 1
+right; `mono`, its two sides heard as one, and its `mix` in the output says
+`"mono":true`, ADR-0020),
 `effect-add <track|reverb|delay|master> <kind> [at <n>]` (an effect at its
 defaults at the end of a track's chain, a bus's or the master's, or before its
 effect `<n>`; ADR-0340), `effect-remove <track|reverb|delay|master> <n>`,
@@ -838,8 +851,8 @@ naming the reason, when the rig would not hold),
 `block-bypass <track> <rig> <block> on|off`,
 `block-file <track> <rig> <block> 1|2 <path>|builtin:<name>|none` (a file the block
 plays in that place, at most 8 MiB, named after it; `builtin:<name>` is one of the
-cabinets that come with the program, which `effects` lists and a song names without
-carrying its bytes; `none` takes it away, ADR-0414, ADR-0436),
+cabinets or captures that come with the program, which `effects` lists and a song names
+without carrying its bytes; `none` takes it away, ADR-0414, ADR-0436, ADR-0521),
 `file-find <path>` (a file the song misses, known by its hash, into every block that
 misses it as one undo step; any other file is refused with the names of those missing, and
 only `block-file` puts one in, ADR-0447),
@@ -1059,7 +1072,8 @@ lane's piece only. `effect
 <tie|legato|slide|bend|vibrato|palm-mute|dead-note|let-ring|harmonic|ghost|accent|staccato|tenuto|staccatissimo>`
 toggles a note effect on the caret's notes (ADR-0037): `tenuto` with
 `staccato` is portato (ADR-0088), and `staccatissimo` takes the place of a
-staccato (ADR-0094).
+staccato (ADR-0094). `palm-mute <1..100|none>` says what per cent of the palm is
+on them (ADR-0523).
 `bend <none|bend|release|pre-bend|pre-release> [cents]` sets a bend on them
 (ADR-0055), `release` a bend and its release, `pre-release` a pre-bend and its
 release, up by
@@ -1072,7 +1086,9 @@ quarter note) and the per cent of them before the beat: `strum down arpeggio 120
 50`. `scrape <down|up|none>`, `golpe <on|none>`, `fade <in|out|swell|none>`,
 `stress <sf|sfz|fp|none>`, `bar-vibrato <slight|wide|none>`, `bowing
 <pizzicato|arco|none>` and `buzz-roll <on|none>` set the other marks of the beat,
-`sticking <right|left|none>` the hand of a drum stroke and `grace <flam|drag>`
+`sticking <right|left|none>` the hand of a drum stroke, `hat-pedal <0..127|none> [0..127]`
+how far open a hi-hat is, from 0, open, to 127, shut (ADR-0508), and where its pedal goes
+while it rings (ADR-0511), and `grace <flam|drag>`
 the small strokes before it (ADR-0478). `slide-in
 <from-below|from-above|none>`, `slide-out <shift|legato|downwards|upwards|none>`,
 `vibrato <slight|wide|none>`, `accent <accent|marcato|none>` and `harmonic
@@ -1253,7 +1269,8 @@ With `--sfz` an SFZ instrument plays every track but the percussion ones,
 which stay on the SoundFont or the built-in synthesizer (ADR-0066).
 `--sfz guitars=FILE` plays only the tracks of a General MIDI guitar (programs
 25 to 32 as GM numbers them), `--sfz basses=FILE` only the basses' (33 to 40),
-and `pitched=FILE` is the same as `FILE`. The option repeats: a later
+`--sfz percussion=FILE` a sampled kit on the percussion tracks (ADR-0507), and
+`pitched=FILE` is the same as `FILE`. The option repeats: a later
 instrument takes its tracks from the earlier ones, and a file named twice is
 read once. `render-audio --json` says `"sfz"`, a list of `{"file", "tracks"}`,
 and the tracks an instrument plays sound as its name. `sfz FILE --json` reads the instrument and its
@@ -1285,11 +1302,13 @@ When a note carries a played timing override, `--json` adds `"startOffset"`
 and/or `"playedLength"`, and the text appends `(start +120)`, `(len 480)`, or
 `(start -120 len 480)`. After the string comes what strikes it, as written or
 as the track's playing style gives it (`"stroke"` in `--json`, ADR-0495):
-`down`, `up`, `finger`, `middle`, `slap`, `pop` or `tap`.
+`down`, `up`, `finger`, `middle`, `slap`, `pop` or `tap`; on drums, where its
+player chose to strike (ADR-0514): `edge`, `rimshot` or `off-centre`.
 `sequence --events` prints each event's `time`, `kind` (`on`, `off`,
 `legato`, `pitch`), `track` and `key`, then the `velocity` of an attack or
 release, the `cents` and `velocity` of a note joined to the key (a hammer-on
-or pull-off), or the `cents` and `glide` seconds of a pitch change.
+or pull-off), or the `cents` and `glide` seconds of a pitch change. An attack
+with the sustain pedal down adds `"sustainPedal": true` (ADR-0516).
 In a track that sounds one key on two strings at once, where the key does not
 tell the two notes apart, each event also says its `string` (ADR-0486); so do
 those of `render-audio --events`.
@@ -1364,7 +1383,10 @@ token including JSON, with one eighth reserved for the answer (ADR-0452).
 
 The caret accepts `percussion hit <id>`, `percussion extract <group>`,
 `percussion mix <group> <volume> <pan> <mute> <solo>`,
-`percussion brushes <0|1>` and `percussion assign <source> <id>`.
+`percussion brushes <0|1>`, `percussion assign <source> <id>` and
+`percussion microphone <controller> [level]`: how loud, 0 to 127, a sampled
+kit plays the microphones of that controller; as the kit has them with no level
+(ADR-0515).
 In compact notation, `d46/hit=92/src=2` keeps MIDI 46, the half-open
 hi-hat and the second entry of the track's source kit.
 

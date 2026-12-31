@@ -30,8 +30,9 @@ using GpPieces = std::map<std::filesystem::path, std::vector<GpHit>>;
                                    BankLoader& loader, const StopFlag& stop = {});
 
 /// An instrument of either kind, an .sfz file or a local Guitar Pro bank, as
-/// chosen by hand. Run on a worker, never from a song path.
+/// chosen by hand. Run on a worker, never from a song path. An .sfz file reads
+/// its samples now, or `asPlayed` (LoadLimits::asPlayed).
 [[nodiscard]] OpenedBank openSampleBank(const std::filesystem::path& path, BankLoader& loader,
-                                        const StopFlag& stop = {});
+                                        const StopFlag& stop = {}, bool asPlayed = false);
 
 } // namespace ghostnote::audio

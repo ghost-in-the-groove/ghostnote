@@ -28,31 +28,21 @@ void SampleBudget::give(std::size_t bytes) noexcept {
     used_.fetch_sub(bytes);
 }
 
-SampleShare::SampleShare(std::size_t limit, std::shared_ptr<SampleBudget> together) noexcept
-    : own_(limit), together_(std::move(together)) {}
+SampleShare::SampleShare(std::shared_ptr<SampleBudget> budget) noexcept
+    : budget_(std::move(budget)) {}
 
 SampleShare::~SampleShare() {
-    if (together_) {
-        together_->give(own_.used());
+    if (budget_) {
+        budget_->give(bytes_);
     }
 }
 
-SampleShare::Taken SampleShare::take(std::size_t bytes) noexcept {
-    if (!own_.take(bytes)) {
-        return Taken::OverOwn;
+bool SampleShare::take(std::size_t bytes) noexcept {
+    if (budget_ && !budget_->take(bytes)) {
+        return false;
     }
-    if (together_ && !together_->take(bytes)) {
-        own_.give(bytes);
-        return Taken::OverTogether;
-    }
-    return Taken::Yes;
-}
-
-void SampleShare::give(std::size_t bytes) noexcept {
-    own_.give(bytes);
-    if (together_) {
-        together_->give(bytes);
-    }
+    bytes_ = bytes;
+    return true;
 }
 
 namespace {
@@ -78,7 +68,9 @@ struct BankLoader::Opening {
     std::optional<OpenedBank> result{};
 };
 
-BankLoader::BankLoader(std::size_t memory) : memory_(std::make_shared<SampleBudget>(memory)) {}
+BankLoader::BankLoader(std::size_t memory)
+    : memory_(std::make_shared<SampleBudget>(memory)), samples_(std::make_shared<SharedSamples>()) {
+}
 
 BankLoader::~BankLoader() = default;
 
@@ -116,20 +108,31 @@ OpenedBank BankLoader::open(const std::string& key, const Read& read, const Stop
     opening->askers.push_back(stop);
     opening_.insert_or_assign(key, opening); // in place of an abandoned one
     lock.unlock();
+    samples_->tidy();
 
-    const auto attempt = [&]() -> OpenedBank {
+    const auto attempt = [&](bool sides) -> OpenedBank {
         try {
-            return read(
-                {.memory = memory_, .stopped = [this, &opening] { return abandoned(*opening); }});
+            return read({.memory = memory_,
+                         .samples = samples_,
+                         .stopped = [this, &opening] { return abandoned(*opening); },
+                         .sides = sides});
         } catch (const std::exception& error) {
             return std::unexpected(std::string(error.what()));
         }
     };
-    const std::size_t refused = memory_->refused();
-    OpenedBank result = attempt();
-    // What is only kept makes room for what is wanted now.
-    if (!result && memory_->refused() != refused && letKeptGo()) {
-        result = attempt();
+    std::size_t refused = memory_->refused();
+    OpenedBank result = attempt(true);
+    const auto noRoom = [&] {
+        return !result && memory_->refused() != refused;
+    };
+    // What is only kept makes room for what is wanted now, and then the second
+    // side of its stereo samples does.
+    if (noRoom() && letKeptGo()) {
+        refused = memory_->refused();
+        result = attempt(true);
+    }
+    if (noRoom()) {
+        result = attempt(false);
     }
 
     lock.lock();
@@ -148,9 +151,14 @@ OpenedBank BankLoader::open(const std::string& key, const Read& read, const Stop
     return result;
 }
 
-OpenedBank BankLoader::openSfz(const std::filesystem::path& path, const StopFlag& stop) {
+OpenedBank BankLoader::openSfz(const std::filesystem::path& path, const StopFlag& stop,
+                               bool asPlayed) {
     return open(
-        fileKey(path), [&path](const LoadLimits& limits) { return SfzBank::open(path, limits); },
+        fileKey(path) + (asPlayed ? "as played" : ""),
+        [&path, asPlayed](LoadLimits limits) {
+            limits.asPlayed = asPlayed;
+            return SfzBank::open(path, limits);
+        },
         stop);
 }
 

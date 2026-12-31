@@ -94,6 +94,7 @@ struct StartupOptions {
     QString guitarSfz;     ///< an SFZ instrument for the guitars (`--guitar-sfz`,
                            ///< or the included one with `--included-guitar-sfz`)
     QString bassSfz;       ///< an SFZ instrument for the basses (`--bass-sfz`)
+    QString drumSfz;       ///< an SFZ instrument for the drums (`--drum-sfz`)
     /// Where recovery copies go (`--recovery-folder`).
     QString recoveryFolder;
     /// Where the window keeps its state (`--window-state`).

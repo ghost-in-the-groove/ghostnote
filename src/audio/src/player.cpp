@@ -69,8 +69,9 @@ struct Player::KeptSound {
     [[nodiscard]] bool sameSound(const core::Instrument& other, const std::vector<int>& played,
                                  const std::vector<const void*>& from,
                                  bool drivenToo) const noexcept {
-        return sound && other.kind == instrument.kind && other.kit == instrument.kit &&
-               played == programs && from == sources && drivenToo == driven;
+        return sound && other.kind == instrument.kind &&
+               core::sameDrumsButMicrophones(other, instrument) && played == programs &&
+               from == sources && drivenToo == driven;
     }
 };
 
@@ -83,6 +84,7 @@ struct Player::Loaded {
         double volume = core::TrackMix::kDefaultVolume;
         double pan = 0.0;
         bool audible = true;
+        bool mono = false;
         std::array<float, 2> sends{}; // the reverb's and the delay's gains
 
         friend bool operator==(const Heard&, const Heard&) = default;
@@ -161,6 +163,7 @@ struct Player::Loaded {
         std::atomic<double> volume{core::TrackMix::kDefaultVolume};
         std::atomic<double> pan{0.0};
         std::atomic<bool> audible{true};
+        std::atomic<bool> mono{false};
         std::array<std::atomic<float>, 2> sends{}; // gains: the reverb's, the delay's
     };
     static_assert(std::atomic<double>::is_always_lock_free);
@@ -201,6 +204,7 @@ struct Player::Loaded {
         faders[t].volume.store(mix.volume, std::memory_order_relaxed);
         faders[t].pan.store(mix.pan, std::memory_order_relaxed);
         faders[t].audible.store(audible, std::memory_order_relaxed);
+        faders[t].mono.store(mix.mono, std::memory_order_relaxed);
     }
 
     void setSends(std::size_t t, const core::TrackSends& sends) noexcept {
@@ -217,6 +221,7 @@ struct Player::Loaded {
         return {.volume = fader.volume.load(std::memory_order_relaxed),
                 .pan = fader.pan.load(std::memory_order_relaxed),
                 .audible = track.audible,
+                .mono = fader.mono.load(std::memory_order_relaxed),
                 .sends = {fader.sends[0].load(std::memory_order_relaxed),
                           fader.sends[1].load(std::memory_order_relaxed)}};
     }
@@ -602,6 +607,7 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
                 keptBefore[t].fits(instrument, programs, sources, driven, layers)) {
                 kept[t] = keptBefore[t];
                 kept[t].bank = bank; // lets the bank before go
+                kept[t].sound->setMicrophones(core::drumMicrophones(instrument)); // atomics too
                 if (kept[t].layered != nullptr) {
                     // Its levels and the pedal's position by hand, as atomics.
                     kept[t].layered->take(layers);
@@ -611,6 +617,7 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
             } else {
                 std::unique_ptr<TrackSound> sound = detail::layeredSoundFor(
                     *bank, instrument, programs, sampleRate, driven, layers);
+                sound->goLive();
                 auto* layered = dynamic_cast<detail::LayeredSound*>(sound.get());
                 kept[t] = {.instrument = instrument,
                            .sound = std::move(sound),
@@ -678,6 +685,13 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
         });
     for (const detail::EngineTrack& engine : made.tracks) {
         if (!engine.metronome) {
+            // The samples of what is new come with it, never as it plays.
+            if (const Player::KeptSound& plays = kept[engine.index];
+                detail::readAsPlayed(*bank, plays.instrument, plays.programs)) {
+                detail::rehearse(*detail::layeredSoundFor(*bank, plays.instrument, plays.programs,
+                                                          sampleRate, plays.driven, plays.layers),
+                                 engine.events);
+            }
             kept[engine.index].rigs.clear();
             if (engine.rigs) {
                 const std::span<const detail::PlayedRig> rigs = engine.rigs->rigs();
@@ -733,6 +747,7 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
                 .volume = mix.volume,
                 .pan = mix.pan,
                 .audible = song.audible(t),
+                .mono = mix.mono,
                 .sends = {detail::sendGain(sends.reverb), detail::sendGain(sends.delay)}};
             for (std::size_t b = 0; b < added.sentAt.size(); ++b) {
                 added.sentAt[b] = engine.sendGainAt(b, 0, sampleRate, added.heard.sends[b]);
@@ -873,6 +888,11 @@ void Player::updateMix(const core::Song& song) noexcept {
             loaded->setFader(t, song.track(t).mix(), song.audible(t));
         }
     }
+    if (kept_.size() == song.trackCount()) {
+        for (std::size_t t = 0; t < song.trackCount(); ++t) {
+            updateMicrophones(t, core::drumMicrophones(song.track(t).instrument()));
+        }
+    }
 }
 
 void Player::updateMix(std::span<const core::TrackMix> mixes) noexcept {
@@ -885,6 +905,13 @@ void Player::updateMix(std::span<const core::TrackMix> mixes) noexcept {
         for (std::size_t t = 0; t < mixes.size(); ++t) {
             loaded->setFader(t, mixes[t], mixes[t].audible(anySolo));
         }
+    }
+}
+
+void Player::updateMicrophones(std::size_t track,
+                               std::span<const core::DrumMicrophone> levels) noexcept {
+    if (track < kept_.size() && kept_[track].sound) {
+        kept_[track].sound->setMicrophones(levels);
     }
 }
 
@@ -1801,6 +1828,7 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             return;                      // mixed at silence, and staying there
         }
         track.engine.runEffects(n, songPieces);
+        track.engine.join(n, track.now.mono);
         if (!track.engine.metronome) {
             meters.track(track.engine.index, track.engine.frames(0, n),
                          track.engine.rightFrames(0, n), *track.engine.chain);

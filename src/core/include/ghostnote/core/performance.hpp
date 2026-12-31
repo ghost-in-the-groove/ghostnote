@@ -24,7 +24,9 @@ class Song;
 struct SoundingNote {
     std::size_t track = 0;
     std::size_t staff = 0;
-    std::size_t voice = 0;
+    std::uint32_t voice = 0;
+    // What a hairpin adds to the velocity by the note's end: a tremolo or a roll grows with it.
+    std::int32_t swell = 0;
     Fraction start{};
     Fraction length{};
     int key = 60;      // sounding MIDI key; percussion: the General MIDI percussion key
@@ -58,18 +60,23 @@ inline constexpr std::size_t kTechniqueCount = 7;
 /// (ADR-0022) and its own velocity and played timing (ADR-0303, ADR-0306), each
 /// attack of a tremolo, a trill, an ornament or a strum a note of its own. What
 /// audio::Sequence::performance() answers and the MIDI export as it sounds
-/// writes (ADR-0440); 24 bytes: whether it is struck and its technique share a byte.
+/// writes (ADR-0440); 24 bytes: its track shares four with its palm, and whether it is
+/// struck a byte with its technique.
 struct PerformedNote {
     static constexpr std::uint8_t kUnstruck = 0x80; // in `how`
     double start = 0.0;
     double end = 0.0;
-    std::uint32_t track = 0;
+    std::uint32_t track : 24 = 0;
+    std::uint32_t palm : 8 = 0; ///< of a palm mute, PalmMute::percent
     std::uint8_t key = 60;      ///< sounding MIDI key; percussion: the General MIDI percussion key
     std::uint8_t velocity = 80; ///< accents, ghosting and hairpins included
-    std::int8_t string = 0;     ///< of a fretted staff; 0 without a fret position
+    /// Of a fretted staff; 0 without a fret position; below 0, where the pedal
+    /// of a hi-hat is: use hatPedal().
+    std::int8_t string = 0;
     /// A Technique (ADR-0445), and kUnstruck when it is a hammer-on, a pull-off
     /// or a legato slide's end; 0 for a plain note struck. Use howOf(), struck()
-    /// and touch().
+    /// and touch(). Of a hi-hat that says its pedal, where the pedal has gone by
+    /// the end of the note: use hatPedalTo().
     std::uint8_t how = 0;
 
     [[nodiscard]] static constexpr std::uint8_t howOf(bool struck, Technique technique) noexcept {
@@ -80,7 +87,18 @@ struct PerformedNote {
     [[nodiscard]] constexpr bool struck() const noexcept { return (how & kUnstruck) == 0; }
     /// How it is touched.
     [[nodiscard]] constexpr Technique touch() const noexcept {
-        return static_cast<Technique>(how & ~kUnstruck);
+        return string < 0 ? Technique{} : static_cast<Technique>(how & ~kUnstruck);
+    }
+
+    /// `string` of a hi-hat struck with its pedal at `pedal` (HatPedal, ADR-0508).
+    [[nodiscard]] static constexpr std::int8_t stringOfPedal(int pedal) noexcept {
+        return static_cast<std::int8_t>(pedal - 128);
+    }
+    /// Where the hi-hat's pedal is, -1 when the note does not say.
+    [[nodiscard]] constexpr int hatPedal() const noexcept { return string < 0 ? string + 128 : -1; }
+    /// ...and where it has gone by the end of the note (ADR-0511).
+    [[nodiscard]] constexpr int hatPedalTo() const noexcept {
+        return string < 0 ? how & ~kUnstruck : -1;
     }
 
     friend bool operator==(const PerformedNote&, const PerformedNote&) = default;
@@ -205,19 +223,21 @@ struct PlayedPlace {
 /// grace notes.
 [[nodiscard]] const Note& noteOf(const Song& song, const SoundingNote& sounding);
 
-/// What happens as a note ends: a slide off it or to the next, and the breath
-/// after its beat.
+/// What happens as a note ends: a slide off it or to the next, the breath after
+/// its beat, and whether a slur takes it to the next.
 struct EndMarks {
     SlideOut slideOut = SlideOut::None;
     Breath breath = Breath::None;
+    bool slurred = false;
 
     friend bool operator==(const EndMarks&, const EndMarks&) = default;
 };
 
 /// The marks that end the note `sounding` strikes. A chain sounds with its
 /// head's effects (ADR-0394) but for these, which are written on the last of
-/// the notes tied on: the last there is of each counts, wherever it is. A
-/// grace note has a slide of its own and no breath.
+/// the notes tied on: the last there is of each counts, wherever it is, but a
+/// slur, which the last of the notes has or not. A grace note has a slide of its
+/// own and no breath.
 [[nodiscard]] EndMarks endMarksOf(const Song& song, const SoundingNote& sounding);
 
 } // namespace ghostnote::core

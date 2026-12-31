@@ -46,6 +46,7 @@ Loader {
             secondDigit: secondDigit,
             insertMode: insertMode,
             hearOnEntry: hearOnEntry,
+            mouseWriting: writing,
             writingHelp: writing,
             writingPreview: writing,
             writingKeys: writing,
@@ -71,6 +72,7 @@ Loader {
             scoreView: scoreView,
             dimInactiveVoices: voices,
             voiceColours: voices,
+            caretVoiceName: writing,
             caretLook: marks,
             markMeasure: marks,
             markCaret: marks,
@@ -114,6 +116,7 @@ Loader {
             soundFont: route,
             guitarSfz: route,
             bassSfz: route,
+            drumSfz: route,
             autoGp: route,
             soundLibraries: libraries,
             audioFormat: formats,
@@ -1008,6 +1011,10 @@ Loader {
         const chord = [[14, 3, "5"], [14, 4, "7"]];
         const enter = [qsTr("Enter"), "Ctrl + ↓", "1–6"];
         switch (prefId) {
+        case "mouseWriting":
+            return { notes: value ? [...line, [14, 1, "3"]] : line, keys: [value ? qsTr("Click") : qsTr("Enter")] };
+        case "caretVoiceName":
+            return { notes: [...line, [14, 1, "3"]], keys: value ? ["V2"] : [] };
         case "writingHelp":
             return { notes: value === "free" ? line : [...line, [14, 1, "3", true]], keys: value === "guided" ? enter : [],
                      tag: value === "guided" ? qsTr("The other voice is on this string") : "" };
@@ -1224,15 +1231,18 @@ Loader {
 
     /// Where, with what, and what it does; and what of the mouse lights up:
     /// the left or the right button, the wheel, or the left one as it moves.
+    readonly property bool mouseWrites: values.windowSettings.mouseWriting
     readonly property var mouseGestures: [
         [qsTr("Score"), qsTr("Click"), qsTr("Takes the cursor to that beat and that string. On a symbol, it edits it."), "left"],
-        [qsTr("Staff"), qsTr("Click, and click again"), qsTr("Marks the note there, and then writes it, as Enter or its letter does. A letter with Shift joins the chord."), "left"],
+        mouseWrites ? [qsTr("Staff"), qsTr("Click, and click again"), qsTr("Marks the note there, and then writes it, as Enter or its letter does. A letter with Shift joins the chord."), "left"]
+                    : [qsTr("Staff"), qsTr("Click"), qsTr("Marks the note there, for Enter or its letter to write it. A letter with Shift joins the chord."), "left"],
         [qsTr("Score"), qsTr("Drag"), qsTr("From a staff or its tablature, selects the beats it goes over, and Play loops them. From outside, or with Shift, it draws a box round the notes."), "drag"],
         [qsTr("Score"), qsTr("Right click"), qsTr("Selects the beat and opens the menu of the measure."), "right"],
         [qsTr("Score"), qsTr("Ctrl + wheel"), qsTr("Brings it nearer or takes it further. The wheel alone moves the pages."), "wheel"],
         [qsTr("Score, with “Layout adjustments”"), qsTr("Drag a handle"), qsTr("Moves the barline or the gap. With a double click you type the exact value."), "drag"],
         [qsTr("Neck of the Instrument panel"), qsTr("Click on a fret"), qsTr("Puts the note at the cursor or takes it away, and you hear it."), "left"],
-        [qsTr("Piano roll"), qsTr("Drag a note"), qsTr("Moves it. By its right edge it gets longer; a click on a gap makes one."), "drag"],
+        [qsTr("Piano roll"), qsTr("Drag a note"), mouseWrites ? qsTr("Moves it. By its right edge it gets longer; a click on a gap makes one.")
+                                                              : qsTr("Moves it. By its right edge it gets longer."), "drag"],
         [qsTr("Dynamics and mix"), qsTr("Shift + drag"), qsTr("Draws a ramp in Dynamics or adjusts finely in Mix."), "drag"],
         [qsTr("Tracks"), qsTr("Shift + wheel"), qsTr("Goes along the time. With Ctrl it brings it nearer, and the wheel alone changes track."), "wheel"],
         [qsTr("Timeline"), qsTr("Click or drag"), qsTr("Jumps to that moment of the song."), "left"]
@@ -2508,13 +2518,16 @@ Loader {
             }
             readonly property string general: nameOf("soundFont")
             readonly property string matched: root.look.now("autoGp") ? qsTr("Guitar Pro's sound") : ""
+            function ownOf(prefId: string): string {
+                return root.look.now(prefId) === "none" ? general : nameOf(prefId);
+            }
             function soundOf(prefId: string): string {
-                return matched || (root.look.now(prefId) === "none" ? general : nameOf(prefId));
+                return matched || ownOf(prefId);
             }
 
             Repeater {
                 model: [[root.tracks[0], heard.soundOf("guitarSfz")], [root.tracks[1], heard.soundOf("bassSfz")],
-                        [[qsTr("Piano"), "#b58be8"], heard.matched || heard.general], [root.tracks[2], heard.general]]
+                        [[qsTr("Piano"), "#b58be8"], heard.matched || heard.general], [root.tracks[2], heard.ownOf("drumSfz")]]
                 Item {
                     id: heardTrack
 

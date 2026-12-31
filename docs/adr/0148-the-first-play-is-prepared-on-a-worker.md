@@ -1,6 +1,6 @@
 # 0148. The first Play is prepared on a worker
 
-- Status: Accepted
+- Status: Accepted; the player of the first Play is made sooner since 0520
 - Date: 2026-11-28
 
 ## Context

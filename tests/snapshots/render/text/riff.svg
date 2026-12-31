@@ -43,23 +43,23 @@
 <line class="stem" x1="105.88" y1="33.148" x2="105.88" y2="25.316" stroke-width="0.12"/>
 <line class="barline" x1="110.449" y1="28.816" x2="110.449" y2="32.816" stroke-width="0.16"/>
 <line class="barline" x1="111.179" y1="28.816" x2="111.179" y2="32.816" stroke-width="0.5"/>
-<line class="staffLine" x1="8.571" y1="42.402" x2="111.429" y2="42.402" stroke-width="0.13"/>
-<line class="staffLine" x1="8.571" y1="43.902" x2="111.429" y2="43.902" stroke-width="0.13"/>
-<line class="staffLine" x1="8.571" y1="45.402" x2="111.429" y2="45.402" stroke-width="0.13"/>
-<line class="staffLine" x1="8.571" y1="46.902" x2="111.429" y2="46.902" stroke-width="0.13"/>
-<line class="staffLine" x1="8.571" y1="48.402" x2="111.429" y2="48.402" stroke-width="0.13"/>
-<line class="staffLine" x1="8.571" y1="49.902" x2="111.429" y2="49.902" stroke-width="0.13"/>
-<line class="barline" x1="15.785" y1="42.402" x2="15.785" y2="49.902" stroke-width="0.5"/>
-<line class="barline" x1="16.515" y1="42.402" x2="16.515" y2="49.902" stroke-width="0.16"/>
-<line class="barline" x1="41.199" y1="42.402" x2="41.199" y2="49.902" stroke-width="0.16"/>
-<line class="barline" x1="65.902" y1="42.402" x2="65.902" y2="49.902" stroke-width="0.16"/>
-<line class="barline" x1="66.632" y1="42.402" x2="66.632" y2="49.902" stroke-width="0.5"/>
-<line class="barline" x1="84.757" y1="42.402" x2="84.757" y2="49.902" stroke-width="0.16"/>
-<line class="barline" x1="110.449" y1="42.402" x2="110.449" y2="49.902" stroke-width="0.16"/>
-<line class="barline" x1="111.179" y1="42.402" x2="111.179" y2="49.902" stroke-width="0.5"/>
+<line class="staffLine" x1="8.571" y1="42.373" x2="111.429" y2="42.373" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="43.873" x2="111.429" y2="43.873" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="45.373" x2="111.429" y2="45.373" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="46.873" x2="111.429" y2="46.873" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="48.373" x2="111.429" y2="48.373" stroke-width="0.13"/>
+<line class="staffLine" x1="8.571" y1="49.873" x2="111.429" y2="49.873" stroke-width="0.13"/>
+<line class="barline" x1="15.785" y1="42.373" x2="15.785" y2="49.873" stroke-width="0.5"/>
+<line class="barline" x1="16.515" y1="42.373" x2="16.515" y2="49.873" stroke-width="0.16"/>
+<line class="barline" x1="41.199" y1="42.373" x2="41.199" y2="49.873" stroke-width="0.16"/>
+<line class="barline" x1="65.902" y1="42.373" x2="65.902" y2="49.873" stroke-width="0.16"/>
+<line class="barline" x1="66.632" y1="42.373" x2="66.632" y2="49.873" stroke-width="0.5"/>
+<line class="barline" x1="84.757" y1="42.373" x2="84.757" y2="49.873" stroke-width="0.16"/>
+<line class="barline" x1="110.449" y1="42.373" x2="110.449" y2="49.873" stroke-width="0.16"/>
+<line class="barline" x1="111.179" y1="42.373" x2="111.179" y2="49.873" stroke-width="0.5"/>
 <line class="palmMute" x1="18.805" y1="40.434" x2="35.689" y2="40.434" stroke-width="0.5"/>
-<line class="bend" x1="54.804" y1="43.702" x2="54.804" y2="40.104" stroke-width="0.21"/>
-<line class="barline" x1="8.651" y1="28.816" x2="8.651" y2="49.902" stroke-width="0.16"/>
+<line class="bend" x1="54.804" y1="43.673" x2="54.804" y2="40.104" stroke-width="0.21"/>
+<line class="barline" x1="8.651" y1="28.816" x2="8.651" y2="49.873" stroke-width="0.16"/>
 <text class="clef" x="9.171" y="31.816" stroke="none">&#xE052;</text>
 <text class="timeSignature" x="12.755" y="29.816" stroke="none">&#xE084;</text>
 <text class="timeSignature" x="12.755" y="31.816" stroke="none">&#xE084;</text>
@@ -111,11 +111,11 @@
 <text class="notehead" x="104.76" y="29.816" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="104.76" y="31.316" stroke="none">&#xE0A4;</text>
 <text class="notehead" x="104.76" y="33.316" stroke="none">&#xE0A4;</text>
-<text class="clef" x="9.183" y="46.184" stroke="none">&#xE06D;</text>
-<text class="repeat" x="16.755" y="44.652" stroke="none">&#xE044;</text>
-<text class="repeat" x="16.755" y="47.652" stroke="none">&#xE044;</text>
-<text class="repeat" x="65.262" y="44.652" stroke="none">&#xE044;</text>
-<text class="repeat" x="65.262" y="47.652" stroke="none">&#xE044;</text>
+<text class="clef" x="9.183" y="46.155" stroke="none">&#xE06D;</text>
+<text class="repeat" x="16.755" y="44.623" stroke="none">&#xE044;</text>
+<text class="repeat" x="16.755" y="47.623" stroke="none">&#xE044;</text>
+<text class="repeat" x="65.262" y="44.623" stroke="none">&#xE044;</text>
+<text class="repeat" x="65.262" y="47.623" stroke="none">&#xE044;</text>
 <text class="tempo" x="19.065" y="21.276" style="font-size:3.6px" stroke="none">&#xECA5;</text>
 <text class="t credit" x="60" y="11.871" style="font-size:4.4px" text-anchor="middle" stroke="none">Corpus Riff</text>
 <text class="t credit" x="60" y="15.295" style="font-size:2.4px" text-anchor="middle" stroke="none">Ghost in the Groove</text>
@@ -123,82 +123,82 @@
 <text class="t chord" x="43.799" y="24.296" style="font-size:2px" text-anchor="middle" stroke="none">G</text>
 <text class="t chord" x="69.403" y="24.296" style="font-size:2px" text-anchor="middle" stroke="none">C</text>
 <text class="t chord" x="88.523" y="24.296" style="font-size:2px" text-anchor="middle" stroke="none">D</text>
-<rect class="knockout" x="19.011" y="49.11" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="19.655" y="50.55" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
-<rect class="knockout" x="22.977" y="49.11" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="23.622" y="50.55" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
-<rect class="knockout" x="28.586" y="47.61" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="29.23" y="49.05" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
-<rect class="knockout" x="34.195" y="47.61" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="34.839" y="49.05" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
-<rect class="knockout" x="34.195" y="49.11" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="34.839" y="50.55" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
-<rect class="knockout" x="43.155" y="46.11" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="43.799" y="47.55" style="font-size:1.8px" text-anchor="middle" stroke="none">5</text>
-<rect class="knockout" x="43.155" y="49.11" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="43.799" y="50.55" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
-<rect class="knockout" x="47.121" y="46.11" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="47.765" y="47.55" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
-<rect class="knockout" x="45.262" y="46.222" width="1.041" height="1.188" fill="white" stroke="none"/>
-<text class="t slur" x="45.782" y="47.302" style="font-size:1.35px;font-weight:bold" text-anchor="middle" stroke="none">h</text>
-<rect class="knockout" x="52.73" y="44.61" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="53.374" y="46.05" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
-<rect class="knockout" x="59.599" y="47.61" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="60.243" y="49.05" style="font-size:1.8px" text-anchor="middle" stroke="none">5</text>
-<rect class="knockout" x="60.795" y="48.202" width="4.116" height="0.4" fill="white" stroke="none"/>
-<text class="t vibrato" x="62.853" y="48.565" style="font-size:0.455px" text-anchor="middle" stroke="none">                                </text>
-<rect class="knockout" x="68.758" y="41.61" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="69.403" y="43.05" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
-<rect class="knockout" x="68.758" y="43.11" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="69.403" y="44.55" style="font-size:1.8px" text-anchor="middle" stroke="none">1</text>
-<rect class="knockout" x="68.758" y="44.61" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="69.403" y="46.05" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
-<rect class="knockout" x="68.758" y="46.11" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="69.403" y="47.55" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
-<rect class="knockout" x="68.758" y="47.61" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="69.403" y="49.05" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
-<rect class="knockout" x="76.691" y="41.61" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="77.335" y="43.05" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
-<rect class="knockout" x="76.691" y="43.11" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="77.335" y="44.55" style="font-size:1.8px" text-anchor="middle" stroke="none">1</text>
-<rect class="knockout" x="76.691" y="44.61" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="77.335" y="46.05" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
-<rect class="knockout" x="76.691" y="46.11" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="77.335" y="47.55" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
-<rect class="knockout" x="76.691" y="47.61" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="77.335" y="49.05" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
-<rect class="knockout" x="87.879" y="41.61" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="88.523" y="43.05" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
-<rect class="knockout" x="87.879" y="43.11" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="88.523" y="44.55" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
-<rect class="knockout" x="87.879" y="44.61" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="88.523" y="46.05" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
-<rect class="knockout" x="87.879" y="46.11" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="88.523" y="47.55" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
-<rect class="knockout" x="93.488" y="41.61" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="94.132" y="43.05" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
-<rect class="knockout" x="93.488" y="43.11" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="94.132" y="44.55" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
-<rect class="knockout" x="93.488" y="44.61" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="94.132" y="46.05" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
-<rect class="knockout" x="93.488" y="46.11" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="94.132" y="47.55" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
-<rect class="knockout" x="99.096" y="41.61" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="99.741" y="43.05" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
-<rect class="knockout" x="99.096" y="43.11" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="99.741" y="44.55" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
-<rect class="knockout" x="99.096" y="44.61" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="99.741" y="46.05" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
-<rect class="knockout" x="99.096" y="46.11" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="99.741" y="47.55" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
-<rect class="knockout" x="104.705" y="41.61" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="105.35" y="43.05" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
-<rect class="knockout" x="104.705" y="43.11" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="105.35" y="44.55" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
-<rect class="knockout" x="104.705" y="44.61" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="105.35" y="46.05" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
-<rect class="knockout" x="104.705" y="46.11" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="105.35" y="47.55" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
+<rect class="knockout" x="19.011" y="49.11" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="19.655" y="50.492" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
+<rect class="knockout" x="22.977" y="49.11" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="23.622" y="50.492" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
+<rect class="knockout" x="28.586" y="47.61" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="29.23" y="48.992" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
+<rect class="knockout" x="34.195" y="47.61" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="34.839" y="48.992" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
+<rect class="knockout" x="34.195" y="49.11" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="34.839" y="50.492" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
+<rect class="knockout" x="43.155" y="46.11" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="43.799" y="47.492" style="font-size:1.8px" text-anchor="middle" stroke="none">5</text>
+<rect class="knockout" x="43.155" y="49.11" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="43.799" y="50.492" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
+<rect class="knockout" x="47.121" y="46.11" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="47.765" y="47.492" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
+<rect class="knockout" x="45.262" y="46.236" width="1.041" height="1.145" fill="white" stroke="none"/>
+<text class="t slur" x="45.782" y="47.273" style="font-size:1.35px;font-weight:bold" text-anchor="middle" stroke="none">h</text>
+<rect class="knockout" x="52.73" y="44.61" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="53.374" y="45.992" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
+<rect class="knockout" x="59.599" y="47.61" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="60.243" y="48.992" style="font-size:1.8px" text-anchor="middle" stroke="none">5</text>
+<rect class="knockout" x="60.783" y="48.173" width="4.141" height="0.4" fill="white" stroke="none"/>
+<text class="t vibrato" x="62.853" y="48.535" style="font-size:0.472px" text-anchor="middle" stroke="none">                               </text>
+<rect class="knockout" x="68.758" y="41.61" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="69.403" y="42.992" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
+<rect class="knockout" x="68.758" y="43.11" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="69.403" y="44.492" style="font-size:1.8px" text-anchor="middle" stroke="none">1</text>
+<rect class="knockout" x="68.758" y="44.61" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="69.403" y="45.992" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
+<rect class="knockout" x="68.758" y="46.11" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="69.403" y="47.492" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
+<rect class="knockout" x="68.758" y="47.61" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="69.403" y="48.992" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
+<rect class="knockout" x="76.691" y="41.61" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="77.335" y="42.992" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
+<rect class="knockout" x="76.691" y="43.11" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="77.335" y="44.492" style="font-size:1.8px" text-anchor="middle" stroke="none">1</text>
+<rect class="knockout" x="76.691" y="44.61" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="77.335" y="45.992" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
+<rect class="knockout" x="76.691" y="46.11" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="77.335" y="47.492" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
+<rect class="knockout" x="76.691" y="47.61" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="77.335" y="48.992" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
+<rect class="knockout" x="87.879" y="41.61" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="88.523" y="42.992" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
+<rect class="knockout" x="87.879" y="43.11" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="88.523" y="44.492" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
+<rect class="knockout" x="87.879" y="44.61" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="88.523" y="45.992" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
+<rect class="knockout" x="87.879" y="46.11" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="88.523" y="47.492" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
+<rect class="knockout" x="93.488" y="41.61" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="94.132" y="42.992" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
+<rect class="knockout" x="93.488" y="43.11" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="94.132" y="44.492" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
+<rect class="knockout" x="93.488" y="44.61" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="94.132" y="45.992" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
+<rect class="knockout" x="93.488" y="46.11" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="94.132" y="47.492" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
+<rect class="knockout" x="99.096" y="41.61" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="99.741" y="42.992" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
+<rect class="knockout" x="99.096" y="43.11" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="99.741" y="44.492" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
+<rect class="knockout" x="99.096" y="44.61" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="99.741" y="45.992" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
+<rect class="knockout" x="99.096" y="46.11" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="99.741" y="47.492" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
+<rect class="knockout" x="104.705" y="41.61" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="105.35" y="42.992" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
+<rect class="knockout" x="104.705" y="43.11" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="105.35" y="44.492" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
+<rect class="knockout" x="104.705" y="44.61" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="105.35" y="45.992" style="font-size:1.8px" text-anchor="middle" stroke="none">2</text>
+<rect class="knockout" x="104.705" y="46.11" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="105.35" y="47.492" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
 <text class="t palmMute" x="15.271" y="40.954" style="font-size:1.5px;font-weight:bold" text-anchor="start" stroke="none">P.M.</text>
 <text class="t bend" x="54.804" y="39.054" style="font-size:1.65px;font-weight:bold" text-anchor="middle" stroke="none">1</text>
 <text class="t tempo" x="20.661" y="21.776" style="font-size:2px;font-weight:bold" text-anchor="start" stroke="none">= 100</text>
@@ -206,16 +206,16 @@
 <path class="bend" stroke-width="0.1" stroke-linejoin="round" d="M55.498,28.841 C55.802,28.352 56.41,28.602 56.715,29.341 C56.41,28.631 55.802,28.381 55.498,28.841Z"/>
 <path class="slur" stroke-width="0.1" stroke-linejoin="round" d="M43.799,36.116 C44.791,35.743 46.774,33.743 47.765,32.116 C46.774,33.823 44.791,35.823 43.799,36.116Z"/>
 <path class="slur" stroke-width="0.1" stroke-linejoin="round" d="M43.899,46.084 C44.841,45.217 46.724,45.217 47.665,46.084 C46.724,45.297 44.841,45.297 43.899,46.084Z"/>
-<path class="vibrato" fill="none" stroke-width="0.21" d="M60.994,48.402 C61.2,48.042 61.354,48.042 61.561,48.402"/>
-<path class="vibrato" fill="none" stroke-width="0.21" d="M61.561,48.402 C61.767,48.762 61.921,48.762 62.128,48.402"/>
-<path class="vibrato" fill="none" stroke-width="0.21" d="M62.128,48.402 C62.334,48.042 62.488,48.042 62.695,48.402"/>
-<path class="vibrato" fill="none" stroke-width="0.21" d="M62.695,48.402 C62.901,48.762 63.055,48.762 63.262,48.402"/>
-<path class="vibrato" fill="none" stroke-width="0.21" d="M63.262,48.402 C63.468,48.042 63.622,48.042 63.829,48.402"/>
-<path class="vibrato" fill="none" stroke-width="0.21" d="M63.829,48.402 C64.035,48.762 64.189,48.762 64.395,48.402"/>
-<path class="vibrato" fill="none" stroke-width="0.21" d="M64.395,48.402 C64.602,48.042 64.756,48.042 64.962,48.402"/>
-<path class="bend" fill="none" stroke-width="0.21" d="M53.954,45.122 C54.549,45.122 54.804,44.602 54.804,43.702"/>
-<path class="bend" fill="none" stroke-width="0.21" d="M55.104,39.754 C55.804,39.804 56.154,40.504 56.154,44.052"/>
+<path class="vibrato" fill="none" stroke-width="0.21" d="M60.994,48.373 C61.2,48.013 61.354,48.013 61.561,48.373"/>
+<path class="vibrato" fill="none" stroke-width="0.21" d="M61.561,48.373 C61.767,48.733 61.921,48.733 62.128,48.373"/>
+<path class="vibrato" fill="none" stroke-width="0.21" d="M62.128,48.373 C62.334,48.013 62.488,48.013 62.695,48.373"/>
+<path class="vibrato" fill="none" stroke-width="0.21" d="M62.695,48.373 C62.901,48.733 63.055,48.733 63.262,48.373"/>
+<path class="vibrato" fill="none" stroke-width="0.21" d="M63.262,48.373 C63.468,48.013 63.622,48.013 63.829,48.373"/>
+<path class="vibrato" fill="none" stroke-width="0.21" d="M63.829,48.373 C64.035,48.733 64.189,48.733 64.395,48.373"/>
+<path class="vibrato" fill="none" stroke-width="0.21" d="M64.395,48.373 C64.602,48.013 64.756,48.013 64.962,48.373"/>
+<path class="bend" fill="none" stroke-width="0.21" d="M53.954,45.093 C54.549,45.093 54.804,44.573 54.804,43.673"/>
+<path class="bend" fill="none" stroke-width="0.21" d="M55.104,39.754 C55.804,39.804 56.154,40.504 56.154,44.023"/>
 <polygon class="bend" stroke="none" points="54.804,39.304 54.334,40.354 54.804,40.104 55.274,40.354"/>
-<polygon class="bend" stroke="none" points="56.154,44.852 55.684,43.802 56.154,44.052 56.624,43.802"/>
+<polygon class="bend" stroke="none" points="56.154,44.823 55.684,43.773 56.154,44.023 56.624,43.773"/>
 </g>
 </svg>

@@ -818,6 +818,123 @@ TEST_CASE("MIDI export gives drums channel 10 and skips it for other tracks", "[
     CHECK(imported->song.track(10).instrument().kind == InstrumentKind::Percussion);
 }
 
+TEST_CASE("MIDI keeps the key of a drum on one of its kit's own", "[io][midi][drums]") {
+    Song song;
+    song.appendMeasures(1);
+    song.addTrack(presetTrack("drum-kit"));
+    song.track(0).staff(0).measure(0).voices[0].beats = {
+        Beat{.duration = Duration(NoteValue::Whole),
+             .notes = {{.pitch = Pitch::fromMidi(99), .drumArticulation = 92}}}};
+    const auto exported = exportMidi(song);
+    CHECK(exported.data.contains(bytes({0x99, 99})));
+    const auto imported = importMidi(bytesOf(exported.data));
+    REQUIRE(imported.has_value());
+    const auto& beats = imported->song.track(0).staff(0).measure(0).voices[0].beats;
+    CHECK(beats.at(0).notes.at(0).pitch.midiNumber() == 99);
+}
+
+TEST_CASE("MIDI has how far open each hi-hat is on controller 4", "[io][midi][drums]") {
+    Song song;
+    song.appendMeasures(1);
+    song.addTrack(presetTrack("drum-kit"));
+    const auto hat = [](int key, int pedal) {
+        Note note{.pitch = Pitch::fromMidi(key), .drumArticulation = 42};
+        ghostnote::core::setHatPedal(note, {static_cast<std::int8_t>(pedal)});
+        return note;
+    };
+    auto& beats = song.track(0).staff(0).measure(0).voices[0].beats;
+    const auto quarter = [](Note note) {
+        return Beat{.duration = Duration(NoteValue::Quarter), .notes = {std::move(note)}};
+    };
+    beats = {quarter(hat(42, 70)), quarter(hat(18, 70)), quarter(ghostnote::core::drumNote(46)),
+             quarter(hat(46, 127))};
+    const auto written = song.track(0).staff(0).measure(0);
+    const auto exported = exportMidi(song);
+    CHECK(exported.warnings.empty());
+    // Just before its hat, once while it does not move, and a plain one's too.
+    CHECK(exported.data.contains(bytes({0xB9, 4, 70, 0, 0x99, 42})));
+    CHECK_FALSE(exported.data.contains(bytes({0xB9, 4, 70, 0, 0x99, 18})));
+    CHECK(exported.data.contains(bytes({0xB9, 4, 32, 0, 0x99, 46})));
+    CHECK(exported.data.contains(bytes({0xB9, 4, 127, 0, 0x99, 46})));
+    const auto imported = importMidi(bytesOf(exported.data));
+    REQUIRE(imported.has_value());
+    const auto& read = imported->song.track(0).staff(0).measure(0).voices[0].beats;
+    REQUIRE(read.size() == 4);
+    CHECK(read[0].notes == written.voices[0].beats[0].notes);
+    CHECK(read[1].notes == written.voices[0].beats[1].notes);
+    CHECK(read[2].notes.at(0) == hat(46, 32));
+    CHECK(read[3].notes == written.voices[0].beats[3].notes);
+    // One that closes while it rings goes a value at a time, the last before its
+    // note ends (ADR-0511).
+    Note closing = hat(46, 100);
+    ghostnote::core::setHatPedal(closing, {.value = 100, .to = 120});
+    beats = {quarter(closing), quarter(hat(42, 100))};
+    const auto moving = exportMidi(song);
+    CHECK(moving.data.contains(bytes({0xB9, 4, 100, 0, 0x99, 46})));
+    CHECK(moving.data.contains(bytes({0xB9, 4, 101})));
+    for (int pedal = 102; pedal <= 120; ++pedal) { // the status is not said again
+        CHECK(moving.data.contains(bytes({4, pedal})));
+    }
+    CHECK(moving.data.contains(bytes({4, 120, 0, 0x89, 46})));
+    const auto moved = importMidi(bytesOf(moving.data));
+    REQUIRE(moved.has_value());
+    const auto& went = moved->song.track(0).staff(0).measure(0).voices[0].beats;
+    CHECK(went.at(0).notes.at(0) == closing);
+    CHECK(went.at(1).notes.at(0) == hat(42, 100));
+    // Without a value nothing is told, and nothing is read.
+    beats = {quarter(ghostnote::core::drumNote(42))};
+    const auto plain = exportMidi(song);
+    CHECK_FALSE(plain.data.contains(bytes({0xB9, 4})));
+    const auto again = importMidi(bytesOf(plain.data));
+    REQUIRE(again.has_value());
+    CHECK(again->song.track(0).staff(0).measure(0).voices[0].beats.at(0).notes.at(0) ==
+          ghostnote::core::drumNote(42));
+}
+
+TEST_CASE("MIDI of an electronic kit has its hi-hat's pedal in a track of its own",
+          "[io][midi][drums]") {
+    // Bow closed, edge closed, bow open, edge open: 42, 22, 46 and 26. The kit's
+    // pedal goes from 0 to 90, and a snare is not a hi-hat.
+    const std::string pedal =
+        bytes({0, 0xB9, 4, 90, 0x86, 0, 0xB9, 4, 60, 0x86, 0, 0xB9, 4, 0, 0, 0xFF, 0x2F, 0});
+    std::string notes;
+    for (const int key : {42, 22, 46, 26}) {
+        notes += bytes({0, 0x99, key, 100, 0x83, 0, 0x89, key, 0});
+    }
+    notes += bytes({0, 0x99, 38, 100, 0x83, 0, 0x89, 38, 0, 0, 0xFF, 0x2F, 0});
+    const auto chunk = [](const std::string& body) {
+        return "MTrk" + bytes({0, 0, 0, static_cast<int>(body.size())}) + body;
+    };
+    const std::string file =
+        "MThd" + bytes({0, 0, 0, 6, 0, 1, 0, 2, 1, 0x80}) + chunk(pedal) + chunk(notes);
+    // Another program's file, that sets the controller to 0 and no more, tells
+    // of no pedal: its closed hi-hat stays closed.
+    const std::string setUp =
+        "MThd" + bytes({0, 0, 0, 6, 0, 0, 0, 1, 1, 0x80}) +
+        chunk(bytes({0, 0xB9, 4, 0, 0, 0x99, 42, 100, 0x83, 0, 0x89, 42, 0, 0, 0xFF, 0x2F, 0}));
+    const auto plain = importMidi(bytesOf(setUp));
+    REQUIRE(plain.has_value());
+    const Note& closed = plain->song.track(0).staff(0).measure(0).voices[0].beats.at(0).notes.at(0);
+    CHECK(ghostnote::core::drumId(closed) == 42);
+    CHECK_FALSE(closed.effects.hatPedal.isSet());
+
+    const auto imported = importMidi(bytesOf(file));
+    REQUIRE(imported.has_value());
+    REQUIRE(imported->song.trackCount() == 1);
+    std::vector<std::array<int, 3>> hats;
+    const Staff& staff = imported->song.track(0).staff(0);
+    for (std::size_t m = 0; m < staff.measureCount(); ++m) {
+        for (const Beat& beat : staff.measure(m).voices[0].beats) {
+            for (const Note& note : beat.notes) {
+                hats.push_back({note.pitch.midiNumber(), ghostnote::core::drumId(note),
+                                note.effects.hatPedal.value});
+            }
+        }
+    }
+    CHECK(hats == std::vector<std::array<int, 3>>{
+                      {42, 42, 90}, {46, 42, 90}, {42, 92, 60}, {46, 92, 60}, {38, 38, -1}});
+}
+
 TEST_CASE("MIDI keeps a drum stroke that General MIDI has a key for", "[io][midi][drums]") {
     // A shaker sounds key 70 and a surdo key 41; each has a key of its own (ADR-0470).
     using ghostnote::core::drumNote;

@@ -12,7 +12,6 @@
 #include <algorithm>
 #include <array>
 #include <bit>
-#include <cmath>
 #include <cstdint>
 #include <format>
 #include <string_view>
@@ -475,15 +474,12 @@ public:
         decorrelate(stereo, blockSize);
         const std::size_t first = samples.size();
         samples.resize(first + blockSize * channels);
-        float* out = samples.data() + first;
-        for (std::size_t i = 0; i < blockSize; ++i) {
-            for (unsigned channel = 0; channel < channels; ++channel) {
-                const float value =
-                    static_cast<float>(static_cast<double>(channels_[channel][i]) * scale_);
-                if (!std::isfinite(value)) {
-                    return Unexpected(std::string("FLAC stream decoded a non-finite sample"));
-                }
-                *out++ = value;
+        // Always finite: a decoded sample has 34 bits at most.
+        for (unsigned channel = 0; channel < channels; ++channel) {
+            const std::int64_t* in = channels_[channel].data();
+            float* out = samples.data() + first + channel;
+            for (std::size_t i = 0; i < blockSize; ++i) {
+                out[i * channels] = static_cast<float>(static_cast<double>(in[i]) * scale_);
             }
         }
         return frameEnd + 2;

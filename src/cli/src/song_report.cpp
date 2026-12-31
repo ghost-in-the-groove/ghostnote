@@ -96,8 +96,11 @@ void writeTracks(JsonWriter& json, const core::Song& song) {
             .field("volume", mix.volume)
             .field("pan", mix.pan)
             .field("mute", mix.mute)
-            .field("solo", mix.solo)
-            .endObject()
+            .field("solo", mix.solo);
+        if (mix.mono) {
+            json.field("mono", true);
+        }
+        json.endObject()
             .field("mixChanges", track.mixChanges().size()) // ADR-0191
             .field("colour", track.colour().hex());         // ADR-0419
         if (const core::PlayingStyle style = core::playingStyleOf(track);
@@ -106,6 +109,15 @@ void writeTracks(JsonWriter& json, const core::Song& song) {
         }
         if (!track.variedTakes()) {
             json.field("variedTakes", false); // ADR-0495
+        }
+        if (track.doubled()) {
+            json.field("doubled", true); // ADR-0495
+        }
+        if (track.humanTouch()) {
+            json.field("humanTouch", true); // ADR-0513
+        }
+        if (track.smartArticulations()) {
+            json.field("smartArticulations", true); // ADR-0514
         }
         json.key("tuning");
         if (first.tuning()) {
@@ -244,9 +256,9 @@ void printSongText(const core::Song& song) {
             }
         }
         if (const core::TrackMix& mix = track.mix(); mix != core::TrackMix{}) {
-            std::cout << std::format(", volume {}, pan {}{}{}", jsonNumber(mix.volume),
+            std::cout << std::format(", volume {}, pan {}{}{}{}", jsonNumber(mix.volume),
                                      jsonNumber(mix.pan), mix.mute ? ", muted" : "",
-                                     mix.solo ? ", solo" : "");
+                                     mix.solo ? ", solo" : "", mix.mono ? ", mono" : "");
         }
         if (const std::size_t changes = track.mixChanges().size(); changes > 0) {
             std::cout << std::format(", {} mix {}", changes, changes == 1 ? "change" : "changes");

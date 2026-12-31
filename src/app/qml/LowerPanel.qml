@@ -46,6 +46,8 @@ Rectangle {
     property real cursorSpeed: 1
     property bool playing: false
     property bool dimInactiveVoices: true
+    /// Whether a click on a gap of the piano roll writes a note.
+    property bool mouseWriting: false
     property string masterPosition: "corner"
     /// 0 for the height shared out by the tracks.
     property int tracksRowHeight: 0
@@ -80,7 +82,14 @@ Rectangle {
     signal tabDropped(string tab, point scenePoint)
     signal tuningRequested(int track)
     signal addTrackRequested
-    signal noteAuditionRequested(int midi)
+    /// `ofKit`: a key of the kit of a drum track, not the stroke of that number.
+    signal noteAuditionRequested(int midi, bool ofKit)
+    /// The keys of the sampled kit the drums play (AudioController.drumKeys).
+    property var drumKeys: []
+    /// Its groups of microphones (AudioController.drumMicrophones).
+    property var drumMicrophones: []
+    /// The fader of one moves.
+    signal microphoneMoved(int controller, int level)
     /// A note pressed on the instrument is to sound as its track does.
     signal instrumentNoteRequested(int midi, int string, int fret, bool rings, bool soft)
 
@@ -122,8 +131,10 @@ Rectangle {
     // The piano roll's columns (ADR-0487): the names and the keyboard, the
     // time, and a gutter for the scales and what lies out of sight.
     readonly property bool rollShown: activeTab === "piano-roll"
+    // A sampled kit's names are long, and their ends tell them apart.
     readonly property real rollHead: rollState.isSlim("keys") || width < Theme.scaled(520)
-                                     ? Theme.scaled(62) : Theme.laneHeader
+                                     ? Theme.scaled(62)
+                                     : Math.max(Theme.laneHeader, Math.min(width / 4, notesHeadItem?.namesWidth ?? 0))
     readonly property real rollGutter: Theme.scaled(32)
     /// Too low for its rows: only the song in little shows.
     readonly property bool rollMini: restHeight < Theme.scaled(250)
@@ -722,6 +733,7 @@ Rectangle {
                 document: root.document
                 guitar: true
                 tablature: true
+                clickWrites: root.mouseWriting
                 twin: root.notesLaneItem
                 rowHeight: height / Math.max(1, stringCount)
                 gridDenominator: root.notesGridDen
@@ -1855,7 +1867,9 @@ Rectangle {
             toolRoom: tools.most
             document: root.document
             position: root.playing && root.cursorSeconds >= 0 ? root.cursorSeconds * root.cursorSpeed : -1
-            onAudition: midi => root.noteAuditionRequested(midi)
+            onAudition: midi => root.noteAuditionRequested(midi, false)
+            microphones: root.drumMicrophones
+            onMicrophoneMoved: (controller, level) => root.microphoneMoved(controller, level)
         }
     }
 
@@ -2502,7 +2516,8 @@ Rectangle {
                                     visible: laneRow.kind !== "notes"
                                     width: root.rollHead
                                     height: parent.height
-                                    glyph: laneRow.kind === "dynamics" ? Icons.dynamics
+                                    glyph: laneRow.lane === "hihat" ? Icons.hiHat
+                                         : laneRow.kind === "dynamics" ? Icons.dynamics
                                          : laneRow.kind === "recording" ? Icons.recording
                                          : laneRow.kind === "effect" ? Icons.drive
                                          : laneRow.lane === "pan" ? Icons.pan : Icons.sound
@@ -2600,7 +2615,9 @@ Rectangle {
                                     Repeater {
                                         model: laneRow.kind === "dynamics" && dynamicsLoader.item
                                                ? dynamicsLoader.item.scaleYs(laneRow.height).map((y, at) => ({
-                                                       y: y, text: ["fff", "mf", "ppp"][at] }))
+                                                       y: y, text: (laneRow.lane === "hihat"
+                                                                    ? [qsTr("open"), qsTr("half"), qsTr("shut")]
+                                                                    : ["fff", "mf", "ppp"])[at] }))
                                                : mixLoader.item
                                                  ? [{ y: mixLoader.item.scalePad, text: mixLoader.item.maxLabel },
                                                     { y: laneRow.height - mixLoader.item.scalePad,
@@ -2618,7 +2635,7 @@ Rectangle {
                                             minimumPixelSize: 8
                                             elide: Text.ElideRight
                                             font.pixelSize: Theme.fontCaption
-                                            font.italic: laneRow.kind === "dynamics"
+                                            font.italic: laneRow.lane === "dynamics"
                                             color: Theme.inkSoft
                                         }
                                     }
@@ -2659,7 +2676,7 @@ Rectangle {
                                                 if (root.notesHeadItem === pitchHeader)
                                                     root.notesHeadItem = null;
                                             }
-                                            onAuditionRequested: midi => root.noteAuditionRequested(midi)
+                                            onAuditionRequested: (midi, drum) => root.noteAuditionRequested(midi, drum)
                                             notesLane: notesView
                                             surface: Theme.surface
                                             lineColour: Theme.line
@@ -2687,8 +2704,10 @@ Rectangle {
                                             document: root.document
                                             twin: tabLoader.item as NotesLaneView
                                             folded: root.notesFolded
+                                            drumKeys: root.drumKeys
                                             gridDenominator: root.notesGridDen
                                             dimInactiveVoices: root.dimInactiveVoices
+                                            clickWrites: root.mouseWriting
                                             playedMode: root.lanes ? root.lanes.playedMode : false
                                             guitar: rollState.guitar
                                             byStrings: rollState.strings
@@ -2820,7 +2839,8 @@ Rectangle {
                                     sourceComponent: DynamicsLaneView {
                                         id: dynamicsView
 
-                                        objectName: "dynamicsLane"
+                                        objectName: laneRow.lane + "Lane"
+                                        hatOpenings: laneRow.lane === "hihat"
                                         axis: timeAxis
                                         document: root.document
                                         hue: Theme.trackHue(root.document ? root.document.caretTrack : 0)
@@ -2838,6 +2858,14 @@ Rectangle {
                                         onContextMenuRequested: (x, y, hasTarget, currentDynamic,
                                                                  currentHairpin, onWedge,
                                                                  hasCustomVelocity) => {
+                                            if (hatOpenings) {
+                                                const hat = hatMenu.made();
+                                                hat.lane = dynamicsView;
+                                                hat.told = hasCustomVelocity;
+                                                hat.goes = dynamicsView.contextHatEnd();
+                                                hat.popup(dynamicsView, x, y);
+                                                return;
+                                            }
                                             const menu = dynamicsMenu.made();
                                             menu.targetLane = dynamicsView;
                                             menu.hasTarget = hasTarget;
@@ -3103,6 +3131,10 @@ Rectangle {
                         return { title: row.name, does: [["click", qsTr("its name opens it")]] };
                     if (row.kind === "recording")
                         return { title: row.name, does: [["right", qsTr("more options")]] };
+                    if (row.lane === "hihat")
+                        return { title: row.name, does: row.pointing === "stalk"
+                                 ? [["drag", qsTr("up or down: how far open")], ["click", qsTr("select the note")]]
+                                 : [["drag", qsTr("draw the opening of several hi-hats")]] };
                     if (row.kind !== "dynamics")
                         return { title: row.name, does: [["click", qsTr("put a point")], ["drag", qsTr("move the point")],
                                                          ["right", qsTr("more options")]] };
@@ -3206,6 +3238,45 @@ Rectangle {
                             if (mixContextMenu.targetLane)
                                 mixContextMenu.targetLane.addContextPoint();
                         }
+                    }
+                }
+            }
+
+            LaterMenu {
+                id: hatMenu
+
+                sourceComponent: AppMenu {
+                    id: hatContextMenu
+
+                    property DynamicsLaneView lane: null
+                    /// The hi-hat under the menu says how far open it is.
+                    property bool told: false
+                    /// Where its pedal goes while it rings (ADR-0511), -1 when it stays.
+                    property int goes: -1
+
+                    previewTitle: root.effectsTrackName
+                    previewIcon: Icons.hiHat
+
+                    AppMenuItem {
+                        text: qsTr("As open as its sign says")
+                        enabled: hatContextMenu.told
+                        onTriggered: hatContextMenu.lane?.applyContextResetVelocity()
+                    }
+                    AppMenuSeparator {}
+                    AppMenuItem {
+                        text: qsTr("The pedal stays while it rings")
+                        chosen: hatContextMenu.goes < 0
+                        onTriggered: hatContextMenu.lane?.applyContextHatEnd(-1)
+                    }
+                    AppMenuItem {
+                        text: qsTr("It closes while it rings")
+                        chosen: hatContextMenu.goes >= 64
+                        onTriggered: hatContextMenu.lane?.applyContextHatEnd(127)
+                    }
+                    AppMenuItem {
+                        text: qsTr("It opens while it rings")
+                        chosen: hatContextMenu.goes >= 0 && hatContextMenu.goes < 64
+                        onTriggered: hatContextMenu.lane?.applyContextHatEnd(0)
                     }
                 }
             }

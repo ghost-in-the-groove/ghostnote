@@ -1,14 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The built-in synthesizer as a sound bank (ADR-0043).
+#include <ghostnote/audio/rig.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/song.hpp>
 
+#include <algorithm>
 #include <format>
 #include <utility>
 
 namespace ghostnote::audio {
 
 namespace {
+
+// Whether the kit of `instrument` stands any drum off the middle.
+bool placesDrums(const core::Instrument& instrument) {
+    return instrument.kind == core::InstrumentKind::Percussion && instrument.kit &&
+           std::ranges::any_of(instrument.kit->levels,
+                               [](const core::DrumLevel& level) { return level.pan != 0; });
+}
 
 class BuiltinSound final : public InstrumentSound {
 public:
@@ -18,11 +28,7 @@ public:
         if (drums_) {
             instrument_.kit = instrument.kit;
         }
-        if (instrument_.kit) {
-            for (const auto& level : instrument_.kit->levels) {
-                stereo_ |= level.pan != 0;
-            }
-        }
+        stereo_ = placesDrums(instrument);
     }
     bool stereo() const noexcept override { return stereo_; }
     void renderStereo(std::span<float> left, std::span<float> right) noexcept override {
@@ -69,6 +75,7 @@ public:
     [[nodiscard]] SoundChoice choose(const core::Instrument& instrument) const override {
         return {.name = std::string(timbreName(timbreFor(instrument))),
                 .origin = SoundOrigin::Builtin,
+                .stereo = placesDrums(instrument),
                 .sources = {this}};
     }
 
@@ -103,6 +110,20 @@ std::string SoundChoice::title(bool driven) const {
 std::shared_ptr<const SoundBank> builtinBank() {
     static const std::shared_ptr<const SoundBank> bank = std::make_shared<BuiltinBank>();
     return bank;
+}
+
+bool soundsInStereo(const SoundBank& bank, const core::Track& track) {
+    core::Instrument playing = track.instrument();
+    bool stereo = bank.choose(playing).stereo;
+    for (const core::MixChange& change : track.mixChanges()) {
+        if (change.parameter == core::MixParameter::Program) {
+            playing.midiProgram = static_cast<int>(change.value);
+            stereo = stereo || bank.choose(playing).stereo;
+        }
+    }
+    return stereo || std::ranges::any_of(track.rigs(), [](const core::Rig& rig) {
+               return !rig.blocks.empty() && rigWidths(rig, false).back().twoSidesOut;
+           });
 }
 
 } // namespace ghostnote::audio

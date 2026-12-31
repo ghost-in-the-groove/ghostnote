@@ -47,6 +47,9 @@ length, so their sum is a line too, and sends one pitch event per segment:
 | Slide out | Over the last 0.2 s (or half the note): 500 cents down or up, or to the next note on the string for shift and legato slides |
 | Vibrato | A triangle wave at 5.5 Hz, 20 cents either side (slight) or 50 (wide) |
 
+(Changed by ADR-0498: on a fretted staff the vibrato waits and opens little by
+little.)
+
 A joined note first jumps to its own pitch relative to the chain's first key,
 then follows its line.
 

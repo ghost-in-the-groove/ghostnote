@@ -193,6 +193,15 @@ public:
     Q_INVOKABLE [[nodiscard]] int surfaceTarget(const QString& kind) const;
     Q_INVOKABLE [[nodiscard]] static QVariantList cabinets();
     Q_INVOKABLE bool chooseCabinet(int index);
+    /// The captures that come with the app (ADR-0521), and one of them played:
+    /// an amplifier's in the place of the rig's amplifier, be it an amp block
+    /// or another capture, and a pedal's in the place of another pedal's
+    /// capture; else in a new block.
+    Q_INVOKABLE [[nodiscard]] static QVariantList captures();
+    Q_INVOKABLE bool chooseCapture(int index);
+    /// The amp block to give a circuit to: the one there is, or the capture
+    /// that stands in for it made an amp, or a new one; 0 when refused.
+    Q_INVOKABLE int ampForCircuit();
     Q_INVOKABLE [[nodiscard]] QVariantMap surfaceFace(int block) const;
     /// Whether block `block` of the rig shown stands on its B setting, open or
     /// not (abSide() answers for the open one only).
@@ -549,6 +558,14 @@ private:
     /// changed.
     template <typename Make>
     bool edit(Make make);
+    /// The block that is the rig's amplifier (an amp, or a capture but a
+    /// pedal's), or with `pedal` one that plays a pedal's capture: the one
+    /// open, else the first, or 0.
+    [[nodiscard]] core::RigBlockId standIn(bool pedal) const;
+    /// `asset`, one that comes with the app, in block `id`, or for 0 in a new
+    /// block in front of the section `before`; the block played then shown.
+    bool playBuiltin(core::RigBlockId id, std::shared_ptr<const core::Asset> asset,
+                     StripSection before);
     /// Gives the strips' sections the entries of the rig as it stands.
     void refreshStrip();
     /// Lets playback hear the song's values again for every knob held.

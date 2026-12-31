@@ -147,7 +147,7 @@
 <text class="t letRing" x="48.87" y="35.121" style="font-size:1.55px;font-style:italic" text-anchor="start" stroke="none">let ring</text>
 <text class="t chord" x="22.879" y="26.808" style="font-size:2px" text-anchor="middle" stroke="none">D5</text>
 <text class="t chord" x="60.331" y="26.808" style="font-size:2px" text-anchor="middle" stroke="none">A</text>
-<text class="t chord" x="57.531" y="29.553" style="font-size:1.4px" text-anchor="end" stroke="none">2</text>
+<text class="t chord" x="57.531" y="29.53" style="font-size:1.4px" text-anchor="end" stroke="none">2</text>
 <text class="t chord" x="91.277" y="26.808" style="font-size:2px" text-anchor="middle" stroke="none">D5</text>
 <text class="t volta" x="56.053" y="24.451" style="font-size:1.7px" text-anchor="start" stroke="none">1., 2.</text>
 <text class="t volta" x="84.881" y="24.451" style="font-size:1.7px" text-anchor="start" stroke="none">3.</text>

@@ -66,11 +66,14 @@ private:
 void runChain(EffectChain& chain, std::span<float> left, std::span<float> right,
               std::span<const SongPiece> pieces) noexcept;
 
-/// A strike before the bar line of its note's measure, held past it: a start
-/// at that measure strikes it there (EngineTrack::seat()).
+/// A strike before it is due (Sequence::dueAt()), held past that, or one that
+/// starts before its note's time (TrackSound::leadOf()): a start of playback in
+/// between strikes it there (EngineTrack::seat()).
 struct AheadStrike {
-    std::int64_t bar = 0;  ///< the frame its measure starts at
-    std::size_t event = 0; ///< its place in the track's events
+    std::int64_t due = 0;    ///< the frame it is due at, or its note's when later
+    std::int64_t latest = 0; ///< the last of those of the strikes up to this one
+    std::size_t event = 0;   ///< its place in the track's events
+    bool grace = false;      ///< of a flam: a start after it strikes only the drum it leads to
 };
 
 /// One track as playback and the offline render play it.
@@ -87,8 +90,9 @@ struct EngineTrack {
     /// then the first at or after `next`.
     std::size_t aheadNext = 0;
     std::size_t aheadEnd = 0;
-    /// The song's frame where a loop or a range ends: a strike before it of a
-    /// measure that starts there or later is not made.
+    std::int64_t seated = 0; ///< the frame it was seated at
+    /// The song's frame where a loop or a range ends: a strike before it that is
+    /// due there or later is not made.
     std::int64_t end = std::numeric_limits<std::int64_t>::max();
     /// The first event not played: at or after the end of a range, which
     /// lets every note go there (play()).
@@ -104,6 +108,9 @@ struct EngineTrack {
     /// with the next load that keeps them, so that their tails ring on.
     std::shared_ptr<TrackRigs> rigs{};
     std::shared_ptr<EffectChain> chain{};
+    /// How far apart its two sides are: 1 as they come, 0 both their sum
+    /// (core::TrackMix::mono).
+    float width = 1.0f;
     std::vector<float> buffer{}; ///< its frames of the block
     /// The right channel of a stereo track (ADR-0207): a stereo sound's, or
     /// a rig's that makes two sides; empty for mono.
@@ -111,7 +118,7 @@ struct EngineTrack {
 
     /// Points it at its first event at or after `frame`, its sound on the
     /// program in force there, as a seek does, and at the notes struck before
-    /// it whose measure starts there or later, which are struck at once.
+    /// it that are due there or later, which are struck at once.
     /// Returns that program, or nothing when its program never changes. A
     /// track that plays `early` strikes the events of its first `early` frames
     /// at once (play()).
@@ -152,7 +159,7 @@ struct EngineTrack {
         const std::int64_t releaseAt = songReleaseAt < 0 ? -1 : songReleaseAt + early;
         sound->position(from);
         const auto strike = [&](const FrameEvent& event) {
-            tell(*sound, event);
+            tell(*sound, event, from);
             dispatched(event);
         };
         strikeAhead(strike);
@@ -197,6 +204,9 @@ struct EngineTrack {
     template <typename With>
     void strikeAhead(With&& with) {
         for (; aheadNext < aheadEnd; ++aheadNext) {
+            if (ahead[aheadNext].due < seated || ahead[aheadNext].grace) {
+                continue;
+            }
             const std::size_t attack = ahead[aheadNext].event;
             const NoteStrike note = events[attack].note;
             for (std::size_t at = attack; at < next; ++at) {
@@ -207,13 +217,18 @@ struct EngineTrack {
         }
     }
 
-    /// Whether event `next` is a strike of a measure at or after `end`.
+    /// Whether event `next` is a strike due at or after `end`.
     [[nodiscard]] bool nextIsPastEnd() noexcept {
         while (aheadNext < ahead.size() && ahead[aheadNext].event < next) {
             ++aheadNext;
         }
+        // Nor ends a note for one past the end: it is held to the end.
+        if (events[next].kind == EventKind::NoteOff && aheadOf(events[next]) > 0 &&
+            events[next].frame + aheadOf(events[next]) >= end) {
+            return true;
+        }
         return aheadNext < ahead.size() && ahead[aheadNext].event == next &&
-               ahead[aheadNext].bar >= end;
+               ahead[aheadNext].due >= end;
     }
 
     /// Runs its sound for `count` frames from `at` with no event: what still
@@ -228,6 +243,26 @@ struct EngineTrack {
             rigs->process(slice(buffer, 0, count), slice(right, 0, count), pieces);
         }
         runChain(*chain, slice(buffer, 0, count), slice(right, 0, count), pieces);
+    }
+
+    /// Brings the two sides of the first `count` frames of its buffers together
+    /// (`mono`) or leaves them apart, before its fader: over these frames when
+    /// that changes, so that nothing clicks. Half their sum on each side is as
+    /// loud as a mono sound (framesLevel()).
+    void join(std::size_t count, bool mono) noexcept {
+        const float to = mono ? 0.0f : 1.0f;
+        const float from = std::exchange(width, to);
+        if (right.empty() || (from == 1.0f && to == 1.0f)) {
+            return;
+        }
+        for (std::size_t i = 0; i < count; ++i) {
+            const float now =
+                from + ((to - from) * static_cast<float>(i + 1) / static_cast<float>(count));
+            const float middle = (buffer[i] + right[i]) / 2.0f;
+            const float side = (buffer[i] - right[i]) / 2.0f * now;
+            buffer[i] = middle + side;
+            right[i] = middle - side;
+        }
     }
 
     /// Whether its sound, its rig or its effects still sound.

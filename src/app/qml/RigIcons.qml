@@ -35,6 +35,28 @@ QtObject {
     readonly property var captures: ["American Clean", "British Lead", "Modern High Gain", "Vintage Crunch"]
     readonly property var captureSkins: ["american", "british", "modern", "sunset"]
 
+    /// Which of the captures' pictures goes with a file of this name.
+    function artwork(file: string): int {
+        const f = file.toLowerCase();
+        if (f.includes("vintage") || f.includes("crunch") || f.includes("sunset"))
+            return 3;
+        if (f.includes("modern") || f.includes("high gain") || f.includes("metal"))
+            return 2;
+        if (f.includes("british") || f.includes("lead"))
+            return 1;
+        return 0;
+    }
+
+    /// The name to put over the one painted on that picture; empty where it is
+    /// already the right one.
+    function plate(title: string): string {
+        return title.startsWith(captures[artwork(title)]) ? "" : title;
+    }
+    /// The picture of a capture of a pedal.
+    function pedalSkin(title: string): string {
+        return skin(title.toLowerCase().includes("fuzz") ? "fuzz" : "overdrive");
+    }
+
     /// The picture of a block of `kind`, but an amplifier's and a capture's,
     /// which have several.
     function skin(kind: string): string {

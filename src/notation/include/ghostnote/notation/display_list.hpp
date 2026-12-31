@@ -296,10 +296,10 @@ heldBytes(std::span<const std::shared_ptr<const DisplayList>> pages) noexcept;
 /// The name of a face: "regular", "italic" or "bold".
 [[nodiscard]] std::string_view faceName(TextFace face) noexcept;
 
-/// The height of digits and capitals at `size` (0.72 em), for centring text on
-/// a line.
+/// The height of digits and capitals at `size` (Arimo's, 0.688 em), for centring
+/// text on a line.
 [[nodiscard]] constexpr double capHeight(double size) noexcept {
-    return 0.72 * size;
+    return 0.688 * size;
 }
 
 } // namespace ghostnote::notation

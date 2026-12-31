@@ -26,18 +26,24 @@ std::uint32_t little(std::span<const std::uint8_t> bytes, std::size_t at, std::s
 
 } // namespace
 
-TEST_CASE("Built-in cabinets: guitar cabinets of one, two and four 12-inch speakers, closed "
-          "and open, and a bass one",
+TEST_CASE("Built-in cabinets: designed ones of one, two and four speakers, and measured ones",
           "[core][asset][builtin]") {
     std::set<std::string_view> names;
+    int designed = 0;
     for (const core::BuiltinCabinet& cabinet : core::builtinCabinets()) {
         names.insert(cabinet.name);
         CHECK_FALSE(cabinet.title.empty());
         CHECK_FALSE(cabinet.description.empty());
+        CHECK_FALSE(cabinet.author.empty());
+        designed += cabinet.designed() ? 1 : 0;
     }
-    CHECK(names == std::set<std::string_view>{"1x12-closed", "1x12-open", "2x12-closed",
-                                              "2x12-open", "4x12-closed", "4x12-open",
-                                              "bass-4x10"});
+    CHECK(designed == 7);
+    CHECK(names == std::set<std::string_view>{
+                       "1x12-closed",    "1x12-open",      "2x12-closed",    "2x12-open",
+                       "4x12-closed",    "4x12-open",      "bass-4x10",      "studio-4x12-a",
+                       "studio-4x12-b",  "studio-4x12-c",  "studio-4x12-d",  "studio-4x12-e",
+                       "studio-4x12-f",  "british-4x12-a", "british-4x12-b", "british-4x12-c",
+                       "british-4x12-d", "british-4x12-e", "british-4x12-f", "bass-cab"});
 }
 
 TEST_CASE("Built-in cabinets: each is a mono 24-bit WAV at 48 kHz that ends in silence",
@@ -57,7 +63,7 @@ TEST_CASE("Built-in cabinets: each is a mono 24-bit WAV at 48 kHz that ends in s
         CHECK(wav[last] == 0);
         CHECK(wav[last + 1] == 0);
         CHECK(wav[last + 2] == 0);
-        CHECK(wav.size() < 20000);
+        CHECK(wav.size() < 60000);
     }
 }
 
@@ -70,7 +76,8 @@ TEST_CASE("Built-in cabinets: an asset of its own, found by name and by bytes",
         const auto asset = core::builtinCabinetAsset(i);
         CHECK(asset == core::builtinCabinetAsset(i)); // made once
         CHECK(asset->kind() == core::AssetKind::ImpulseResponse);
-        CHECK(asset->about().licence == "CC0-1.0");
+        CHECK(asset->about().author == cabinet.author);
+        CHECK(asset->about().licence == cabinet.licence);
         CHECK(asset->about().extension == "wav");
         CHECK(core::builtinCabinetOf(*asset) == i);
         // A player's own copy under another name is theirs.

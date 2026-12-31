@@ -140,6 +140,15 @@ TEST_CASE("Compact notation: a measure in the terms of the edit steps", "[cli][r
         R"(4 6:0/pm[chord="E5"] 8*3:2 5:0 5:2/h 4:0 4 3:2/b=bend:200/v[cresc] r[fermata=normal])");
     CHECK(parseMeasureText(song, {.track = 0, .staff = 0, .measure = 0}, text) == measure);
 
+    // Part of the palm on the string.
+    measure.voices[0].beats[0].notes[0].effects.palmMute = PalmMute::of(70);
+    song.track(0).staff(0).measure(0) = measure;
+    const std::string part = measureText(song, {.track = 0, .staff = 0, .measure = 0});
+    CHECK(part.starts_with("4 6:0/pm=70["));
+    CHECK(parseMeasureText(song, {.track = 0, .staff = 0, .measure = 0}, part) == measure);
+    CHECK(syntaxErrorOf(song, "write 0 0 4 6:0/pm=0").has_value());
+    CHECK(syntaxErrorOf(song, "write 0 0 4 6:0/pm=101").has_value());
+
     // A chord, a dynamic held to the next one, a note louder than the rest.
     Measure chords;
     Beat strum = beatOf(kEighth, {fretted(song, 6, 3), fretted(song, 5, 2), fretted(song, 4, 0)});
@@ -268,6 +277,24 @@ TEST_CASE("Compact notation: every mark is written and read back", "[cli][read]"
     hat.pitch = Pitch::fromMidi(46);
     hat.drumArticulation = 92;
     CHECK(measureText(song, {.track = 2, .staff = 0, .measure = 0}) == "8 d36+d46/hit=92");
+    setHatPedal(hat, {20});
+    CHECK(measureText(song, kit) == "8 d36+d46/hat=20");
+    CHECK(parseMeasureText(song, kit, "8 d36+d42/hat=60").voices[0].beats[0].notes[1] == [] {
+        Note half = drumNote(42);
+        setHatPedal(half, {60});
+        return half;
+    }());
+    CHECK(parseMeasureText(song, kit, "8 d36+d42/hat=60:127").voices[0].beats[0].notes[1] == [] {
+        Note closing = drumNote(42);
+        setHatPedal(closing, {.value = 60, .to = 127});
+        return closing;
+    }());
+    setHatPedal(hat, {.value = 20, .to = 90});
+    CHECK(measureText(song, kit) == "8 d36+d46/hat=20:90");
+    setHatPedal(hat, {20});
+    CHECK_THROWS(parseMeasureText(song, kit, "8 d36/hat=60"));
+    CHECK_THROWS(parseMeasureText(song, kit, "8 d42/hat=20:128"));
+    CHECK_THROWS(parseMeasureText(song, kit, "8 d42/hat=128"));
     for (const StaffMeasure at : {StaffMeasure{.track = 1, .staff = 1, .measure = 0},
                                   StaffMeasure{.track = 1, .staff = 1, .measure = 1},
                                   StaffMeasure{.track = 2, .staff = 0, .measure = 0}}) {

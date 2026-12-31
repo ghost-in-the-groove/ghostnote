@@ -93,32 +93,32 @@
 <text class="t credit" x="60" y="11.871" style="font-size:4.4px" text-anchor="middle" stroke="none">Corpus Guitar and Bass</text>
 <text class="t chord" x="30.668" y="21.292" style="font-size:2px" text-anchor="middle" stroke="none">Em</text>
 <text class="t chord" x="48.758" y="21.292" style="font-size:2px" text-anchor="middle" stroke="none">G</text>
-<rect class="knockout" x="30.023" y="39.477" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="30.668" y="40.917" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
-<rect class="knockout" x="34.023" y="39.477" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="34.668" y="40.917" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
-<rect class="knockout" x="38.023" y="39.477" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="38.668" y="40.917" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
-<rect class="knockout" x="42.023" y="39.477" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="42.668" y="40.917" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
-<rect class="knockout" x="48.114" y="39.477" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="48.758" y="40.917" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
-<rect class="knockout" x="52.114" y="39.477" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="52.758" y="40.917" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
-<rect class="knockout" x="56.114" y="39.477" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="56.758" y="40.917" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
-<rect class="knockout" x="60.114" y="39.477" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="60.758" y="40.917" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
-<rect class="knockout" x="30.023" y="55.977" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="30.668" y="57.417" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
-<rect class="knockout" x="38.023" y="55.977" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="38.668" y="57.417" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
-<rect class="knockout" x="48.114" y="55.977" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="48.758" y="57.417" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
-<rect class="knockout" x="56.114" y="55.977" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="56.758" y="57.417" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
+<rect class="knockout" x="30.023" y="39.506" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="30.668" y="40.888" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
+<rect class="knockout" x="34.023" y="39.506" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="34.668" y="40.888" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
+<rect class="knockout" x="38.023" y="39.506" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="38.668" y="40.888" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
+<rect class="knockout" x="42.023" y="39.506" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="42.668" y="40.888" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
+<rect class="knockout" x="48.114" y="39.506" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="48.758" y="40.888" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
+<rect class="knockout" x="52.114" y="39.506" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="52.758" y="40.888" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
+<rect class="knockout" x="56.114" y="39.506" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="56.758" y="40.888" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
+<rect class="knockout" x="60.114" y="39.506" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="60.758" y="40.888" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
+<rect class="knockout" x="30.023" y="56.006" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="30.668" y="57.388" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
+<rect class="knockout" x="38.023" y="56.006" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="38.668" y="57.388" style="font-size:1.8px" text-anchor="middle" stroke="none">0</text>
+<rect class="knockout" x="48.114" y="56.006" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="48.758" y="57.388" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
+<rect class="knockout" x="56.114" y="56.006" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="56.758" y="57.388" style="font-size:1.8px" text-anchor="middle" stroke="none">3</text>
 <text class="t tempo" x="31.673" y="18.772" style="font-size:2px;font-weight:bold" text-anchor="start" stroke="none">= 120</text>
-<text class="t trackName" x="21.032" y="32.671" style="font-size:1.9px" text-anchor="end" stroke="none">Electric Guitar</text>
-<text class="t trackName" x="21.032" y="51.203" style="font-size:1.9px" text-anchor="end" stroke="none">Electric Bass</text>
+<text class="t trackName" x="21.032" y="32.64" style="font-size:1.9px" text-anchor="end" stroke="none">Electric Guitar</text>
+<text class="t trackName" x="21.032" y="51.173" style="font-size:1.9px" text-anchor="end" stroke="none">Electric Bass</text>
 </g>
 </svg>

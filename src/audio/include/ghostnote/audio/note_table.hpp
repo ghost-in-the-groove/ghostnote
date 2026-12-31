@@ -77,7 +77,7 @@ public:
     }
 
     /// Lets go what the string `next` is struck on at `frame` was playing,
-    /// calling `ended(note)` for each: notes struck on it before then, not
+    /// calling `ended(entry)` for each: notes struck on it before then, not
     /// those written on it at that very time. Nothing for a note on no string.
     template <typename Ended>
     void takeString(NoteStrike next, std::int64_t frame, Ended&& ended) noexcept {
@@ -89,7 +89,7 @@ public:
                 entry.frame >= frame) {
                 return false;
             }
-            ended(entry.note);
+            ended(entry);
             return true;
         });
         count_ = static_cast<std::size_t>(kept - begin());

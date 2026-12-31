@@ -2,6 +2,8 @@
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/percussion.hpp>
+#include <ghostnote/core/percussion_edit.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/string_choice.hpp>
@@ -1438,4 +1440,79 @@ TEST_CASE("Piano roll: a text where a moved beat lands stays before the one it b
     }
     doc.undo();
     CHECK(doc.song() == written);
+}
+
+TEST_CASE("Piano roll: a drum on a key of the kit's own keeps how it is written",
+          "[core][piano-roll][percussion]") {
+    Document doc(makeSong("drum-kit", 1));
+    const Caret hat = applyEntry(
+        doc, addRollNote(doc.song(), RollPlace{.offset = Fraction(0)}, 99, kQuarter, {}, 92));
+    const auto note = [&doc](std::size_t beat = 0) {
+        return doc.song().track(0).staff(0).measure(0).voices[0].beats.at(beat).notes.at(0);
+    };
+    CHECK(note().pitch.midiNumber() == 99);
+    CHECK(drumId(note()) == 92);
+    CHECK(hat.string == drumLane(drumNote(42)));
+
+    // Along the song it stays the stroke it is; to another key it is written as that one.
+    DrumKeys strokes{};
+    strokes[17] = 42;
+    const RollNoteRef first{};
+    const auto move = [&](const RollNoteRef& ref, const Fraction& by, int key) {
+        NoteGroupEdit edit =
+            moveNotesAcross(doc.song(), std::span(&ref, 1), by,
+                            key - noteAt(doc.song(), ref)->pitch.midiNumber(), 0, strokes);
+        REQUIRE(edit.command);
+        const int lane = edit.notes.front().string;
+        doc.execute(std::move(edit.command));
+        return lane;
+    };
+    move(first, Fraction(1, 4), 99);
+    CHECK(drumId(note(1)) == 92);
+    const RollNoteRef second{.beat = 1};
+    CHECK(move(second, Fraction(0), 17) == drumLane(drumNote(42)));
+    CHECK(note(1).pitch.midiNumber() == 17);
+    CHECK(drumId(note(1)) == 42);
+    CHECK(move(second, Fraction(-1, 4), 38) == drumLane(drumNote(38)));
+    CHECK(note() == [] {
+        Note plain = drumNote(38);
+        return plain;
+    }());
+}
+
+TEST_CASE("Piano roll: hi-hats are opened together and the score's sign follows",
+          "[core][piano-roll][percussion]") {
+    Document doc(makeSong("drum-kit", 1));
+    applyEntry(doc, addRollNote(doc.song(), RollPlace{.offset = Fraction(0)}, 42, kQuarter, {},
+                                kDrumByPedal));
+    applyEntry(doc, addRollNote(doc.song(), RollPlace{.offset = Fraction(1, 4)}, 38, kQuarter));
+    const auto note = [&doc](std::size_t beat) {
+        return doc.song().track(0).staff(0).measure(0).voices[0].beats.at(beat).notes.at(0);
+    };
+    CHECK(hatPedalOf(note(0)) == 96);
+    const RollNoteRef hat{};
+    const RollNoteRef snare{.beat = 1};
+    const std::array<std::pair<RollNoteRef, HatPedal>, 2> opened{
+        {{hat, HatPedal{10}}, {snare, HatPedal{10}}}};
+    CHECK(applyEntry(doc, setRollHatPedals(doc.song(), opened)).string == drumLane(drumNote(46)));
+    CHECK(note(0).pitch.midiNumber() == 42);
+    CHECK(drumId(note(0)) == 46);
+    CHECK(note(1) == drumNote(38));
+    CHECK(doc.lastChanges() == Changes{.notation = true, .sound = true});
+
+    // At the caret too, which stays on the hat as it goes to another line.
+    const Caret shut =
+        applyEntry(doc, setHatPedal(doc.song(), {.string = drumLane(drumNote(46))}, HatPedal{120}));
+    CHECK(shut.string == drumLane(drumNote(42)));
+    CHECK(drumId(note(0)) == 42);
+    CHECK(applyEntry(doc, setHatPedal(doc.song(), shut, HatPedal{0})).string ==
+          drumLane(drumNote(46)));
+
+    // A sign chosen in the score puts the pedal where that sign has it.
+    applyEntry(doc, enterDrum(doc.song(), {.string = drumLane(note(0))}, kQuarter, 92, false));
+    CHECK(note(0).pitch.midiNumber() == 42);
+    CHECK(hatPedalOf(note(0)) == 48);
+    const std::array<std::pair<RollNoteRef, HatPedal>, 1> plain{{{hat, HatPedal{}}}};
+    applyEntry(doc, setRollHatPedals(doc.song(), plain));
+    CHECK(note(0) == drumNote(92));
 }

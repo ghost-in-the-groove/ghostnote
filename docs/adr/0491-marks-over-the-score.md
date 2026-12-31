@@ -1,6 +1,6 @@
 # 0491. The marks over the score, and writing where one presses
 
-- Status: Accepted
+- Status: Accepted; the second click that writes amended by 0522
 - Date: 2026-12-24
 
 ## Context

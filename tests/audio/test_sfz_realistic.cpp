@@ -283,9 +283,9 @@ TEST_CASE("SFZ realistic: mixed mono and stereo WAV and FLAC library shared acro
     CHECK(bank->program().regions.size() == 9);
     CHECK(bank->techniques().of(ghostnote::core::Technique::PalmMute).keyswitch == 25);
 
-    // Every sample is held once in memory as mono float32 (stereo averaged to mono).
+    // Every sample is held once in memory in its 16 bits, the four stereo ones with both sides.
     const std::size_t expectedFramesPerSample = static_cast<std::size_t>(0.16 * kSampleRate);
-    CHECK(bank->sampleBytes() == 8 * expectedFramesPerSample * sizeof(float));
+    CHECK(bank->sampleBytes() == 12 * expectedFramesPerSample * sizeof(std::int16_t));
 
     // All 4 tracks share the exact same SfzData pointer rather than duplicating sample memory.
     const Song song = makeFourTrackGuitarSong();

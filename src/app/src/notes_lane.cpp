@@ -27,6 +27,7 @@
 #include <optional>
 #include <ranges>
 #include <span>
+#include <tuple>
 #include <vector>
 
 namespace ghostnote::app {
@@ -68,12 +69,16 @@ PitchRow pitchedRow(int midiKey, const core::KeySignature& key) {
             .drum = false};
 }
 
+QString drumLabel(int key) {
+    return QCoreApplication::translate("ghostnote::app::NotesLaneView", "Drum %1").arg(key);
+}
+
 QString fallbackDrumLabel(int key) {
     const auto sound = core::drumSound(key);
     if (sound.name != "Unmapped") {
         return drumSoundName(sound.name);
     }
-    return QCoreApplication::translate("ghostnote::app::NotesLaneView", "Drum %1").arg(key);
+    return drumLabel(key);
 }
 
 std::array<int, 128> buildKeyToRow(std::span<const PitchRow> rows) noexcept {
@@ -88,12 +93,30 @@ std::array<int, 128> buildKeyToRow(std::span<const PitchRow> rows) noexcept {
     return lookup;
 }
 
+/// The row of the key of `note`; that of its stroke, for one without a General
+/// MIDI key, on a kit with a key of its own for it, and for a hi-hat that says
+/// where its pedal is, on a kit the pedal does not open.
+int rowOfKey(const audio::PlayedNote& note, std::span<const PitchRow> rows,
+             const std::array<int, 128>& keyToRow) noexcept {
+    const int own = keyToRow[static_cast<std::size_t>(note.key)];
+    const bool closed = note.hatPedal >= 0 && !core::drumKitKey(note.key) &&
+                        (own < 0 || !rows[static_cast<std::size_t>(own)].pedal);
+    if (note.drumArticulation != 0 && (note.kitKey() == 0 || closed)) {
+        const int row = keyToRow[note.drumArticulation];
+        if (row >= 0 && rows[static_cast<std::size_t>(row)].stroke == note.drumArticulation) {
+            return row;
+        }
+    }
+    return closed ? keyToRow[static_cast<std::size_t>(core::drumExchangeKey(note.drumArticulation))]
+                  : own;
+}
+
 /// The row of `note`: its string's in the view by strings, where only the notes
 /// of the staff shown have one, and else its key's.
 int rowOfNote(const audio::PlayedNote& note, std::span<const PitchRow> rows,
               const std::array<int, 128>& keyToRow, const core::Caret& caret) noexcept {
     if (rows.front().string == 0) {
-        return keyToRow[static_cast<std::size_t>(note.key)];
+        return rowOfKey(note, rows, keyToRow);
     }
     const bool shown = note.track == caret.track && note.staff == caret.staff && note.string > 0 &&
                        static_cast<std::size_t>(note.string) <= rows.size();
@@ -231,8 +254,9 @@ std::pair<std::size_t, std::size_t> findStrokeRun(std::span<const audio::PlayedN
                                                   std::span<const audio::PlayedMeasure> measures,
                                                   std::size_t noteIdx, double maxSpanEnd) noexcept {
     const audio::PlayedNote& note = notes[noteIdx];
-    const double passStart =
-        note.pass < measures.size() ? measures[note.pass].start - kWindowMarginSeconds : 0.0;
+    // A hand may strike the first before its bar line (ADR-0513).
+    constexpr double kEarly = 0.1;
+    const double passStart = note.pass < measures.size() ? measures[note.pass].start - kEarly : 0.0;
     std::size_t firstIdx = noteIdx;
     for (std::size_t j = noteIdx; j > 0;) {
         --j;
@@ -880,41 +904,96 @@ bool ofMetal(int key) {
     return std::ranges::contains(kMetal, key);
 }
 
+/// The rows of the pieces every kit has.
+std::vector<PitchRow> pieceRows() {
+    std::vector<PitchRow> rows;
+    for (const core::DrumPiece& piece : core::drumPieces()) {
+        rows.push_back({.key = piece.key,
+                        .label = drumSoundName(piece.name),
+                        .drum = true,
+                        .cymbal = ofMetal(piece.key)});
+    }
+    return rows;
+}
+
 } // namespace
 
+std::vector<PitchRow> kitRows(const QVariantList& keys) {
+    // Drum by drum as the pieces go, those of a drum as they are written from the
+    // top down, and the plain take of a stroke before its others.
+    const auto place = [](const PitchRow& row) {
+        const auto pieces = core::drumPieces();
+        const core::DrumSound sound = core::drumSound(row.stroke);
+        const auto group = std::ranges::find(pieces, sound.group,
+                                             [](const core::DrumPiece& piece) {
+                                                 return core::drumSound(piece.key).group;
+                                             }) -
+                           pieces.begin();
+        const std::size_t lane = core::drumLaneOrder(core::drumNote(row.stroke));
+        return std::tuple(row.stroke == 0, group, sound.step, lane, row.stroke,
+                          row.key != row.stroke, row.key);
+    };
+    std::vector<PitchRow> rows;
+    for (const QVariant& entry : keys) {
+        const QVariantMap told = entry.toMap();
+        const int key = told.value(QStringLiteral("key")).toInt();
+        const int stroke = told.value(QStringLiteral("stroke")).toInt();
+        const QString name = told.value(QStringLiteral("name")).toString();
+        const bool pedal = told.value(QStringLiteral("pedal")).toBool();
+        if (!core::isMidi(key) || !core::isMidi(stroke)) {
+            continue;
+        }
+        // How far open it is, its pedal says: the row is the hi-hat's.
+        const QString known = pedal         ? drumSoundName("Hi-hat")
+                              : stroke != 0 ? drumSoundName(core::drumSound(stroke).name)
+                                            : QString();
+        rows.push_back({.key = key,
+                        .label = known.isEmpty()  ? name.isEmpty() ? drumLabel(key) : name
+                                 : name.isEmpty() ? known
+                                                  : known + QStringLiteral(": ") + name,
+                        .drum = true,
+                        .cymbal = ofMetal(core::drumSound(stroke).piece),
+                        .stroke = stroke,
+                        .pedal = pedal});
+    }
+    std::ranges::sort(rows, {}, place);
+    return rows;
+}
+
 std::vector<PitchRow> notesLaneRows(const audio::Sequence& sequence, const core::Song& song,
-                                    std::size_t track, const core::KeySignature& key, bool folded) {
+                                    std::size_t track, const core::KeySignature& key, bool folded,
+                                    std::span<const PitchRow> kit) {
     std::vector<PitchRow> rows;
     if (track >= song.trackCount()) {
         return rows;
     }
     const bool percussion = song.track(track).instrument().kind == core::InstrumentKind::Percussion;
     if (percussion) {
-        std::array<bool, 128> used{};
+        const std::vector<PitchRow> pieces =
+            kit.empty() ? pieceRows() : std::vector<PitchRow>(kit.begin(), kit.end());
+        const std::array<int, 128> keyToRow = buildKeyToRow(pieces);
+        std::vector<bool> used(pieces.size());
+        std::array<bool, 128> others{}; // keys played with no row among them
         bool anyPlayed = false;
         for (const audio::PlayedNote& note : sequence.notes()) {
             if (note.track == track && core::isMidi(note.key)) {
-                used[static_cast<std::size_t>(note.key)] = true;
+                const int row = rowOfKey(note, pieces, keyToRow);
+                if (row >= 0) {
+                    used[static_cast<std::size_t>(row)] = true;
+                } else {
+                    others[static_cast<std::size_t>(note.key)] = true;
+                }
                 anyPlayed = true;
             }
         }
-        for (const core::DrumPiece& piece : core::drumPieces()) {
-            const bool inUse = core::isMidi(piece.key) && used[static_cast<std::size_t>(piece.key)];
-            if (!folded || !anyPlayed || inUse) {
-                rows.push_back({.key = piece.key,
-                                .label = drumSoundName(piece.name),
-                                .inKey = true,
-                                .blackKey = false,
-                                .drum = true,
-                                .cymbal = ofMetal(piece.key)});
-                if (core::isMidi(piece.key)) {
-                    used[static_cast<std::size_t>(piece.key)] = false;
-                }
+        for (std::size_t row = 0; row < pieces.size(); ++row) {
+            if (!folded || !anyPlayed || used[row]) {
+                rows.push_back(pieces[row]);
             }
         }
         if (anyPlayed) {
             for (int k = core::kMidiMax; k >= 0; --k) {
-                if (used[static_cast<std::size_t>(k)]) {
+                if (others[static_cast<std::size_t>(k)]) {
                     rows.push_back({.key = k,
                                     .label = fallbackDrumLabel(k),
                                     .inKey = true,
@@ -1252,6 +1331,7 @@ NotesLaneGeometry notesLaneGeometry(const PlayedTime& played, std::size_t caretT
         bar.timingOverride = note.timingOverride;
         bar.writtenX = bar.x;
         bar.writtenWidth = bar.width;
+        bar.dueX = static_cast<float>(played.x(sequence.writtenAt(noteIdx)));
         std::optional<double> tiedWrittenEndSeq;
         if (written.note != nullptr) {
             if (note.string > 0 && written.note->position) {
@@ -1343,7 +1423,8 @@ NotesLaneGeometry notesLaneGeometry(const PlayedTime& played, std::size_t caretT
                          slide == core::SlideOut::Downwards || slide == core::SlideOut::Upwards;
         }
         if (!caretPercussion && written.note != nullptr &&
-            hasPitchMovement(written.note->effects, *written.beatEffects, slide)) {
+            (note.vibrates || note.barShakes ||
+             hasPitchMovement(written.note->effects, *written.beatEffects, slide))) {
             const core::NoteEffects& effects = written.note->effects;
             int nextKey = -1;
             if (note.string > 0 &&
@@ -1359,9 +1440,10 @@ NotesLaneGeometry notesLaneGeometry(const PlayedTime& played, std::size_t caretT
                     : lastEnd;
             const double spanSec = spanEnd - spanStart;
             if (spanSec > 0.0) {
-                core::pitchLine(effects, written.beatEffects->whammyBar,
-                                written.beatEffects->barVibrato, spanSec, slideOut, scratchTimes,
-                                scratchPoints);
+                core::pitchLine(
+                    effects, written.beatEffects->whammyBar, written.beatEffects->barVibrato,
+                    song.track(note.track).staff(note.staff).isFretted(), spanSec, slideOut,
+                    scratchTimes, scratchPoints, audio::pitchTouchOf(song, note));
                 bool clipped = false;
                 if (strokeRun.first < strokeRun.second) {
                     const double clipFrom = std::max(0.0, note.start - spanStart);

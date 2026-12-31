@@ -202,6 +202,32 @@ TEST_CASE("edit places: a mixed group all gets the effect, then all loses it, a 
     CHECK(marks(doc.song(), isMuted) == "xx--x-");
 }
 
+TEST_CASE("edit places: a palm mute opens over the notes chosen, evenly and as one step") {
+    Document doc(phrase());
+    const Song before = doc.song();
+    const std::vector places{at(0, 0), at(0, 1), at(0, 3), at(1, 0)};
+    doc.execute(rampPalmMute(doc.song(), places, PalmMute(true), PalmMute()).command);
+    std::vector<int> palms;
+    for (const Caret& place : places) {
+        palms.push_back(
+            noteAt(doc.song(), note(place.measure, place.beat))->effects.palmMute.percent);
+    }
+    CHECK(palms == std::vector{100, 67, 33, 0});
+    CHECK_FALSE(noteAt(doc.song(), note(0, 0, 1))->effects.palmMute); // the string below
+    doc.undo();
+    CHECK(doc.song() == before);
+}
+
+TEST_CASE("palm mute: every percent comes back from its controller") {
+    CHECK(PalmMute(true).controller() == 127);
+    CHECK(PalmMute(false).controller() == 0);
+    for (int percent = 0; percent <= PalmMute::kWhole; ++percent) {
+        const PalmMute palm = PalmMute::of(percent);
+        CHECK(PalmMute::ofController(palm.controller()) == palm);
+        CHECK(palm.partial() == (percent > 0 && percent < 100));
+    }
+}
+
 TEST_CASE("edit places: a place that refuses is left out, and is told when nothing changes") {
     Document doc(phrase());
     // Nothing is before the first note to join it to.

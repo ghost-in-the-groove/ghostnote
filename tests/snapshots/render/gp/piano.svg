@@ -106,8 +106,8 @@
 <text class="t credit" x="60" y="15.595" style="font-size:2.8px" text-anchor="middle" stroke="none">Guitar Pro 5</text>
 <text class="t credit" x="60" y="18.683" style="font-size:2.4px" text-anchor="middle" stroke="none">Ghost in the Groove</text>
 <text class="t tempo" x="33.804" y="25.164" style="font-size:2px;font-weight:bold" text-anchor="start" stroke="none">= 80</text>
-<text class="t trackName" x="20.823" y="36.198" style="font-size:1.9px" text-anchor="end" stroke="none">Piano</text>
-<text class="t trackName" x="20.823" y="57.562" style="font-size:1.9px" text-anchor="end" stroke="none">Electric Piano</text>
+<text class="t trackName" x="20.823" y="36.168" style="font-size:1.9px" text-anchor="end" stroke="none">Piano</text>
+<text class="t trackName" x="20.823" y="57.532" style="font-size:1.9px" text-anchor="end" stroke="none">Electric Piano</text>
 <text class="t credit" x="60" y="165.429" style="font-size:1.8px" text-anchor="middle" stroke="none">CC0 1.0</text>
 <path class="arpeggio" fill="none" stroke-width="0.12" d="M31.659,29.184 C31.929,29.354 31.929,29.523 31.659,29.693"/>
 <path class="arpeggio" fill="none" stroke-width="0.12" d="M31.659,29.693 C31.389,29.862 31.389,30.031 31.659,30.201"/>

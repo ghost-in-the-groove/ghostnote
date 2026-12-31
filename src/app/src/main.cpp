@@ -6,6 +6,7 @@
 #include "preferences.hpp"
 #include "qml_network.hpp"
 #include "rig_timings.hpp"
+#include "single_instance.hpp"
 #include "start_times.hpp"
 #include "startup.hpp"
 #include "themes.hpp"
@@ -21,6 +22,7 @@
 #include <QIcon>
 #include <QLibraryInfo>
 #include <QLocale>
+#include <QMetaObject>
 #include <QNetworkProxyFactory>
 #include <QQmlApplicationEngine>
 #include <QQmlError>
@@ -30,8 +32,11 @@
 #include <QSize>
 #include <QStandardPaths>
 #include <QString>
+#include <QStringList>
 #include <QTemporaryDir>
 #include <QTranslator>
+#include <QUrl>
+#include <QVariant>
 #include <QtGlobal>
 
 #include <clocale>
@@ -149,6 +154,18 @@ int main(int argc, char* argv[]) {
     }
     const ghostnote::app::StartupOptions& options = line->startup;
 
+    // A start that asks for nothing but files opens them in the Ghostnote that
+    // runs, if one does (ADR-0519).
+    std::optional<ghostnote::app::SingleInstance> instance;
+    QStringList asked = parser.optionNames();
+    asked.removeAll(QStringLiteral("settings"));
+    if (asked.isEmpty()) {
+        instance.emplace(ghostnote::app::SingleInstance::ownName(line->settingsFolder));
+        if (instance->handOver(options.files)) {
+            return EXIT_SUCCESS;
+        }
+    }
+
     const bool checking = options.checking();
     if (checking) {
         // The catalog the UI is shown with, which app.smoke_spanish checks.
@@ -232,6 +249,17 @@ int main(int argc, char* argv[]) {
     }
     if (!checking) {
         ghostnote::app::loadFallbackFontsAfterFirstFrame(window);
+    }
+    if (instance) {
+        instance->listen([window](const QList<QUrl>& files) {
+            if (!files.isEmpty()) {
+                QMetaObject::invokeMethod(window, "openFiles",
+                                          Q_ARG(QVariant, QVariant::fromValue(files)));
+            }
+            window->setWindowStates(window->windowStates() & ~Qt::WindowMinimized);
+            window->raise();
+            window->requestActivate();
+        });
     }
     return QGuiApplication::exec();
 }

@@ -322,6 +322,14 @@
         <translation>Esta pista no toca ninguna nota en el compás %1.</translation>
     </message>
     <message>
+        <source>Loading %1</source>
+        <translation>Cargando %1</translation>
+    </message>
+    <message>
+        <source>Loading the song&apos;s sounds</source>
+        <translation>Cargando los sonidos de la canción</translation>
+    </message>
+    <message>
         <source>The sound bank did not open: %1</source>
         <translation>No se pudo abrir el banco de sonido: %1</translation>
     </message>
@@ -19252,6 +19260,10 @@
             <numerusform>%n problema de maquetación</numerusform>
             <numerusform>%n problemas de maquetación</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Loading sounds</source>
+        <translation>Cargando sonidos</translation>
     </message>
     <message>
         <source>Exporting %1 · %2 %</source>

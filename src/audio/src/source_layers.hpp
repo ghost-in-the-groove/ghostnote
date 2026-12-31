@@ -215,6 +215,7 @@ public:
     void reset() noexcept override;
     void position(std::int64_t frame) noexcept override;
     void setLevel(float gain) noexcept override;
+    void rehearse() override;
     void goLive() noexcept override;
     void setMicrophones(std::span<const core::DrumMicrophone> levels) noexcept override;
     void render(std::span<float> out) noexcept override;

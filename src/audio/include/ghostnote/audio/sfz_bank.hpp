@@ -113,7 +113,7 @@ readSfzTechniques(const std::filesystem::path& path);
 /// One of two channels that differ keeps both sides (ADR-0507), unless they do
 /// not fit in the bank's memory averaged all of them as it did before.
 ///
-/// Opened with LoadLimits::asPlayed it reads one sample for each stroke, and
+/// Opened with LoadLimits::asPlayed it reads one sample for each key, and
 /// the others as its sounds first need them, before the audio thread does
 /// (TrackSound::goLive(), ADR-0512). They stay while the bank does.
 ///

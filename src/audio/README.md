@@ -269,7 +269,7 @@ Five targets with different rules:
   would not fit otherwise; each side held in 16 bits when they lose nothing, as
   those of a file of 16 bits, or in floats, so that loading
   holds the final samples and only the files in flight, or, with
-  `LoadLimits::asPlayed`, one for each stroke, and the others with the song that
+  `LoadLimits::asPlayed`, one for each key, and the others with the song that
   strikes them (`detail::rehearse()`, ADR-0512), regions picked by
   key, velocity (`NoteStrike::written` when it has one),
   controllers, keyswitch and round robin (in turn, shuffled on a percussion

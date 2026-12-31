@@ -371,7 +371,7 @@ inside the sampler, would be a sound nobody can find to turn off.
   it is planned before 1.0 in an ADR of its own.
 - Not done: loading only the keys a song's notes use. An edit that adds a
   note outside them would wait for the disk before it sounds. (Amended
-  2026-12-29: done for the kit of the percussion tracks, ADR-0512. The song
+  2026-12-30: done for the instruments of the app, ADR-0512. The song
   before plays on until the samples of an edit are read.)
 
 ### 8. After 1.0: controllers that move during a note, a library's controls

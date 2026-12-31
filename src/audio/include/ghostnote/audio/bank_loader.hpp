@@ -73,6 +73,9 @@ public:
     bool letKeptGo();
 
     [[nodiscard]] const SampleBudget& memory() const noexcept { return *memory_; }
+    /// How far the instruments being opened, and those that read what a song
+    /// plays, have got.
+    [[nodiscard]] ReadingProgress reading() const { return samples_->reading(); }
     /// The samples (SfzBank::samples()) of every instrument that takes some of
     /// that memory now: one refused for want of it may fit once any expires.
     [[nodiscard]] std::vector<std::weak_ptr<const void>> held();

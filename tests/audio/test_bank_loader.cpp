@@ -8,6 +8,7 @@
 #include "audio_budgets.hpp"
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -423,4 +424,43 @@ TEST_CASE("Bank loader: what is only kept makes room for an instrument wanted no
     loader.keep(&song, {*opened});
     CHECK_FALSE(loader.openSfz(folder.path / "none.sfz").has_value());
     CHECK(loader.letKeptGo());
+}
+
+TEST_CASE("Bank loader: how much is read of what is asked for", "[audio][sfz]") {
+    const Folder folder("ghostnote-bank-loader-progress");
+    std::vector<std::string> files;
+    for (int i = 0; i < 200; ++i) { // more than any computer reads at once
+        files.push_back(std::format("{}.wav", i));
+        folder.sample(files.back());
+    }
+    const auto played = folder.instrument("played", files);
+    BankLoader loader;
+    CHECK(loader.reading().asked == 0);
+
+    // Asked before each file: some are read, and never more than are asked for.
+    std::atomic<std::size_t> most{0};
+    std::atomic<bool> over{false};
+    const auto opened = loader.open("played", [&](LoadLimits limits) {
+        limits.stopped = [&] {
+            const auto at = loader.reading();
+            over = over || at.asked != files.size() || at.read >= at.asked;
+            most = std::max(most.load(), at.read);
+            return false;
+        };
+        return SfzBank::open(played, limits);
+    });
+    REQUIRE(opened.has_value());
+    CHECK_FALSE(over);
+    CHECK(most > 0);
+    CHECK(loader.reading().read == files.size());
+
+    // One stopped halfway leaves nothing to wait for.
+    const auto other = folder.instrument("other", files);
+    static_cast<void>(loader.open("other", [&](LoadLimits limits) {
+        limits.stopped = [] {
+            return true;
+        };
+        return SfzBank::open(other, limits);
+    }));
+    CHECK(loader.reading().read == loader.reading().asked);
 }

@@ -121,9 +121,14 @@ public:
     /// by a gain already, so its level costs nothing a frame (ADR-0506).
     virtual void setLevel(float gain) noexcept = 0;
 
-    /// From now on the audio thread plays it, and it reads no file. One not told
-    /// so may read the samples a note needs as it is struck, where its bank
-    /// left that for later (SoundChoice::asPlayed), and waits for them.
+    /// From now on it only notes the samples that what it is told may need, where
+    /// its bank left them for later (SoundChoice::asPlayed), and sounds nothing:
+    /// a song told to it so, all its notes at once, has them read by goLive().
+    virtual void rehearse() = 0;
+
+    /// From now on the audio thread plays it, and it reads no file, those it
+    /// rehearsed read first. One not told so may read the samples a note needs as
+    /// it is struck, and waits for them.
     virtual void goLive() noexcept = 0;
 
     /// The groups of microphones of a sampled kit are now as loud as `levels`
@@ -174,6 +179,7 @@ public:
     [[nodiscard]] int scrapeKey() const noexcept override;
     void changeProgram(int program) noexcept override;
     void position(std::int64_t frame) noexcept override;
+    void rehearse() override {}
     void goLive() noexcept override {}
     void setMicrophones(std::span<const core::DrumMicrophone> levels) noexcept override;
     [[nodiscard]] bool stereo() const noexcept override;
@@ -205,6 +211,7 @@ public:
     void releaseAll() noexcept override;
     void reset() noexcept override;
     void setLevel(float gain) noexcept override;
+    void rehearse() override;
     void goLive() noexcept override;
     void setMicrophones(std::span<const core::DrumMicrophone> levels) noexcept override;
     [[nodiscard]] std::size_t activeVoices() const noexcept override;
@@ -255,6 +262,7 @@ public:
     void releaseAll() noexcept override;
     void reset() noexcept override;
     void setLevel(float gain) noexcept override;
+    void rehearse() override;
     void goLive() noexcept override;
     void setMicrophones(std::span<const core::DrumMicrophone> levels) noexcept override;
     void render(std::span<float> out) noexcept override;

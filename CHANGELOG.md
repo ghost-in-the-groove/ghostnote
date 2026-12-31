@@ -19,6 +19,7 @@ writes songs.
   one inside them does. It drew a box.
 - A note written far from the chord's others is no longer called a stretch when its beat is
   marked as tapping, which has both hands. One no hand reaches says that tapping would.
+- A song opened from the desktop while Ghostnote runs opens in its window, in a tab.
 - Typing in a filter without accents finds every command, effect, rig, sound and drum:
   some boxes asked for the accent.
 - With no song open, View ▸ Panels no longer ticks panels that cannot be shown.
@@ -972,8 +973,14 @@ writes songs.
   the middle.
 - Fixed a Guitar Pro bank opened as the sound bank taking the drums from the
   synthesizer.
-- A sampled drum kit reads the samples the song plays and leaves the rest on disk: it opens
-  sooner and takes less memory. A note written while the song plays comes with its sound.
+- An SFZ instrument for the guitars, the basses or the drums reads the samples the song
+  plays and leaves the rest on disk: it opens sooner and takes less memory. A note written
+  while the song plays comes with its sound. Closing a song lets go the samples only it
+  played.
+- The status bar tells the sounds being read, and how far they have got, when they take
+  long enough to be waited for. The song can be written meanwhile.
+- The first Play of a song starts at once: its sounds are made ready while the song is
+  looked at.
 - A sampled drum kit recorded with several groups of microphones has a fader for each in
   the percussion panel, under Mix: more room, or the close ones alone. They are heard as they
   move, also while the song plays.

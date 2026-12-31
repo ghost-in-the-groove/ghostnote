@@ -54,6 +54,13 @@ private:
 
 struct SfzSample;
 
+/// How far the reading of sample files has got: those read of those asked for
+/// since there was last nothing to read.
+struct ReadingProgress {
+    std::size_t read = 0;
+    std::size_t asked = 0;
+};
+
 /// The samples instruments have in memory, each by the file it was read from,
 /// so that those which play one file hold it once. From any thread.
 class SharedSamples {
@@ -67,8 +74,14 @@ public:
     /// Lets go the names of the samples no one holds any more.
     void tidy();
 
+    /// Counts `files` about to be read, and then as read or given up.
+    void expect(std::size_t files);
+    void settle(std::size_t files);
+    [[nodiscard]] ReadingProgress reading() const;
+
 private:
-    std::mutex mutex_;
+    mutable std::mutex mutex_;
+    ReadingProgress reading_;
     std::map<std::string, std::weak_ptr<const SfzSample>> samples_;
 };
 
@@ -84,7 +97,7 @@ struct LoadLimits {
     /// Whether a stereo sample may keep both its sides; else they are averaged.
     bool sides = true;
     /// Whether each sample is read once a song plays it, and only one for each
-    /// stroke with the instrument (ADR-0512).
+    /// key with the instrument (ADR-0512).
     bool asPlayed = false;
 
     [[nodiscard]] bool stop() const { return stopped && stopped(); }

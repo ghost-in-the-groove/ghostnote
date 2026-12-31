@@ -437,7 +437,10 @@ TEST_CASE("Tempo map: BPM readout opens popover, draws curve and jumps to select
     auto* undoSpeed = popover->findChild<QQuickItem*>(QStringLiteral("tempoMapUndo"));
     REQUIRE(undoSpeed);
     REQUIRE(QMetaObject::invokeMethod(undoSpeed, "clicked"));
-    REQUIRE(settle([&] { return document.speed() == 75 && !document.busy(); }));
+    // Playback has the speed too: a jump is in the time of the song it plays.
+    REQUIRE(settle([&] {
+        return document.speed() == 75 && !document.busy() && playback.positionSpeed() == 0.75;
+    }));
     CHECK(speed->property("text").toString() == QStringLiteral("75"));
     CHECK(readout->width() == width);
 

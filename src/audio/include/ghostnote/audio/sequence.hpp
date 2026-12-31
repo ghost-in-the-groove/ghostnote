@@ -54,6 +54,7 @@ struct PlayedNote {
     std::uint32_t staff = 0;
     std::uint16_t voice = 0;
     std::uint8_t written = 0; ///< NoteStrike's: the velocity its player strays from, or 0
+    bool sustained = false;   ///< struck with the sustain pedal down (ADR-0516)
     std::uint32_t pass = 0;   ///< index in measures() of the played measure of its attack
     /// The written measure: measures()[pass].measure, or for a measure repeat
     /// (ADR-0102) the measure whose notes it plays.
@@ -76,9 +77,8 @@ struct PlayedNote {
     bool artificial : 1 = false;
     /// Its player shakes it a little though nothing says so (core::Track::smartArticulations()).
     bool vibrates : 1 = false;
-    bool sustained : 1 = false; ///< struck with the sustain pedal down (ADR-0516)
-    std::int8_t string = 0;     ///< below 0, where a hi-hat's pedal goes: use hatPedalTo()
-    std::int8_t hatPedal = -1;  ///< a hi-hat's that says it (core::HatPedal, ADR-0508)
+    std::int8_t string = 0;    ///< below 0, where a hi-hat's pedal goes: use hatPedalTo()
+    std::int8_t hatPedal = -1; ///< a hi-hat's that says it (core::HatPedal, ADR-0508)
     core::NoteVelocity velocityOverride{};
     /// The bass technique of the note's beat for the sampler and performed MIDI (ADR-0445).
     core::BassTechnique bass = core::BassTechnique::None;

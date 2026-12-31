@@ -892,6 +892,13 @@ void LayeredSound::setLevel(float gain) noexcept {
     }
 }
 
+void LayeredSound::rehearse() {
+    for (Member& m : members_) {
+        m.awake = true; // it plays the notes of wherever its rig is on
+        m.sound->rehearse();
+    }
+}
+
 void LayeredSound::goLive() noexcept {
     for (const Member& m : members_) {
         m.sound->goLive();

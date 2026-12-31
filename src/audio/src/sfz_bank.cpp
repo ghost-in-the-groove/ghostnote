@@ -131,6 +131,47 @@ void SharedSamples::tidy() {
     std::erase_if(samples_, [](const auto& entry) { return entry.second.expired(); });
 }
 
+void SharedSamples::expect(std::size_t files) {
+    const std::scoped_lock lock(mutex_);
+    if (reading_.read == reading_.asked) {
+        reading_ = {};
+    }
+    reading_.asked += files;
+}
+
+void SharedSamples::settle(std::size_t files) {
+    const std::scoped_lock lock(mutex_);
+    reading_.read += files;
+}
+
+ReadingProgress SharedSamples::reading() const {
+    const std::scoped_lock lock(mutex_);
+    return reading_;
+}
+
+/// Files read together, counted one by one, and the rest as it ends: it may be
+/// told to stop halfway.
+class ReadingBatch {
+public:
+    ReadingBatch(SharedSamples& shared, std::size_t files) : shared_(shared), left_(files) {
+        shared_.expect(files);
+    }
+    ~ReadingBatch() { shared_.settle(left_); }
+    ReadingBatch(const ReadingBatch&) = delete;
+    ReadingBatch& operator=(const ReadingBatch&) = delete;
+    ReadingBatch(ReadingBatch&&) = delete;
+    ReadingBatch& operator=(ReadingBatch&&) = delete;
+
+    void one() {
+        --left_;
+        shared_.settle(1);
+    }
+
+private:
+    SharedSamples& shared_;
+    std::atomic<std::size_t> left_;
+};
+
 /// The samples of a bank that reads each once a song plays it (ADR-0512). What
 /// was read stays as long as the bank.
 class SampleShelf {
@@ -147,6 +188,8 @@ public:
     /// Reads sample `i` unless it was before, or waits for the thread that is
     /// reading it; whether it is there.
     bool read(std::size_t i) noexcept;
+    /// Reads every sample marked in `wanted`, one mark for each, on every core.
+    void read(const std::vector<bool>& wanted) noexcept;
 
     [[nodiscard]] std::size_t size() const noexcept { return ready_.size(); }
     /// How many could not be read, or did not fit in memory.
@@ -509,7 +552,18 @@ public:
         }
     }
     void setLevel(float gain) noexcept override { level_ = gain; }
-    void goLive() noexcept override { live_ = true; }
+    void rehearse() override {
+        if (data_->shelf) {
+            wanted_.assign(data_->shelf->size(), false);
+        }
+    }
+    void goLive() noexcept override {
+        if (rehearsing()) {
+            data_->shelf->read(wanted_);
+            wanted_.clear();
+        }
+        live_ = true;
+    }
     bool stereo() const noexcept override { return drums_ != nullptr || data_->stereo; }
     void renderStereo(std::span<float> left, std::span<float> right) noexcept override {
         if (!stereo()) {
@@ -856,10 +910,8 @@ public:
         Held& hat = entry->value;
         const Played before = hat.played;
         hat.played.hat = static_cast<std::int8_t>(pedal);
-        if (!live_) { // rehearsed, it may have given its voice up by now
-            for (const std::uint32_t r : data_->onKey[static_cast<std::size_t>(hat.lastKey)]) {
-                static_cast<void>(answers(r, hat.velocity, hat.played));
-            }
+        if (!live_) { // rehearsed, it has no voice
+            wantStruck(hat.lastKey, hat.velocity, hat.played, false);
         }
         std::array<Voice*, kHatVoices> leaving{};
         std::size_t left = 0;
@@ -946,6 +998,17 @@ public:
             return;
         }
         auto* const entry = notes_.find(note);
+        if (!live_ && entry != nullptr) {
+            // Playback may start between the two notes: it knows less of them then.
+            const Played alone = afterSeek(note);
+            for (const int selector :
+                 {joinSwitch(note, key, target), data_->techniques.legato.keyswitch}) {
+                if (selector >= 0) {
+                    wantStruck(target, velocity, joinedBy(selector, alone), false);
+                }
+            }
+            wantStruck(target, velocity, alone, true);
+        }
         if (entry != nullptr && std::exchange(entry->value.dragged, false) && note.slideJoin) {
             // The finger is there already.
             entry->value.velocity = velocity;
@@ -958,23 +1021,13 @@ public:
         // down while another is held, played as the picked note was.
         // A joined note draws a random number of its own (lorand, hirand).
         // One joined to a note struck before a seek knows its string still.
-        Played picked = entry != nullptr ? entry->value.played
-                                         : onString(note, playing(Touch::Normal, nullptr, switch_));
-        if (entry == nullptr) {
-            picked.attack = data_->program.defaultAttack;
-            picked.varied = note.varied;
-        }
+        Played picked = entry != nullptr ? entry->value.played : afterSeek(note);
         picked.chance = picked.varied ? draw() : 0.0;
         picked.layer = note.written;
-        const SfzTechnique& technique = data_->techniques.legato;
         std::array<std::uint32_t, kVoices> regions{};
-        const int previous = entry != nullptr ? entry->value.lastKey : key;
-        int direction = -1;
-        if (fretted_ && target != previous) {
-            direction = note.slideJoin ? (target > previous ? data_->slideUp : data_->slideDown)
-                                       : (target > previous ? data_->hammer : data_->pull);
-        }
-        for (const int selector : {direction, technique.keyswitch}) {
+        const int direction =
+            joinSwitch(note, entry != nullptr ? entry->value.lastKey : key, target);
+        for (const int selector : {direction, data_->techniques.legato.keyswitch}) {
             if (selector < 0) {
                 continue;
             }
@@ -1460,6 +1513,45 @@ private:
                 .chance = 0.0};
     }
 
+    // How a note is played that is joined to one struck before a seek.
+    [[nodiscard]] Played afterSeek(const NoteStrike& note) const noexcept {
+        Played played = onString(note, playing(Touch::Normal, nullptr, switch_));
+        played.attack = data_->program.defaultAttack;
+        played.varied = note.varied;
+        played.layer = note.written;
+        return played;
+    }
+
+    // The keyswitch that joins `target` to `previous`, -1 for none.
+    [[nodiscard]] int joinSwitch(const NoteStrike& note, int previous, int target) const noexcept {
+        if (!fretted_ || target == previous) {
+            return -1;
+        }
+        return note.slideJoin ? (target > previous ? data_->slideUp : data_->slideDown)
+                              : (target > previous ? data_->hammer : data_->pull);
+    }
+
+    [[nodiscard]] bool rehearsing() const noexcept { return !wanted_.empty(); }
+
+    // Has the sample of region `r`: now, or once the rehearsal ends.
+    void want(std::uint32_t r) noexcept {
+        if (rehearsing()) {
+            wanted_[data_->regionSample[r]] = true;
+        } else {
+            data_->want(r);
+        }
+    }
+
+    // Off the audio thread, has the samples `key` may play so, the legato ones
+    // alone or all, and takes no turn of theirs.
+    void wantStruck(int key, int velocity, const Played& played, bool legatoOnly) noexcept {
+        for (const std::uint32_t r : data_->onKey[static_cast<std::size_t>(key)]) {
+            if (!legatoOnly || data_->program.regions[r].trigger == SfzTrigger::Legato) {
+                static_cast<void>(answers(r, velocity, played));
+            }
+        }
+    }
+
     // Starts the regions `key` going down plays for `note`, played this way;
     // false when no region answers.
     bool strike(NoteRef note, int key, int velocity, const Played& played,
@@ -1629,13 +1721,13 @@ private:
     // Whether region `r` is for such a note, and its chance come. Off the audio
     // thread its sample is read then, whatever turn or chance has it wait: next
     // time it may be its own.
-    [[nodiscard]] bool answers(std::uint32_t r, int velocity, const Played& played) const noexcept {
+    [[nodiscard]] bool answers(std::uint32_t r, int velocity, const Played& played) noexcept {
         const SfzRegion& region = data_->program.regions[r];
         if (!isFor(region, velocity, played)) {
             return false;
         }
         if (!live_) {
-            data_->want(r);
+            want(r);
         }
         return played.chance >= region.loRand && played.chance < region.hiRand;
     }
@@ -1678,6 +1770,9 @@ private:
     // region is silent.
     Voice* start(std::uint32_t r, NoteRef note, int key, int velocity, const Played& played,
                  double extraGain, bool held, bool bridge = false) noexcept {
+        if (rehearsing()) {
+            return nullptr;
+        }
         const SfzSample* const sample = data_->sampleOf(r);
         if (sample == nullptr) {
             return startStandIn(r, note, key, velocity, played, extraGain, held, bridge);
@@ -2379,8 +2474,9 @@ private:
     double rate_;
     std::unique_ptr<std::array<Stroke, core::kMidiValues>> drums_; ///< by a stroke's id
     float level_ = 1.0f;                                           ///< of every voice struck
-    bool fretted_;      ///< every note is picked: legato only when joined
-    bool live_ = false; ///< on the audio thread: no file is read
+    bool fretted_;             ///< every note is picked: legato only when joined
+    bool live_ = false;        ///< on the audio thread: no file is read
+    std::vector<bool> wanted_; ///< by sample, those a rehearsal has asked for; empty out of one
     std::array<Voice, kVoices> voices_{};
     std::int64_t lastStroke_ = -1;
     bool alternate_ = false;
@@ -2495,6 +2591,7 @@ ReadSamplesResult readSamples(const std::vector<std::filesystem::path>& paths,
     SharedSamples alone; // for an instrument opened by itself
     SharedSamples& shared = limits.samples ? *limits.samples : alone;
     std::atomic<Ended> ended{Ended::Read};
+    ReadingBatch batch(shared, paths.size());
     const auto readOne = [&](std::size_t i) {
         if (ended.load(std::memory_order_relaxed) != Ended::Read) {
             return;
@@ -2505,6 +2602,7 @@ ReadSamplesResult readSamples(const std::vector<std::filesystem::path>& paths,
         }
         auto refused = Refused::No;
         result.samples[i] = readSample(paths[i], shared, limits.memory, own, sides, refused);
+        batch.one();
         if (refused != Refused::No) {
             ended.store(refused == Refused::Own ? Ended::OverOwn : Ended::OverTogether,
                         std::memory_order_relaxed);
@@ -2744,7 +2842,7 @@ loadSfzBankImpl(SfzProgram program, const detail::SfzRoot* preopenedRoot,
                                                     limits, budget.maxBytes);
         data->samples.clear();
     }
-    const SfzData& made = *data; // the bank's from here on
+    SfzData& made = *data; // the bank's from here on, but for what is said below
     auto bank = finishBank(std::move(data), std::move(program), regionKey);
     if (bank && made.shelf) {
         // What plays for a sample unread is read with the instrument.
@@ -2760,6 +2858,11 @@ loadSfzBankImpl(SfzProgram program, const detail::SfzRoot* preopenedRoot,
         if (limits.stop()) {
             return std::unexpected("no longer wanted");
         }
+        // The others are taken to be as these are.
+        made.stereo = std::ranges::any_of(first, [&made](std::uint32_t region) {
+            const SfzSample* const sample = made.sampleOf(region);
+            return sample != nullptr && sample->right.size() > 0;
+        });
         if (made.shelf->failed() == first.size()) {
             return std::unexpected(
                 std::format("no sample could be read: {}", made.program.regions[0].sample));
@@ -2768,21 +2871,39 @@ loadSfzBankImpl(SfzProgram program, const detail::SfzRoot* preopenedRoot,
     return bank;
 }
 
-// By region, the one whose sample plays for it while its own is not read: struck
-// the same way, at a middling force and on its first take.
-std::vector<std::uint32_t> standInsOf(const std::vector<SfzRegion>& regions) {
+// By region, the one whose sample plays for it while its own is not read: of the
+// same key and, on a hi-hat, opening (`hat` is its pedal's controller), the
+// plainest, at a middling force and on its first take. A guitar has dozens of
+// ways to play a key: one for each would be most of its samples.
+std::vector<std::uint32_t> standInsOf(const SfzProgram& program, int defaultSwitch, int hat) {
     constexpr int kMiddling = 80;
-    const auto better = [](const SfzRegion& a, const SfzRegion& b) {
+    const std::vector<SfzRegion>& regions = program.regions;
+    // How many of its conditions a plain note does not meet.
+    const auto unmet = [&](const SfzRegion& region) {
+        const auto out = std::ranges::count_if(region.ccRanges, [&](const SfzCcRange& range) {
+            if (!core::isMidi(range.cc)) {
+                return false;
+            }
+            const int value = program.ccDefaults[static_cast<std::size_t>(range.cc)];
+            return value < range.lo || value > range.hi;
+        });
+        return out + (region.swLast >= 0 && region.swLast != defaultSwitch ? 1 : 0);
+    };
+    const auto opening = [hat](const SfzRegion& region) {
+        const auto range = std::ranges::find(region.ccRanges, hat, &SfzCcRange::cc);
+        return hat < 0 || range == region.ccRanges.end() ? std::pair(0, core::kMidiMax)
+                                                         : std::pair(range->lo, range->hi);
+    };
+    const auto better = [&](const SfzRegion& a, const SfzRegion& b) {
         const auto from = [](const SfzRegion& region) {
             return std::max({region.loVel - kMiddling, kMiddling - region.hiVel, 0});
         };
-        return std::tuple(from(a), a.seqPosition, a.loRand) <
-               std::tuple(from(b), b.seqPosition, b.loRand);
+        return std::tuple(unmet(a), from(a), a.seqPosition, a.loRand) <
+               std::tuple(unmet(b), from(b), b.seqPosition, b.loRand);
     };
-    const auto same = [](const SfzRegion& a, const SfzRegion& b) {
+    const auto same = [&](const SfzRegion& a, const SfzRegion& b) {
         return a.loKey == b.loKey && a.hiKey == b.hiKey && a.trigger == b.trigger &&
-               a.attack == b.attack && a.swLast == b.swLast && a.ccRanges == b.ccRanges &&
-               a.group == b.group;
+               opening(a) == opening(b);
     };
     std::vector<std::uint32_t> places; // the best of each so far
     std::vector<std::size_t> placeOf(regions.size());
@@ -2938,10 +3059,7 @@ finishBank(std::shared_ptr<SfzData> data, SfzProgram kept,
                                                      : std::format("no sample could be read: {}",
                                                                    data->missing.front()));
     }
-    if (data->shelf) { // drums are placed left and right, whatever their samples
-        data->standIns = standInsOf(kept.regions);
-        data->stereo = true;
-    } else {
+    if (!data->shelf) {
         std::vector<bool> usedSample(data->samples.size(), false);
         for (const std::uint32_t sampleIdx : data->regionSample) {
             usedSample[sampleIdx] = true;
@@ -2963,6 +3081,9 @@ finishBank(std::shared_ptr<SfzData> data, SfzProgram kept,
     data->stringController = labelled("StringNumber");
     data->strokeController = labelled("Stroke");
     data->hatController = labelled("HiHatPedal");
+    if (data->shelf) {
+        data->standIns = standInsOf(kept, data->defaultSwitch, data->hatController);
+    }
     data->kit = kitOf(kept, data->onKey, data->hatController);
     // The edge of a hi-hat is one key, also closed, when its pedal opens it.
     const auto closes = [&](const KitKey& key) {
@@ -3003,6 +3124,32 @@ SampleShelf::SampleShelf(std::vector<std::shared_ptr<const SfzSample>> samples,
       sides_(limits.sides), held_(std::move(samples)), once_(held_.size()), ready_(held_.size()) {
     for (std::size_t i = 0; i < held_.size(); ++i) {
         ready_[i].store(held_[i].get(), std::memory_order_relaxed);
+    }
+}
+
+void SampleShelf::read(const std::vector<bool>& wanted) noexcept {
+    const auto missing = [&](std::size_t i) {
+        return wanted[i] && ready(i) == nullptr;
+    };
+    try {
+        std::vector<std::size_t> now;
+        for (std::size_t i = 0; i < wanted.size(); ++i) {
+            if (missing(i)) {
+                now.push_back(i);
+            }
+        }
+        ReadingBatch batch(*shared_, now.size());
+        core::forEachIndex(0, now.size(), core::threadsFor(0, now.size(), 2, now.size()),
+                           [&](std::size_t i) {
+                               read(now[i]);
+                               batch.one();
+                           });
+    } catch (const std::exception&) { // no memory for the list, or no thread: one by one
+        for (std::size_t i = 0; i < wanted.size(); ++i) {
+            if (missing(i)) {
+                read(i);
+            }
+        }
     }
 }
 

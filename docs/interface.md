@@ -171,7 +171,12 @@ panels act on the song shown; each song keeps its own caret, history, view
 and place in the score, while the zoom and the continuous view are the
 window's. Measures copied in one song paste into another. Closing a song
 asks whether to save its changes; quitting asks so for each unsaved song in
-turn, showing it.
+turn, showing it. A song opened from the desktop while Ghostnote runs opens in
+its window, in a tab (ADR-0519).
+
+Sounds that take more than 0.3 s to read are told in the status bar, with a bar
+of how much is read (ADR-0512). The song can be written, and played through the
+sounds it had, meanwhile.
 
 Nothing floats over the music but what the caret opened, and the command
 palette while it is asked for. A panel docks and the score makes room, or

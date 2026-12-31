@@ -57,7 +57,7 @@ things copied between them, as fast as the machine allows.
   pages of songs not shown, and laying them out again when shown, stays
   possible if large scores need it.
 - Two copies of the app still cannot copy between each other: the clipboard
-  lives in one process. A second start could hand its files to the running
-  app instead; that is a task of its own.
+  lives in one process. A second start hands its files to the running app
+  (ADR-0519).
 - The smoke test drives several songs: opening two at once, switching, a paste
   from one into the other, closing with unsaved changes.

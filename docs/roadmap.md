@@ -582,6 +582,7 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
       bank: events, buffers and new sounds off the interface thread (ADR-0112)
   - [x] The first Play and a device's new sample rate too: playback starts once
         the song's sounds are made, a second with MuseScore General (ADR-0148)
+  - [x] The first Play starts at once: the song shown is made ready before it (ADR-0520)
 - [x] A track with nothing to play gets no sound until its first note: no
       SoundFont preset or SFZ instrument made for it, live or offline, and the
       mixer still reaching each track by its place in the song
@@ -617,6 +618,7 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
         `edit --from` and `copy ... from` steps
   - [x] Songs in tabs: new, open, close and switch; files opened together
         load in parallel; the transport follows the song shown
+  - [x] A later start opens its songs in the window already open (ADR-0519)
 - [x] Measures that add up: the app says which measures are short or long and
       by how much, fills them with rests, and types without overwriting what
       follows
@@ -2303,7 +2305,8 @@ repository. Every reader is bounded and fuzzed from its first pull request.
       groups and the piano roll has a row for each key of the kit
       (ADR-0507); each hi-hat sets the kit's controller, as far open as it is
       (ADR-0508), and moves it while it rings (ADR-0511). Only the samples
-      its song plays are in memory (ADR-0512). A track sets how loud each
+      its song plays are in memory, as those of the guitars and basses, and
+      they go when the song is closed (ADR-0512). A track sets how loud each
       group of its microphones is (ADR-0515).
 - [ ] **SL-12** AIFF samples through a bounded reader of Ghostnote's own,
       fuzzed; Ogg Vorbis samples through the libsndfile backend.

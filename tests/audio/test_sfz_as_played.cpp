@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A kit that reads its samples as a song plays them (ADR-0512): it sounds as one
+// A library that reads its samples as a song plays them (ADR-0512): it sounds as one
 // read whole, and the audio thread never waits for a file nor goes without one.
 #include <ghostnote/audio/bank_loader.hpp>
 #include <ghostnote/audio/offline_renderer.hpp>
@@ -8,7 +8,10 @@
 #include <ghostnote/audio/sfz_bank.hpp>
 #include <ghostnote/audio/sound_level.hpp>
 #include <ghostnote/audio/wav_writer.hpp>
+#include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/percussion.hpp>
+#include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "../temporary_path.hpp"
@@ -38,6 +41,26 @@ constexpr int kKick = 36;
 constexpr int kHat = 42;
 constexpr std::size_t kTakes = 3;
 constexpr std::size_t kStrokes = 3; // the kick, and a hi-hat open and closed
+
+// A tone that dies away, none like another `number`'s, twice as loud on the left.
+void writeSample(const std::filesystem::path& file, int number, std::uint16_t channels) {
+    std::vector<float> frames(channels * std::size_t{4800});
+    const double hertz = 200.0 + (7.0 * number);
+    for (std::size_t i = 0; i < frames.size(); ++i) {
+        const double at = static_cast<double>(i / channels) / kRate;
+        frames[i] = static_cast<float>((i % channels == 0 ? 0.4 : 0.2) * std::exp(-20.0 * at) *
+                                       std::sin(6.283185307179586 * hertz * at));
+    }
+    REQUIRE(audio::writeWavPcm16(file, frames, {.sampleRate = 48000, .channels = channels})
+                .has_value());
+}
+
+std::shared_ptr<const audio::SfzBank> opened(const std::filesystem::path& file, bool asPlayed) {
+    audio::BankLoader loader;
+    auto bank = loader.openSfz(file, {}, asPlayed);
+    REQUIRE(bank.has_value());
+    return *std::move(bank);
+}
 
 // A kick and a hi-hat with two openings, of three forces with three takes each:
 // 27 stereo samples, no two alike.
@@ -73,26 +96,13 @@ public:
     KitFolder& operator=(const KitFolder&) = delete;
 
     [[nodiscard]] std::shared_ptr<const audio::SfzBank> open(bool asPlayed) const {
-        audio::BankLoader loader;
-        auto bank = loader.openSfz(path / "kit.sfz", {}, asPlayed);
-        REQUIRE(bank.has_value());
-        return *std::move(bank);
+        return opened(path / "kit.sfz", asPlayed);
     }
 
     std::filesystem::path path;
 
 private:
-    void sample(const std::string& file) {
-        std::vector<float> frames(2 * std::size_t{4800});
-        const double hertz = 200.0 + (37.0 * ++made_);
-        for (std::size_t i = 0; i < frames.size(); ++i) {
-            const double at = static_cast<double>(i / 2) / kRate;
-            frames[i] = static_cast<float>((i % 2 == 0 ? 0.4 : 0.2) * std::exp(-20.0 * at) *
-                                           std::sin(6.283185307179586 * hertz * at));
-        }
-        REQUIRE(audio::writeWavPcm16(path / file, frames, {.sampleRate = 48000, .channels = 2})
-                    .has_value());
-    }
+    void sample(const std::string& file) { writeSample(path / file, ++made_, 2); }
 
     int made_ = 0;
 };
@@ -115,6 +125,79 @@ core::Song drums(core::Dynamic dynamic, int pedal = 96) {
         }
     }
     return song;
+}
+
+constexpr int kLowest = 64; // the frets 0 to 8 of the first string
+constexpr int kFrets = 9;
+
+// A guitar in mono: each key picked down or up, hammered, pulled off and let go,
+// each picked or joined way of two forces with two takes: 33 samples a key.
+class GuitarFolder {
+public:
+    explicit GuitarFolder(const char* name) : path(ghostnote::testing::temporaryPath(name)) {
+        std::filesystem::remove_all(path);
+        std::filesystem::create_directories(path);
+        std::ofstream sfz(path / "guitar.sfz", std::ios::binary);
+        sfz << "<control> label_cc20=StringNumber label_cc22=Stroke set_cc22=1\n"
+               "<global> sw_lokey=24 sw_hikey=29 sw_default=24 ampeg_release=0.05\n";
+        int made = 0;
+        const auto region = [&](int key, const std::string& how) {
+            const auto file = std::format("{}.wav", ++made);
+            writeSample(path / file, made, 1);
+            sfz << std::format("<region> sample={} key={} {}\n", file, key, how);
+        };
+        for (int key = kLowest; key < kLowest + kFrets; ++key) {
+            for (const char* way : {"sw_last=24 sw_label=Sustain", "sw_last=28 sw_label=HammerOn",
+                                    "sw_last=29 sw_label=PullOff", "sw_last=25 sw_label=Palm"}) {
+                for (int take = 0; take < 8; ++take) {
+                    region(key, std::format("{} locc22={} hicc22={} lovel={} hivel={} seq_length=2 "
+                                            "seq_position={}",
+                                            way, 1 + (take / 4), 1 + (take / 4),
+                                            take / 2 % 2 == 0 ? 1 : 81,
+                                            take / 2 % 2 == 0 ? 80 : 127, 1 + (take % 2)));
+                }
+            }
+            region(key, "trigger=release");
+        }
+    }
+    ~GuitarFolder() {
+        std::error_code ignored;
+        std::filesystem::remove_all(path, ignored);
+    }
+    GuitarFolder(const GuitarFolder&) = delete;
+    GuitarFolder& operator=(const GuitarFolder&) = delete;
+
+    [[nodiscard]] std::shared_ptr<const audio::SfzBank> open(bool asPlayed) const {
+        return opened(path / "guitar.sfz", asPlayed);
+    }
+
+    std::filesystem::path path;
+};
+
+// Eighths on the first string for a measure, picked by turns: at `frets`, a
+// negative one joined to the note before.
+core::Song guitar(const std::vector<int>& frets) {
+    core::Song song;
+    song.addTrack(core::Track::fromPreset(*core::findInstrumentPreset("electric-guitar")));
+    song.appendMeasures(1);
+    core::Staff& staff = song.track(0).staff(0);
+    auto& beats = staff.measure(0).voices[0].beats;
+    beats.clear();
+    for (const int fret : frets) {
+        core::Note note = staff.frettedNote(1, std::abs(fret));
+        note.effects.legatoFromPrevious = fret < 0;
+        beats.push_back({.duration = core::Duration(core::NoteValue::Eighth), .notes = {note}});
+    }
+    return song;
+}
+
+void publish(audio::Player& to, const core::Song& song) {
+    const audio::Sequence sequence(song);
+    const auto prepare = to.preparer();
+    std::optional<audio::PreparedSong> prepared;
+    std::thread worker([&] { prepared.emplace(prepare(song, sequence)); });
+    worker.join();
+    REQUIRE(to.publish(std::move(*prepared)));
 }
 
 std::vector<float> rendered(const core::Song& song, std::shared_ptr<const audio::SoundBank> bank) {
@@ -140,9 +223,9 @@ std::vector<float> played(audio::Player& player, double seconds) {
 
 // A guitar's string picked with a rub, dragged, slid into, slid off, brushed and
 // slurred, each recorded at two forces.
-class GuitarFolder {
+class StringFolder {
 public:
-    explicit GuitarFolder(const char* name) : path(ghostnote::testing::temporaryPath(name)) {
+    explicit StringFolder(const char* name) : path(ghostnote::testing::temporaryPath(name)) {
         std::filesystem::remove_all(path);
         std::filesystem::create_directories(path);
         std::ofstream sfz(path / "guitar.sfz", std::ios::binary);
@@ -153,7 +236,7 @@ public:
              {"24 sw_label=Sustain offset=2400", "18 sw_label=DragUp",
               "19 sw_label=SlideInUp offset=2400", "21 sw_label=SlideOutDown",
               "22 sw_label=StrumDown key=60 locc20=0", "28 sw_label=HammerOn",
-              "29 sw_label=PullOff"}) {
+              "29 sw_label=PullOff", "30 sw_label=SlideUp"}) {
             for (const char* const force : {"lovel=1 hivel=90", "lovel=91 hivel=127"}) {
                 std::vector<float> frames(96000);
                 hertz += 37;
@@ -170,12 +253,12 @@ public:
             }
         }
     }
-    ~GuitarFolder() {
+    ~StringFolder() {
         std::error_code ignored;
         std::filesystem::remove_all(path, ignored);
     }
-    GuitarFolder(const GuitarFolder&) = delete;
-    GuitarFolder& operator=(const GuitarFolder&) = delete;
+    StringFolder(const StringFolder&) = delete;
+    StringFolder& operator=(const StringFolder&) = delete;
 
     [[nodiscard]] std::shared_ptr<const audio::SfzBank> open(bool asPlayed) const {
         audio::BankLoader loader;
@@ -191,8 +274,9 @@ public:
 
 TEST_CASE("Samples as played: a guitar has those of what its hands do between notes",
           "[audio][player][sfz]") {
-    const GuitarFolder folder("ghostnote-as-played-guitar");
-    constexpr std::size_t kWays = 7;
+    const StringFolder folder("ghostnote-as-played-string");
+    constexpr std::size_t kWays = 8;
+    constexpr std::size_t kOpened = 2; // the plain one of every key, and the brush of its own
     core::Song song;
     song.addTrack(
         core::Track("Guitar", {.kind = core::InstrumentKind::Fretted, .midiProgram = 27},
@@ -221,21 +305,48 @@ TEST_CASE("Samples as played: a guitar has those of what its hands do between no
     chord.effects.strum = core::Strum::Down;
     add(second, note(5)).notes[0].effects.trill = {.semitones = 2,
                                                    .speed = core::NoteValue::Sixteenth};
+    add(second, note(5)).notes[0].effects.slideOut = core::SlideOut::Legato;
+    add(second, note(8));
 
     const auto whole = folder.open(false);
     const auto bank = folder.open(true);
-    CHECK(bank->sampleCount() == kWays); // the softer of each
-    std::vector<std::vector<float>> heard;
-    for (const auto& from : {whole, bank}) {
-        audio::Player player(kRate);
-        player.setSoundBank(from);
-        player.load(song, audio::Sequence(song));
+    CHECK(bank->sampleCount() == kOpened);
+    audio::Player eager(kRate);
+    audio::Player player(kRate);
+    eager.setSoundBank(whole);
+    player.setSoundBank(bank);
+    publish(eager, song);
+    publish(player, song);
+    CHECK(bank->sampleCount() == kWays + kOpened); // the louder of each besides
+    eager.play();
+    player.play();
+    CHECK(played(player, 4.0) == played(eager, 4.0));
+    // Started anywhere, also as the finger is on its way or there already.
+    for (int at = 0; at < 100; ++at) {
+        const double from = at < 80 ? at * 0.05 : 3.3 + ((at - 80) * 0.01); // the last slide
+        eager.seek(from);
+        player.seek(from);
+        eager.play();
         player.play();
-        heard.push_back(played(player, 4.0));
+        CHECK(played(player, 0.2) == played(eager, 0.2));
     }
-    CHECK(bank->sampleCount() == 2 * kWays);
     CHECK(bank->missedStrokes() == 0);
-    CHECK(heard[0] == heard[1]);
+    CHECK(bank->sampleCount() == kWays + kOpened);
+}
+
+TEST_CASE("Samples as played: a note slid into has the plain one it is struck again with",
+          "[audio][player][sfz]") {
+    const StringFolder folder("ghostnote-as-played-slid-into");
+    const auto bank = folder.open(true);
+    core::Song song = guitar({5});
+    core::Note& note = song.track(0).staff(0).measure(0).voices[0].beats[0].notes[0];
+    note.effects.dynamic = core::Dynamic::FF;
+    note.effects.slideIn = core::SlideIn::FromBelow;
+    const std::size_t opened = bank->sampleCount();
+    audio::Player player(kRate);
+    player.setSoundBank(bank);
+    publish(player, song);
+    CHECK(bank->sampleCount() == opened + 2); // its slide, and the pluck
 }
 
 TEST_CASE("Samples as played: a render reads what its song strikes and sounds the same",
@@ -264,14 +375,6 @@ TEST_CASE("Samples as played: a player has those of each edit before it plays it
     audio::Player player(kRate);
     eager.setSoundBank(whole);
     player.setSoundBank(bank);
-    const auto publish = [](audio::Player& to, const core::Song& song) {
-        const audio::Sequence sequence(song);
-        const auto prepare = to.preparer();
-        std::optional<audio::PreparedSong> prepared;
-        std::thread worker([&] { prepared.emplace(prepare(song, sequence)); });
-        worker.join();
-        REQUIRE(to.publish(std::move(*prepared)));
-    };
     const core::Song soft = drums(core::Dynamic::PP);
     publish(eager, soft);
     publish(player, soft);
@@ -381,5 +484,81 @@ TEST_CASE("Samples as played: a hi-hat that moves has every opening it goes thro
     CHECK(bank->sampleCount() == kStrokes + (2 * kTakes)); // open and closed
     player.play();
     static_cast<void>(played(player, 2.0));
+    CHECK(bank->missedStrokes() == 0);
+}
+
+TEST_CASE("Samples as played: a guitar keeps one plain sample for each key and sounds the same",
+          "[audio][player][sfz]") {
+    const GuitarFolder folder("ghostnote-as-played-guitar");
+    const auto whole = folder.open(false);
+    const auto bank = folder.open(true);
+    CHECK(whole->sampleCount() == std::size_t{kFrets} * 33);
+    CHECK(bank->sampleCount() == std::size_t{kFrets} * 2); // picked, and let go
+    CHECK_FALSE(bank->sound({.kind = core::InstrumentKind::Fretted}, kRate)->stereo());
+
+    // Picked down and up, hammered on and pulled off after each.
+    const core::Song song = guitar({0, -2, 3, 5, -7, -5, 8, -6});
+    CHECK(rendered(song, folder.open(true)) == rendered(song, whole));
+
+    audio::Player eager(kRate);
+    audio::Player player(kRate);
+    eager.setSoundBank(whole);
+    player.setSoundBank(bank);
+    publish(eager, song);
+    publish(player, song);
+    CHECK(bank->sampleCount() < whole->sampleCount() / 4);
+    const std::size_t held = bank->sampleCount();
+    eager.play();
+    player.play();
+    CHECK(played(player, 2.2) == played(eager, 2.2));
+    // Started anywhere, between two joined notes too, where the second does not
+    // know how the first was picked.
+    for (int at = 0; at < 17; ++at) { // the last note starts at 1.75 s
+        eager.seek(at * 0.1);
+        player.seek(at * 0.1);
+        eager.play(); // it stopped at the end
+        player.play();
+        const std::vector<float> heard = played(player, 0.3);
+        CHECK(heard == played(eager, 0.3));
+        CHECK(std::ranges::any_of(heard, [](float x) { return x != 0.0f; }));
+    }
+    // And looped, so that the takes change turns.
+    eager.setLoop(0.25, 1.0);
+    player.setLoop(0.25, 1.0);
+    eager.seek(0.25);
+    player.seek(0.25);
+    eager.play();
+    player.play();
+    const std::vector<float> looped = played(player, 3.0);
+    CHECK(looped == played(eager, 3.0));
+    CHECK(
+        std::ranges::any_of(looped.end() - 72000, looped.end(), [](float x) { return x != 0.0f; }));
+    CHECK(bank->missedStrokes() == 0);
+    CHECK(bank->sampleCount() == held);
+}
+
+TEST_CASE("Samples as played: the notes of an octaver that comes on later are there too",
+          "[audio][player][sfz][rig]") {
+    const GuitarFolder folder("ghostnote-as-played-layers");
+    const auto bank = folder.open(true);
+    core::Song song = guitar({3, 3, 3, 3, 3, 3, 3, 3});
+    core::Effect octaver = core::Effect::of(core::EffectKind::Octaver);
+    octaver.values[core::OctaverParameter::kFirst] = 5.0;
+    octaver.values[core::OctaverParameter::kFirstLevel] = 100.0;
+    core::Rig plain{.id = 1, .name = "Plain"};
+    core::Rig later{.id = 2, .name = "Later", .blocks = {{.id = 1, .effect = std::move(octaver)}}};
+    later.nextBlock = 2;
+    song.setRigs(0, {std::move(plain), std::move(later)});
+    song.setRigChanges(0, {{.measure = 0, .offset = core::Fraction(1, 2), .rig = 2}});
+
+    audio::Player eager(kRate);
+    audio::Player player(kRate);
+    eager.setSoundBank(folder.open(false));
+    player.setSoundBank(bank);
+    publish(eager, song);
+    publish(player, song);
+    eager.play();
+    player.play();
+    CHECK(played(player, 2.0) == played(eager, 2.0));
     CHECK(bank->missedStrokes() == 0);
 }

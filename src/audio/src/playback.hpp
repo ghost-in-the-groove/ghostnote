@@ -484,13 +484,20 @@ void playTrack(Sound& synth, std::span<const FrameEvent> events, std::size_t& ne
     return std::copysign(kKnee + kRoom * std::tanh((magnitude - kKnee) / kRoom), sample);
 }
 
-/// Strikes on `sound`, which is not live, all the `events` a track plays, so that
-/// its bank has every sample that takes, any of its takes included
-/// (SoundChoice::asPlayed, ADR-0512).
+/// Tells `sound`, made for this, all the `events` a track plays, so that its bank
+/// has every sample that may take, wherever playback starts and whatever its
+/// turns and chance pick (SoundChoice::asPlayed, ADR-0512).
 inline void rehearse(TrackSound& sound, std::span<const FrameEvent> events) {
+    sound.rehearse();
     for (const FrameEvent& event : events) {
+        if (event.kind == EventKind::NoteOn && event.note.slideJoin) {
+            NoteStrike again = event.note; // as HeldNotes strikes it, once it is slid into
+            again.slideJoin = false;
+            sound.noteOn(again);
+        }
         tell(sound, event);
     }
+    sound.goLive();
 }
 
 } // namespace ghostnote::audio::detail

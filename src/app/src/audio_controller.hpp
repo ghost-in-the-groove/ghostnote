@@ -16,6 +16,7 @@
 #include "score_document.hpp"
 #include "stoppable_lane.hpp"
 #include "track_draft.hpp"
+#include <QElapsedTimer>
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -155,6 +156,11 @@ class AudioController : public QObject {
     /// "full" and its "name".
     Q_PROPERTY(QVariantList drumMicrophones READ drumMicrophones NOTIFY drumMicrophonesChanged)
     Q_PROPERTY(bool loadingSoundFont READ loadingSoundFont NOTIFY loadingSoundFontChanged)
+    /// What is being read, once it takes long enough to be waited for, and how
+    /// much of it is read, from 0 to 1, or -1 while that is not known. Empty
+    /// while nothing is.
+    Q_PROPERTY(QString loadingText READ loadingText NOTIFY loadingProgressChanged)
+    Q_PROPERTY(double loadingProgress READ loadingProgress NOTIFY loadingProgressChanged)
     Q_PROPERTY(bool rememberSound MEMBER rememberSound_ NOTIFY rememberSoundChanged)
     // The format an audio export in one click writes (ADR-0252).
     Q_PROPERTY(QString audioFormat READ audioFormat WRITE setAudioFormat NOTIFY audioFormatChanged)
@@ -362,6 +368,8 @@ public:
     [[nodiscard]] QString includedGuitarSfz() const { return includedGuitarSfz_; }
     /// True while a SoundFont or an SFZ instrument opens.
     [[nodiscard]] bool loadingSoundFont() const { return loading_; }
+    [[nodiscard]] QString loadingText() const { return loadingText_; }
+    [[nodiscard]] double loadingProgress() const { return loadingProgress_; }
     /// Opens the SoundFont at `file` (a path or a file URL) on a worker; once
     /// it has, the tracks play through it. A file that does not open leaves
     /// the sound as it was and says why in errorMessage().
@@ -522,6 +530,9 @@ public:
     Q_INVOKABLE bool listenToAudition();
     /// True while that plays.
     [[nodiscard]] bool listening() const { return listen_.has_value(); }
+    /// How long a song is shown before it is made ready for its first Play
+    /// (ADR-0520), for tests that do not wait or do without it.
+    void setAheadDelay(std::chrono::milliseconds delay) { aheadTimer_.setInterval(delay); }
     /// What the song's preparation lane did, for tests and measures.
     [[nodiscard]] ghostnote::app::LaneWork preparationWork() const { return preparing_.work(); }
 
@@ -592,6 +603,7 @@ signals:
     void drumKeysChanged();
     void drumMicrophonesChanged();
     void loadingSoundFontChanged();
+    void loadingProgressChanged();
     void masterVolumeChanged();
     void rememberSoundChanged();
     void audioFormatChanged();
@@ -609,6 +621,7 @@ private:
     void deviceOpened(const QString& error);
     void deviceDisconnected();
     void makePlayer();
+    void prepareAhead();
     void loadSong();
     void loadSequence();
     void publishSequence(const std::shared_ptr<const ghostnote::audio::Sequence>& sequence,
@@ -690,6 +703,7 @@ private:
         std::weak_ptr<const ghostnote::audio::SfzBank> sampled{}; // OpenedSound::sampled
         std::size_t unread = 0; ///< samples of an SFZ instrument told that cannot be read
         QString file{};
+        QString asked{};                               ///< the file being opened
         ghostnote::app::StoppableLane<Opened> opening; // the last file asked for wins
 
         explicit SoundPart(AudioController* owner)
@@ -698,6 +712,9 @@ private:
     using SfzPart = SoundPart<ghostnote::audio::SfzBank>;
     SfzPart* sfzPart(const QString& tracks);
     void tellLoading();
+    [[nodiscard]] QString beingLoaded() const;
+    void followLoading();
+    void purgeSamples();
     template <typename Bank>
     void openSoundPart(SoundPart<Bank>& part, const QString& file);
     template <typename Bank>
@@ -728,9 +745,13 @@ private:
     std::unique_ptr<ghostnote::app::RigTimings> timings_;
     bool playWhenOpen_ = false; // start playback once the device opens
     std::unique_ptr<ghostnote::audio::Player> player_;
+    QTimer aheadTimer_;           // until the song shown is prepared for its first Play
+    bool ahead_ = false;          // player_ was made before the device opened, and waits for it
+    double likelyRate_ = 48000.0; // the last device's, in Hz
     /// Songs prepared for player_ on a worker: only the newest is published
     /// (ADR-0112).
-    ghostnote::app::JobLane<std::shared_ptr<ghostnote::audio::PreparedSong>> preparing_{this};
+    ghostnote::app::JobLane<std::shared_ptr<ghostnote::audio::PreparedSong>> preparing_{
+        this, [this] { tellLoading(); }};
     bool playWhenLoaded_ = false; // start playback once player_ has the document's song
     /// A player made at the device's new rate, its song prepared on a worker
     /// before it takes over from player_.
@@ -851,6 +872,15 @@ private:
     QString includedSoundFont_;
     QString includedGuitarSfz_;
     bool loading_ = false; // a sound of the parts, or of Guitar Pro, opening
+    QTimer loadingTimer_;  // while something is read
+    QElapsedTimer loadingSince_;
+    QString loadingText_;
+    double loadingProgress_ = -1.0;
+    /// The instruments opened anew without the samples of a song closed.
+    ghostnote::app::StoppableLane<std::vector<std::shared_ptr<const ghostnote::audio::SfzBank>>>
+        purging_{this};
+    QTimer purgeTimer_;
+    bool purgeDue_ = false; // once playback stops
     bool autoGp_ = false;
     ghostnote::app::StoppableLane<std::shared_ptr<const ghostnote::audio::GpResolution>> gpLane_{
         this, [this] { tellLoading(); }};

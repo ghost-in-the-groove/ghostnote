@@ -580,6 +580,8 @@ qt_add_qml_module(ghostnote_app_qml
     src/chat_preview.hpp
     src/chat_window.hpp
     src/chat_window.cpp
+    src/single_instance.hpp
+    src/single_instance.cpp
     src/chat_socket.hpp
     src/chat_socket.cpp
     src/chat_process.hpp

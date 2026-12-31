@@ -145,6 +145,10 @@ void WrappedSound::setLevel(float gain) noexcept {
     sound_->setLevel(gain);
 }
 
+void WrappedSound::rehearse() {
+    sound_->rehearse();
+}
+
 void WrappedSound::goLive() noexcept {
     sound_->goLive();
 }
@@ -393,6 +397,12 @@ void SoundSet::reset() noexcept {
 void SoundSet::setLevel(float gain) noexcept {
     for (const auto& sound : sounds_) {
         sound->setLevel(gain);
+    }
+}
+
+void SoundSet::rehearse() {
+    for (const auto& sound : sounds_) {
+        sound->rehearse();
     }
 }
 

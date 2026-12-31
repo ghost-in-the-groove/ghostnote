@@ -52,6 +52,11 @@ rings, no louder than it. See
 [ADR-0508](../../docs/adr/0508-how-far-open-a-hi-hat-is.md) and
 [ADR-0511](../../docs/adr/0511-a-hi-hat-that-moves-while-it-rings.md).
 
+The sustain pedal is controller 64, with no label: a note struck under a pedal
+mark (`NoteStrike::sustained`) plays the regions of `locc64=64` where the
+library has them, and those of `hicc64=63` when it does not. See
+[ADR-0516](../../docs/adr/0516-the-sustain-pedal-reaches-a-library.md).
+
 The sequence tells every note its stroke, as written or as the track's playing
 style has it, and whether repeated notes vary (`NoteStrike::varied`, ADR-0495). On a
 track with a human touch the times, the velocities, the ends and the pitch are already

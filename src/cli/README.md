@@ -1301,7 +1301,8 @@ player chose to strike (ADR-0514): `edge`, `rimshot` or `off-centre`.
 `sequence --events` prints each event's `time`, `kind` (`on`, `off`,
 `legato`, `pitch`), `track` and `key`, then the `velocity` of an attack or
 release, the `cents` and `velocity` of a note joined to the key (a hammer-on
-or pull-off), or the `cents` and `glide` seconds of a pitch change.
+or pull-off), or the `cents` and `glide` seconds of a pitch change. An attack
+with the sustain pedal down adds `"sustainPedal": true` (ADR-0516).
 In a track that sounds one key on two strings at once, where the key does not
 tell the two notes apart, each event also says its `string` (ADR-0486); so do
 those of `render-audio --events`.

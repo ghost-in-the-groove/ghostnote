@@ -28,7 +28,7 @@ load at all. Reading the code and both formats for this plan showed why:
 - **Controllers stand still.** A controller keeps its `set_ccN` value;
   `TrackSound` has no call to move one. The sustain pedal works because the
   sequence lengthens the notes itself (ADR-0092), so a library's pedal
-  samples and `sustain_sw` never play.
+  samples and `sustain_sw` never play. (Its pedal samples do since ADR-0516.)
 - **One instrument per family, not per track.** The app and `ghostnote-cli`
   offer three places: every pitched track, the guitars, the basses
   (`SfzTracks`). A song with a piano, a violin and a cello cannot give each

@@ -766,6 +766,9 @@ void writeEvent(JsonWriter& json, const Event& event) {
     } else {
         json.field("velocity", int{event.note.velocity});
         writeTouch(json, event.note.touch);
+        if (event.note.sustained) {
+            json.field("sustainPedal", true);
+        }
     }
 }
 
@@ -780,7 +783,8 @@ std::string eventText(const Event& event) {
     if (event.kind == audio::EventKind::Pedal) {
         return std::format("pedal {:3}", event.note.hatPedal());
     }
-    return std::format("velocity {:3}{}", event.note.velocity, touchText(event.note.touch));
+    return std::format("velocity {:3}{}{}", event.note.velocity, touchText(event.note.touch),
+                       event.note.sustained ? "  sustain pedal" : "");
 }
 
 // The rest of an event's line, after its key: its string where the key says

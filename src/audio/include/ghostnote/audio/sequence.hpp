@@ -76,8 +76,9 @@ struct PlayedNote {
     bool artificial : 1 = false;
     /// Its player shakes it a little though nothing says so (core::Track::smartArticulations()).
     bool vibrates : 1 = false;
-    std::int8_t string = 0;    ///< below 0, where a hi-hat's pedal goes: use hatPedalTo()
-    std::int8_t hatPedal = -1; ///< a hi-hat's that says it (core::HatPedal, ADR-0508)
+    bool sustained : 1 = false; ///< struck with the sustain pedal down (ADR-0516)
+    std::int8_t string = 0;     ///< below 0, where a hi-hat's pedal goes: use hatPedalTo()
+    std::int8_t hatPedal = -1;  ///< a hi-hat's that says it (core::HatPedal, ADR-0508)
     core::NoteVelocity velocityOverride{};
     /// The bass technique of the note's beat for the sampler and performed MIDI (ADR-0445).
     core::BassTechnique bass = core::BassTechnique::None;

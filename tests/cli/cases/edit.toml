@@ -778,6 +778,12 @@ name = 'dump_pedals'
 run = '--json dump {out}/cli-pedals.ghost'
 stdout = '"C5"}],"effects":{"pedal":"down"}}.*"D5"}],"effects":{"pedal":"down"}}.*{"duration":"4","effects":{"pedal":"down"}}.*"E5"}],"effects":{"pedal":"change"}}'
 
+# The notes under it are struck with the pedal down, as a library is told (ADR-0516).
+[[case]]
+name = 'sequence_pedals'
+run = '--json sequence {out}/cli-pedals.ghost --events'
+stdout = '"key":72,"velocity":80,"sustainPedal":true}.*"key":74,"velocity":80,"sustainPedal":true}.*"key":76,"velocity":80,"sustainPedal":true}'
+
 [[case]]
 name = 'render_pedals'
 run = '--json render {out}/cli-pedals.ghost'

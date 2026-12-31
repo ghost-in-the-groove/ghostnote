@@ -241,7 +241,8 @@ struct SfzData {
 namespace {
 
 constexpr std::size_t kVoices = 64;
-constexpr std::size_t kHatVoices = 8; // samples of one hi-hat's opening, as its microphones
+constexpr int kSustainController = 64; // MIDI's sustain pedal, 127 down
+constexpr std::size_t kHatVoices = 8;  // samples of one hi-hat's opening, as its microphones
 constexpr std::size_t kGeneratorFrames = 2048;
 constexpr std::uint32_t kMostShuffled = 32; // takes of one drum; more go by turns
 constexpr double kSilent = 1e-4;            // -80 dB: a release ends here
@@ -599,8 +600,20 @@ public:
                 played.strokeController = -1;
                 return strike(note, key, velocity, played, othersHeld);
             };
-            return strikeOnString(requested.stringController) ||
-                   (requested.stringController >= 0 && strikeOnString(-1));
+            const auto strikeOnAnyString = [&] {
+                return strikeOnString(requested.stringController) ||
+                       (requested.stringController >= 0 && strikeOnString(-1));
+            };
+            played.sustained = note.sustained;
+            if (strikeOnAnyString()) {
+                return true;
+            }
+            if (!played.sustained) {
+                return false;
+            }
+            // Not recorded with the pedal down: the note as it is with it up.
+            played.sustained = false;
+            return strikeOnAnyString();
         };
         const int special = specialSwitch(note, technique, switch_);
         bool struck = false;
@@ -754,7 +767,9 @@ public:
         }
         const double held =
             std::clamp(static_cast<double>(frame_ - entry->frame) / rate_, 0.0, 86400.0);
-        const auto [velocity, lastKey, dragged, played] = entry->value;
+        const int velocity = entry->value.velocity;
+        const int lastKey = entry->value.lastKey;
+        const Played played = entry->value.played.pedalUp();
         notes_.drop(note);
         for (const std::uint32_t r : data_->offKey[static_cast<std::size_t>(lastKey)]) {
             const SfzRegion& region = data_->program.regions[r];
@@ -1090,9 +1105,17 @@ private:
         std::int8_t hat = 0; ///< core::HatPedal
         int keyswitch = -1;
         int cc = -1;
-        double chance = 0.0; ///< the note's random number in [0, 1) (lorand, hirand)
-        bool varied = true;  ///< false: the first take, with nothing drawn (ADR-0495)
-        int layer = 0;       ///< the velocity that chooses its regions, 0 for its own (ADR-0513)
+        double chance = 0.0;    ///< the note's random number in [0, 1) (lorand, hirand)
+        bool varied = true;     ///< false: the first take, with nothing drawn (ADR-0495)
+        int layer = 0;          ///< the velocity that chooses its regions, 0 for its own (ADR-0513)
+        bool sustained = false; ///< with the sustain pedal down (ADR-0516)
+
+        // The note as it is let go: it rang until the pedal came up.
+        [[nodiscard]] Played pedalUp() const noexcept {
+            Played result = *this;
+            result.sustained = false;
+            return result;
+        }
 
         // A controller's value for this note.
         [[nodiscard]] int value(const std::array<int, core::kMidiValues>& values,
@@ -1105,6 +1128,9 @@ private:
             }
             if (controller == hatController) {
                 return hat;
+            }
+            if (controller == kSustainController && sustained) {
+                return core::kMidiMax;
             }
             return controller == cc ? core::kMidiMax : values[static_cast<std::size_t>(controller)];
         }
@@ -1191,7 +1217,8 @@ private:
                 .cc = picked.cc,
                 .chance = picked.chance,
                 .varied = picked.varied,
-                .layer = picked.layer};
+                .layer = picked.layer,
+                .sustained = picked.sustained};
     }
 
     // Whether keyswitch `selector` has a take of `key` on the string of `note`, struck so.
@@ -1768,8 +1795,10 @@ private:
         double decay = region.ampegDecay;
         double sustain = region.ampegSustain;
         double releaseTime = region.ampegRelease;
+        const Played released = played.pedalUp();
         for (const SfzCcModulation& modulation : region.ccModulations) {
-            const double amount = modulation.depth * played.value(cc_, modulation.cc) / 127.0;
+            const Played& at = modulation.target == SfzTarget::AmpegRelease ? released : played;
+            const double amount = modulation.depth * at.value(cc_, modulation.cc) / 127.0;
             switch (modulation.target) {
             case SfzTarget::Amplitude:
                 amplitude *= amount / 100.0;

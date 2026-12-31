@@ -41,6 +41,7 @@
 
 using Catch::Matchers::WithinRel;
 using ghostnote::audio::Attack;
+using ghostnote::audio::NoteStrike;
 using ghostnote::audio::parseSfz;
 using ghostnote::audio::SfzBank;
 using ghostnote::audio::SfzProgram;
@@ -295,6 +296,39 @@ TEST_CASE("SFZ sampler: a controller range keeps a region quiet", "[audio][sfz]"
     sound->noteOn({60, 100});
     CHECK(rms(render(*sound, 0.05)) > 0.0);
     CHECK(sound->activeVoices() == 1);
+}
+
+TEST_CASE("SFZ sampler: a note under the sustain pedal plays the regions recorded so",
+          "[audio][sfz]") {
+    // ADR-0516. The pedal up and down tell themselves by their level.
+    const auto bank =
+        bankOf("<global> amp_veltrack=0\n"
+               "<region> sample=*sine key=60 hicc64=63 amplitude=10\n"
+               "<region> sample=*sine key=60 locc64=64 amplitude=40\n"
+               "<region> sample=*sine key=60 trigger=release hicc64=63\n"
+               "<region> sample=*sine key=62 hicc64=63 amplitude=10\n"
+               "<region> sample=*sine key=64 ampeg_release=0.01 ampeg_release_oncc64=9\n");
+    const auto sound = bank->sound(kGuitar, kRate);
+    const auto level = [&](int key, bool sustained) {
+        sound->reset();
+        NoteStrike note{key, 100};
+        note.sustained = sustained;
+        sound->noteOn(note);
+        return rms(render(*sound, 0.1)) / std::sqrt(0.5);
+    };
+    CHECK_THAT(level(60, false), WithinRel(0.1, 0.02));
+    CHECK_THAT(level(60, true), WithinRel(0.4, 0.02));
+    CHECK(sound->activeVoices() == 1);
+    // The key comes up as the pedal does: its sound is the one with it up.
+    sound->noteOff(60);
+    CHECK(sound->activeVoices() == 2);
+    // Not recorded with it down: the note as it is, not silence.
+    CHECK_THAT(level(62, true), WithinRel(0.1, 0.02));
+    // What the pedal adds to the release is not there once it is up.
+    CHECK(level(64, true) > 0.0);
+    sound->noteOff(64);
+    (void)render(*sound, 0.1);
+    CHECK(sound->activeVoices() == 0);
 }
 
 TEST_CASE("SFZ sampler: a group silences the notes it is off by", "[audio][sfz]") {

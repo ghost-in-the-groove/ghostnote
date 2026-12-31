@@ -843,6 +843,24 @@ TEST_CASE("Sequence: the sustain pedal holds the notes of its track until it com
     CHECK_THAT(endOf(57), WithinAbs(3.0, kEpsilon));
     CHECK_THAT(endOf(65), WithinAbs(4.0, kEpsilon));
     CHECK_THAT(endOf(71), WithinAbs(0.5, kEpsilon));
+    // Which notes were struck with it down (ADR-0516), as every sound is told.
+    const auto struckUnderIt = [](const Sequence& played, std::size_t track) {
+        std::vector<int> keys;
+        for (const NoteEvent& event : played.trackEvents(track)) {
+            if (event.kind == EventKind::NoteOn && event.note.sustained) {
+                keys.push_back(event.note.key);
+            }
+        }
+        std::ranges::sort(keys);
+        return keys;
+    };
+    CHECK(struckUnderIt(sequence, 0) == std::vector<int>{57, 60, 62, 64});
+    CHECK(struckUnderIt(sequence, 1).empty());
+    // F4 played a little early, 10 ms, is still struck as the pedal comes up.
+    Song early = song;
+    early.track(0).staff(0).measure(1).voices[0].beats[1].notes[0].effects.timing = {.startOffset =
+                                                                                         -10};
+    CHECK(struckUnderIt(Sequence(early), 0) == std::vector<int>{57, 60, 62, 64});
 
     // |: 0 :| 1: the pedal comes up where the repeat goes back and goes down
     // again with the measure; the second time it goes on into measure 1.

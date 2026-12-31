@@ -2354,9 +2354,9 @@ repository. Every reader is bounded and fuzzed from its first pull request.
 ### After 1.0
 
 - [ ] **SL-20** After 1.0: controllers that move while a note sounds. The
-      sustain pedal reaches the library (`sustain_sw`, pedal samples), a
-      track's dynamics reach the controller a library names for them,
-      smoothed.
+      sustain pedal reaches the library (`sustain_sw`; its pedal samples play
+      since ADR-0516, chosen as a note is struck), a track's dynamics reach
+      the controller a library names for them, smoothed.
 - [ ] **SL-21** After 1.0: the modulation of SL-25 follows a moving
       controller, with Decent Sampler's controller bindings.
 - [ ] **SL-22** After 1.0: a library's named controls listed, set per track,

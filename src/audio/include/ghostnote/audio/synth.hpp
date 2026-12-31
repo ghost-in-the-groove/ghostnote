@@ -97,7 +97,8 @@ struct NoteStrike {
     bool slideOut : 1 = false;
     bool slideJoin : 1 = false; ///< of one struck: the whole slide into it, from below with slideIn
     bool artificial : 1 = false;
-    bool pedalled : 1 = false; ///< it says where the hi-hat's pedal is, as hatPedal()
+    bool pedalled : 1 = false;  ///< it says where the hi-hat's pedal is, as hatPedal()
+    bool sustained : 1 = false; ///< struck with the sustain pedal down (ADR-0516)
     /// The string of the tablature, 1 the first; 0 leaves it to the instrument.
     /// A drum's is the key of its kit it is struck on, or 0 (ADR-0507).
     std::int8_t string = 0;

@@ -71,6 +71,9 @@ constexpr double kPedalLate = 0.03;
 constexpr double kMoment = 0.025;
 // The velocity from which a player strays in full, mf; softer notes are closer together.
 constexpr double kFullForce = 80.0;
+// How soon after the note a foot on the sustain pedal goes with it: the two are written on one
+// beat, and a note may be played a little early or late.
+constexpr double kPedalWithNote = 0.03;
 
 bool earlier(const NoteEvent& a, const NoteEvent& b) {
     if (a.time != b.time) {
@@ -106,6 +109,7 @@ NoteStrike strikeOf(const PlayedNote& note) noexcept {
     strike.slideOut = note.slideOut;
     strike.artificial = note.artificial;
     strike.written = note.written;
+    strike.sustained = note.sustained;
     if (note.hatPedal >= 0) {
         strike.setHatPedal(note.hatPedal);
     }
@@ -957,7 +961,8 @@ Articulation articulationOf(const core::Song& song, const core::PlayedStrokes& s
 // The sustain pedal (ADR-0092): a note whose sound reaches into a pedalling of
 // its track rings until the pedal comes up; never shorter. A pedalling goes on
 // into the next played measure only where that is the next written one: where
-// a repeat or a jump goes back, the pedal comes up and goes down again.
+// a repeat or a jump goes back, the pedal comes up and goes down again. A note
+// struck with it down says so, for a library recorded that way too (ADR-0516).
 void sustain(const core::Song& song, const core::TempoMap& tempo,
              std::span<const PlayedMeasure> played, std::vector<PlayedNote>& notes) {
     struct Pedalling {
@@ -1019,6 +1024,9 @@ void sustain(const core::Song& song, const core::TempoMap& tempo,
         if (after != spans.begin() && std::prev(after)->end > note.start) {
             note.end = std::max(note.end, std::prev(after)->end);
         }
+        const double foot = note.start + kPedalWithNote;
+        const auto later = std::ranges::upper_bound(spans, foot, {}, &Pedalling::start);
+        note.sustained = later != spans.begin() && std::prev(later)->end > foot;
     }
 }
 

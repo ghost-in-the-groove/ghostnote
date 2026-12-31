@@ -939,6 +939,8 @@ writes songs.
   they stand. One too large for the memory with both sides plays in the middle, as before.
 - An SFZ drum kit can play the drums: choose it in the Soundbank menu, in Settings or
   with `--drum-sfz`. Each stroke plays the kit's own sample for it, or its General MIDI key.
+- An SFZ piano recorded with the sustain pedal down plays those samples under the pedal
+  marks of the score. One without them sounds as before.
   The Track panel names the kit and offers Vary repeated notes, which shuffles the kit's
   takes so that none comes twice running.
 - The piano roll of a drum track that plays an SFZ kit has a row for everything the kit

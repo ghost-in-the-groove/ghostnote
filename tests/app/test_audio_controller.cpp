@@ -977,6 +977,7 @@ TEST_CASE("transport: Play loops what is selected, with no A-B loop made") {
                      [&audio] { audio.setPassage({8.0, 10.0}); });
     rig.score.setSpeed(50);
     REQUIRE(rig.reaches(8.5));
+    pump(200); // the player has it too
     rig.device.play(2.0);
     CHECK(rig.reaches(8.5));
 
@@ -1003,6 +1004,42 @@ TEST_CASE("transport: a selection does not hold playback put elsewhere, nor an A
     rig.device.play(1.25);
     CHECK(rig.reaches(3.25));
     CHECK(audio.looping());
+}
+
+TEST_CASE("transport: a jump and a loop asked while another speed is prepared land in the music") {
+    const bool looped = GENERATE(false, true);
+    Rig rig;
+    rig.audio.togglePlayback();
+    REQUIRE(rig.startsPlaying());
+    rig.device.play(1.0);
+    REQUIRE(rig.reaches(1.0));
+    const double before = rig.audio.position();
+
+    // The document has the speed now; the player is given it by a later event.
+    bool asked = false;
+    QObject::connect(&rig.score, &ScoreDocument::sequenceChanged, &rig.audio, [&] {
+        asked = true;
+        CHECK(rig.audio.positionSpeed() == 0.5);
+        CHECK(samePlace(rig.audio.position(), 2.0 * before)); // the arrows step from there
+        if (looped) {
+            rig.audio.setLoop(rig.score.measureStart(1), rig.score.measureStart(2));
+        } else {
+            rig.audio.seek(rig.score.measureStart(1));
+        }
+        CHECK(samePlace(rig.audio.position(), rig.score.measureStart(1)));
+    });
+    rig.score.setSpeed(50);
+    REQUIRE(settle([&asked] { return asked; }));
+    pump(200); // the player has it too
+    const double start = rig.score.measureStart(1);
+    CHECK(samePlace(rig.audio.position(), start));
+    CHECK(rig.audio.looping() == looped);
+    if (looped) {
+        CHECK(samePlace(rig.audio.loopFrom(), start));
+        CHECK(samePlace(rig.audio.loopTo(), rig.score.measureStart(2)));
+    }
+    rig.device.play(0.5);
+    CHECK(rig.reaches(start + 0.5));
 }
 
 TEST_CASE("transport: another song starts from the beginning, without the loop") {

@@ -162,6 +162,11 @@ void AudioController::setDocument(ghostnote::app::ScoreDocument* document) {
                 &AudioController::songEdited);
         connect(document_, &ghostnote::app::ScoreDocument::sequenceChanged, this,
                 &AudioController::songEdited);
+        // The position and the loop are told in its time.
+        connect(document_, &ghostnote::app::ScoreDocument::sequenceChanged, this,
+                &AudioController::positionChanged);
+        connect(document_, &ghostnote::app::ScoreDocument::sequenceChanged, this,
+                &AudioController::loopChanged);
         connect(document_, &ghostnote::app::ScoreDocument::sequenceSongChanged, this,
                 &AudioController::songEdited);
         connect(document_, &ghostnote::app::ScoreDocument::noteEntered, this,
@@ -548,7 +553,30 @@ double stoppedPosition(const ghostnote::audio::Sequence& from, double seconds,
     return carried;
 }
 
+// `seconds` of `from` at the same place in the music of `to`, or the same time
+// when an edit changed the measures between them.
+double sameMusic(const std::shared_ptr<const ghostnote::audio::Sequence>& from, double seconds,
+                 const std::shared_ptr<const ghostnote::audio::Sequence>& to) {
+    using ghostnote::audio::PlayedMeasure;
+    if (!from || !to || from == to ||
+        !std::ranges::equal(from->measures(), to->measures(), {}, &PlayedMeasure::measure,
+                            &PlayedMeasure::measure)) {
+        return seconds;
+    }
+    return ghostnote::audio::carriedPosition(*from, seconds, *to);
+}
+
 } // namespace
+
+// What plays is a moment behind the document while another speed or an edit is
+// prepared. The window asks and is told in the document's time.
+double AudioController::toPlaying(double seconds) const {
+    return document_ ? sameMusic(document_->sequence(), seconds, placed_) : seconds;
+}
+
+double AudioController::toDocument(double seconds) const {
+    return document_ ? sameMusic(placed_, seconds, document_->sequence()) : seconds;
+}
 
 void AudioController::songEdited() {
     followTimings();
@@ -572,9 +600,8 @@ void AudioController::songEdited() {
         if (placed_) {
             carryLoop(*placed_, *sequence);
         }
-        const double speed = positionSpeed();
         placed_ = sequence;
-        if (position != position_ || positionSpeed() != speed) {
+        if (position != position_) {
             position_ = position;
             emit positionChanged();
         }
@@ -993,7 +1020,6 @@ void AudioController::publishSequence(
     if (placed_) {
         carryLoop(*placed_, *sequence); // so does the loop
     }
-    const double speed = positionSpeed();
     loaded_ = sequence;
     placed_ = sequence;
     // What the player plays has the rig of that audition on its track, or
@@ -1002,9 +1028,8 @@ void AudioController::publishSequence(
         auditionLoaded_ = audition;
         emit auditionChanged();
     }
-    // The position counts in the new sequence from now: told with its speed.
-    if (const double position = player_->position();
-        position != position_ || positionSpeed() != speed) {
+    // The position counts in the new sequence from now.
+    if (const double position = player_->position(); position != position_) {
         position_ = position;
         emit positionChanged();
     }
@@ -1074,7 +1099,6 @@ void AudioController::loadSong() {
     loaded_.reset();
     playWhenOpen_ = false; // Play was asked for the song before
     playWhenLoaded_ = false;
-    const double speed = positionSpeed();
     placed_ = document_ ? document_->sequence() : nullptr;
     if (player_) {
         player_->pause();
@@ -1090,11 +1114,8 @@ void AudioController::loadSong() {
     }
     pollTransport();
     // The player goes there once it has the song (publishSequence()).
-    const double start = document_ ? document_->caretPlaysAt() : 0.0;
-    if (position_ != start || positionSpeed() != speed) {
-        position_ = start;
-        emit positionChanged();
-    }
+    position_ = document_ ? document_->caretPlaysAt() : 0.0;
+    emit positionChanged(); // its speed may be another though it is not
     followTimings();
 }
 
@@ -1184,6 +1205,10 @@ void AudioController::stopPlayback() {
 }
 
 void AudioController::seek(double seconds) {
+    goTo(toPlaying(seconds));
+}
+
+void AudioController::goTo(double seconds) {
     endListening(false); // the transport is somewhere else now
     passageNew_ = false;
     if (player_ && loaded_) {
@@ -1201,9 +1226,6 @@ void AudioController::seek(double seconds) {
 }
 
 double AudioController::positionSpeed() const {
-    if (placed_) {
-        return placed_->speed();
-    }
     return document_ && document_->sequence() ? document_->sequence()->speed() : 1.0;
 }
 
@@ -1233,7 +1255,6 @@ void AudioController::pollTransport() {
     const bool playing = player_->isPlaying();
     // Until the player has the document's song, the position is the one the
     // transport keeps for it.
-    const double speed = positionSpeed();
     bool moved = false;
     if (const double position = player_->position(); loaded_ && position != position_) {
         position_ = position;
@@ -1250,8 +1271,8 @@ void AudioController::pollTransport() {
     }
     followTrainer();
     // Told once the trainer's next pass, if it came, is taken: the position
-    // with the speed it counts at.
-    if (moved || positionSpeed() != speed) {
+    // counts in it.
+    if (moved) {
         emit positionChanged();
     }
     if (!playing) {
@@ -1450,7 +1471,7 @@ void AudioController::markLoop() {
         // B is where playback is: it goes back to A, as reaching B does. By
         // the time the mark arrives the audio thread is past B, and a loop
         // that playback starts after would run on to the end.
-        seek(loopFrom_);
+        goTo(loopFrom_);
         if (training_) {
             startTraining();
         }
@@ -1463,11 +1484,11 @@ void AudioController::setLoop(double from, double to) {
     }
     dropNextPass();
     loop_ = Loop::Looping;
-    loopFrom_ = from;
-    loopTo_ = to;
+    loopFrom_ = toPlaying(from);
+    loopTo_ = toPlaying(to);
     applyLoop();
     emit loopChanged();
-    seek(loopFrom_);
+    goTo(loopFrom_);
     if (training_) {
         startTraining();
     }
@@ -1905,12 +1926,8 @@ ghostnote::audio::TrainerSession::Source AudioController::trainerSource() const 
 // The player plays the next pass's song: so do the transport, the loop and
 // the document, whose speed and sequence it now is.
 void AudioController::followPass(const ghostnote::audio::TrainerSession::Pass& pass) {
-    const double speed = positionSpeed();
     loaded_ = pass.sequence;
     placed_ = pass.sequence;
-    if (positionSpeed() != speed) {
-        emit positionChanged();
-    }
     if (pass.from != loopFrom_ || pass.to != loopTo_) {
         loopFrom_ = pass.from;
         loopTo_ = pass.to;

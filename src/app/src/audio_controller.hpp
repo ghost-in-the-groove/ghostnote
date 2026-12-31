@@ -205,12 +205,12 @@ public:
 
     /// True while the score plays.
     [[nodiscard]] bool playingSong() const { return playingSong_; }
-    /// Seconds into the score, in the sequence that plays.
-    [[nodiscard]] double position() const { return position_; }
+    /// Seconds into the score, in the document's sequence, as every time asked
+    /// for or told here: what plays may still be the one before (ADR-0286).
+    [[nodiscard]] double position() const { return toDocument(position_); }
     /// The speed of the sequence `position` counts in: the position times it
     /// is seconds at the written tempo. Another speed asked for is the
-    /// document's at once but plays, and counts, once its sequence is made
-    /// (ADR-0265).
+    /// document's at once but counts once its sequence is made (ADR-0265).
     [[nodiscard]] double positionSpeed() const;
 
     /// True while the test tone sounds.
@@ -302,9 +302,9 @@ public:
     /// True while playback loops from loopFrom() to loopTo().
     [[nodiscard]] bool looping() const { return loop_ == Loop::Looping; }
     /// Seconds of A, when it is marked.
-    [[nodiscard]] double loopFrom() const { return loopFrom_; }
+    [[nodiscard]] double loopFrom() const { return toDocument(loopFrom_); }
     /// Seconds of B, while looping.
-    [[nodiscard]] double loopTo() const { return loopTo_; }
+    [[nodiscard]] double loopTo() const { return toDocument(loopTo_); }
     /// Marks A at the playback position, then B (A again when the position is
     /// not after A), playback going back to A as when it reaches B, and a
     /// third time ends the loop. The loop keeps its place in the music when
@@ -629,6 +629,11 @@ private:
                          const std::shared_ptr<const Audition>& audition);
     void playLoaded();
     void songEdited();
+    /// Seconds of the document's sequence as seconds of what plays, and back:
+    /// position_ and the loop count in what plays.
+    [[nodiscard]] double toPlaying(double seconds) const;
+    [[nodiscard]] double toDocument(double seconds) const;
+    void goTo(double seconds); ///< seek(), in seconds of what plays
     [[nodiscard]] bool takeEffects(ghostnote::audio::Player& player, bool always);
     void previewMix();
     void previewEffect();

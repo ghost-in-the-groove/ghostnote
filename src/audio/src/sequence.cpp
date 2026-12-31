@@ -761,7 +761,7 @@ void letGo(std::span<const HeldNote> held, const core::Performer& performer,
             const double dry =
                 0.5 * (leans + core::strayed(core::mixed(handOf(note).seed, 6), 2.0));
             last.leaves =
-                static_cast<std::uint8_t>(8 + std::lround(7.0 * std::clamp(dry, -1.0, 1.0)));
+                static_cast<unsigned>(8 + std::lround(7.0 * std::clamp(dry, -1.0, 1.0))) & 15U;
         }
         const Onset* own = startAt(ownLine(first), note.end);
         if (own == nullptr) {
@@ -2560,7 +2560,7 @@ std::vector<core::PerformedNote> Sequence::performance() const {
         performed.push_back(
             {.start = note.start,
              .end = note.end,
-             .track = note.track,
+             .track = note.track & 0xFFFFFFU,
              .palm = note.palm,
              .key = static_cast<std::uint8_t>(note.key),
              .velocity = static_cast<std::uint8_t>(note.velocity),

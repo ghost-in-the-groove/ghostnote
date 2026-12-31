@@ -289,7 +289,7 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
     for (std::size_t t = 0; t < tracks; ++t) {
         const std::uint8_t player = playerOf(song, t);
         for (FrameEvent& event : events[t]) {
-            event.note.player = player;
+            event.note.player = player & 3U;
         }
     }
     auto ahead = strikesAhead(song, sequence, events, rate);

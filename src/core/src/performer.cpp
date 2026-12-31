@@ -1042,7 +1042,12 @@ private:
             return;
         }
         for (const std::size_t i : longest->notes) {
-            (byBar ? made_.strokes_[i].barVibrato : made_.strokes_[i].vibrato) = true;
+            // Not a choice of the two to set: Apple's Clang makes none of bit-fields.
+            if (byBar) {
+                made_.strokes_[i].barVibrato = true;
+            } else {
+                made_.strokes_[i].vibrato = true;
+            }
         }
     }
 

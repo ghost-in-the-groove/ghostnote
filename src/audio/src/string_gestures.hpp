@@ -72,7 +72,7 @@ inline std::vector<std::int64_t> dragStarts(int frets, int velocity, std::int64_
     std::vector<std::int64_t> starts(gaps.size() + 1);
     double before = lead;
     for (std::size_t i = starts.size(); i-- > 0;) {
-        starts[i] = std::max(arrival - std::llround(before * rate), from);
+        starts[i] = std::max<std::int64_t>(arrival - std::llround(before * rate), from);
         if (i > 0) {
             before += gaps[i - 1] * shrunk;
         }
@@ -206,7 +206,7 @@ inline void dragSlides(const core::Song& song, const Sequence& sequence, std::si
                                              static_cast<double>(frets));
             const double moving = std::min(Passing::kStep, fret);
             const auto before = [&](double seconds) {
-                return std::max(arrival - std::llround(seconds * rate), left.frame);
+                return std::max<std::int64_t>(arrival - std::llround(seconds * rate), left.frame);
             };
             for (int k = 1; k <= frets; ++k) {
                 const double at = fret * (frets - k + 1);

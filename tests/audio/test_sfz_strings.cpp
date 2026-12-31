@@ -645,7 +645,7 @@ TEST_CASE("SFZ: a string cut dry falls faster than one left with care, and rubs 
         std::vector<float> held(4800);
         sound->render(held);
         std::vector<float> out(48000);
-        note.leaves = static_cast<std::uint8_t>(leaves);
+        note.leaves = static_cast<unsigned>(leaves) & 15U;
         note.hushed = hushed;
         sound->noteOff(note);
         sound->render(out);
@@ -1268,10 +1268,10 @@ TEST_CASE("SFZ: a slide drags the finger over every fret on its way", "[audio][s
             });
         REQUIRE(program);
         const audio::MonoRecording flat{.frames = std::vector<float>(160000, 1.0f), .rate = 32000};
-        const auto bank =
+        const auto own =
             audio::SfzBank::fromSamples(*std::move(program), {{"flat", flat}}, "follows");
-        REQUIRE(bank);
-        auto heard = levels(slideSong(10, 6, core::SlideOut::Legato), *bank);
+        REQUIRE(own);
+        auto heard = levels(slideSong(10, 6, core::SlideOut::Legato), *own);
         const float full = heard.at(200);
         REQUIRE(full > 0.0f);
         for (float& level : heard) {
@@ -1946,8 +1946,8 @@ TEST_CASE("SFZ: a player who strays from the score slides and slurs all the same
             song.track(0).setHumanTouch(true);
             CHECK(played(song, from) == written);
             for (const auto& [kind, key, cents, force] : written) {
-                joined += kind == EventKind::Legato ? 1 : 0;
-                dragged += kind == EventKind::Pitch ? 1 : 0;
+                joined += kind == EventKind::Legato ? 1U : 0U;
+                dragged += kind == EventKind::Pitch ? 1U : 0U;
             }
         }
     }

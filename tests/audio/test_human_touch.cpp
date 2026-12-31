@@ -407,7 +407,8 @@ TEST_CASE("Human touch: a hand cuts some notes dry and leaves others with care",
     CHECK(told.size() > 5);
     // Without a human touch, and on a key, nobody says how.
     for (const Song& other : {song, playedByHand(pianoSong())}) {
-        for (const PlayedNote& note : Sequence(other).notes()) {
+        const Sequence plain(other);
+        for (const PlayedNote& note : plain.notes()) {
             CHECK(note.leaves == 0);
         }
     }
@@ -523,7 +524,8 @@ TEST_CASE("Human touch: a chord hammered on is joined, whatever the strings it i
     for (std::size_t m = 0; m < song.measureCount(); ++m) {
         song.track(0).staff(0).measure(m).voices[0].beats = {chord, hammered};
     }
-    for (const PlayedNote& note : Sequence(playedByHand(song)).notes()) {
+    const Sequence played(playedByHand(song));
+    for (const PlayedNote& note : played.notes()) {
         CHECK(note.struck == (note.beat == 0));
     }
 }
@@ -841,7 +843,8 @@ TEST_CASE("Human touch: the hardest stroke of a guitar is an accent, and never b
                                                              m % 2 == 0 ? hardest : accented};
     }
     int most = 0;
-    for (const PlayedNote& note : Sequence(playedByHand(song)).notes()) {
+    const Sequence played(playedByHand(song));
+    for (const PlayedNote& note : played.notes()) {
         CHECK((note.velocity == 127) == (note.beat == 3));
         most = std::max<int>(most, note.beat == 3 ? 0 : note.velocity);
     }
@@ -1110,7 +1113,7 @@ TEST_CASE("Human touch: a start among the notes strikes the one that came a litt
         const auto at = static_cast<std::size_t>(std::ranges::find(sequence.notes(), note) -
                                                  sequence.notes().begin());
         CHECK_THAT(sequence.dueAt(at), WithinAbs(beat, 1e-9));
-        early += note.start < beat ? 1 : 0;
+        early += note.start < beat ? 1U : 0U;
 
         ghostnote::audio::OfflineRenderer from(song, sequence,
                                                {.tail = 0.0, .range = std::pair{beat, beat + 0.2}});

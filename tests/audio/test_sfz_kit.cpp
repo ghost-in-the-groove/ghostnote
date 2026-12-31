@@ -446,7 +446,8 @@ TEST_CASE("SFZ kit: a hi-hat is played as far open as its pedal is", "[audio][sf
         song.track(0).staff(0).measure(0).voices[0].beats = {
             core::Beat{.duration = core::Duration(core::NoteValue::Whole), .notes = {note}}};
         const auto sound = on.sound(kDrums, kRate);
-        for (const audio::NoteEvent& event : audio::Sequence(song).events()) {
+        const auto events = audio::Sequence(song).events();
+        for (const audio::NoteEvent& event : events) {
             if (event.kind == audio::EventKind::NoteOn) {
                 audio::NoteStrike strike = event.note;
                 strike.velocity = 127;

@@ -395,7 +395,7 @@ TEST_CASE("Human touch: a drum struck alone strays with its hand and no more",
         if (note.beat % 2 == 1) {
             CHECK(note.made.seconds == note.made.hand);
         } else {
-            together += note.made.seconds == note.made.hand ? 1 : 0;
+            together += note.made.seconds == note.made.hand ? 1U : 0U;
         }
     }
     CHECK(together == 0);

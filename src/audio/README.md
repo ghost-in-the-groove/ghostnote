@@ -303,7 +303,10 @@ Five targets with different rules:
   strike)
   play on the library's own keyswitch or controller for them, found by name
   (`techniques()`, ADR-0068); without one the first three are imitated and
-  the others play plain. Fretted banks can give a keyswitch the exact
+  the others play plain. A palm mute with part of the palm on (`NoteStrike::palm`)
+  plays the open string and the finger that leaves it, damped as their regions say
+  with `palm_loss`, `palm_damp` and `palm_damp_freq`, or the mute where none does
+  (ADR-0523). Fretted banks can give a keyswitch the exact
   `sw_label` of `HammerOn`, `PullOff`, `SlideUp` or `SlideDown`. The sampler
   chooses by the direction from the last fret of the same strike, starts the
   sample past its lead-in, so that the note comes on time, and in step with the

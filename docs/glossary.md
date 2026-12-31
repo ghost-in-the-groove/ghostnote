@@ -111,7 +111,7 @@ base speaks one vocabulary. American terms follow MusicXML.
 | bend | bend | `BendCurve` | Points of (percent of the note, cents) |
 | ligado ascendente / descendente | hammer-on / pull-off | `legatoFromPrevious` | Up = hammer-on, down = pull-off |
 | deslizamiento | slide | `SlideIn`, `SlideOut` | |
-| palm mute | palm mute | `palmMute` | `P.M.` |
+| palm mute | palm mute | `palmMute` | `P.M.`, `P.M. 70 %` with part of the palm on (`PalmMute::percent`) |
 | dejar sonar | let ring | `letRing` | |
 | púa abajo / arriba | pick stroke | `PickStroke` | Down / up |
 | estilo de tocar | playing style | `PlayingStyle`, `playingStyleOf()` | How a track's strings are plucked where nothing is written: pick, fingers, slap... `Auto` is the instrument's usual one (ADR-0495) |

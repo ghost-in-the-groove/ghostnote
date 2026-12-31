@@ -39,6 +39,7 @@ inline constexpr std::uint8_t kProgramChange = 0xC0;
 inline constexpr std::uint8_t kPitchBend = 0xE0;
 
 inline constexpr int kPercussionChannel = 9; // channel 10 for musicians
+inline constexpr int kPalmController = 21;   // how much of the palm is on (ADR-0523)
 inline constexpr int kMaxDivision = 0x7FFF;  // ticks per quarter note
 
 /// One event at an absolute tick. Channel messages use `status` (kind | channel)

@@ -329,6 +329,9 @@ static_assert(namesEnd(NoteEffect::Staccatissimo));
 /// ADR-0508), by the rules of setRollHatPedals(). Refused (NeedsDrums) on a
 /// staff that is not of drums.
 [[nodiscard]] Entry setHatPedal(const Song& song, const Caret& caret, HatPedal pedal);
+/// How much of the palm is on the strings of the caret's notes ("Change effect", ADR-0523),
+/// or none of it. Refused (NeedsStrings) on a staff without strings.
+[[nodiscard]] Entry setPalmMute(const Song& song, const Caret& caret, PalmMute palm);
 /// A harmonic of `kind`, or none ("Change harmonic"): a natural harmonic at the
 /// note's fret, the others an octave above the fretted note. Refused for a
 /// harmonic on a staff without strings (NeedsStrings) and for a natural one at

@@ -886,6 +886,10 @@ writes songs.
 
 ### Playing
 
+- A palm mute can have only part of the palm on, 75, 50 or 25 %, or open or close little by
+  little over the notes chosen. The score says how much, "P.M. 70 %", and controller 21
+  carries it in MIDI files. It is heard in the sampled guitars that say what the palm takes
+  from their strings.
 - The samples of an instrument recorded at 16 bits take half the memory, and sound the same.
   One in stereo may be twice as large before it plays in the middle.
 - Two instruments of one library, as a guitar with a pick and with the fingers, keep the

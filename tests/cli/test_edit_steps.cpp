@@ -429,7 +429,7 @@ TEST_CASE("Edit steps: each verb with no words after it fails or runs as it alwa
     for (const std::string_view form : stepForms()) {
         verbs.insert(form.substr(0, form.find(' ')));
     }
-    CHECK(verbs.size() == 178);
+    CHECK(verbs.size() == 179);
     CHECK(verbs.contains("track-icon"));
     for (const std::string_view verb : verbs) {
         CAPTURE(verb);

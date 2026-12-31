@@ -124,6 +124,9 @@ struct NoteStrike {
     bool hushed : 1 = false;
     /// Of a pitch change: the whammy bar makes it, which slackens the string.
     bool barred : 1 = false;
+    /// Of a palm mute, how much of the palm is on the string, in percent (core::PalmMute,
+    /// ADR-0523); 0 where it does not say, which is all of it.
+    std::uint8_t palm = 0;
 
     /// Where the pedal of the hi-hat struck is (core::HatPedal), -1 when it does not say.
     [[nodiscard]] constexpr int hatPedal() const noexcept { return pedalled ? staff : -1; }
@@ -134,7 +137,7 @@ struct NoteStrike {
 
     friend bool operator==(const NoteStrike&, const NoteStrike&) = default;
 };
-static_assert(sizeof(NoteStrike) == 10); // events and held notes hold one each
+static_assert(sizeof(NoteStrike) == 12); // events and held notes hold one each
 
 /// A note already struck, as what follows it (its release, its glides) names
 /// it (ADR-0486): the key it was struck on and which strike it was. A key

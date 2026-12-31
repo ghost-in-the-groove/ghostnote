@@ -197,6 +197,9 @@ inline void checkCount(const Context& ctx, std::size_t count, std::string_view w
         failMsg(ctx, std::format("hi-hat pedal ({}, {}) out of range", fx.hatPedal.value,
                                  fx.hatPedal.to));
     }
+    if (!fx.palmMute.isValid()) {
+        failMsg(ctx, std::format("palm mute of {} % out of range", fx.palmMute.percent));
+    }
     failMsg(ctx, "has an unknown enum value");
 }
 
@@ -371,7 +374,9 @@ void checkNonDefaultNoteEffects(const Context& ctx, const NoteEffects& fx) {
         static_cast<unsigned>(!validEnum(fx.sticking, Sticking::Left)) |
         static_cast<unsigned>(!validEnum(fx.dynamic, Dynamic::FFF)) |
         static_cast<unsigned>(!fx.velocity.isValid()) |
-        static_cast<unsigned>(!fx.timing.isValid()) | static_cast<unsigned>(!fx.hatPedal.isValid());
+        static_cast<unsigned>(!fx.timing.isValid()) |
+        static_cast<unsigned>(!fx.hatPedal.isValid()) |
+        static_cast<unsigned>(!fx.palmMute.isValid());
     if (bad != 0U) {
         failNoteEffects(ctx, fx);
     }
@@ -438,7 +443,8 @@ inline void checkNote(const Context& ctx, const Note& note, int strings) {
         static_cast<unsigned>(std::to_underlying(fx.dynamic) ^ std::to_underlying(Dynamic::MF)) |
         static_cast<unsigned>(std::to_underlying(fx.velocity.mode)) |
         static_cast<unsigned>(fx.velocity.value) | static_cast<unsigned>(fx.hatPedal.value ^ -1) |
-        static_cast<unsigned>(fx.hatPedal.to ^ -1) | std::bit_cast<std::uint32_t>(fx.timing);
+        static_cast<unsigned>(fx.hatPedal.to ^ -1) | static_cast<unsigned>(!fx.palmMute.isValid()) |
+        std::bit_cast<std::uint32_t>(fx.timing);
     if (nonDefault != 0U) {
         checkNonDefaultNoteEffects(ctx, fx);
     }

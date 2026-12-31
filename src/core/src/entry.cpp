@@ -2141,6 +2141,18 @@ Entry setHatPedal(const Song& song, const Caret& at, HatPedal pedal) {
     return entry;
 }
 
+Entry setPalmMute(const Song& song, const Caret& at, PalmMute palm) {
+    if (!palm.isValid()) {
+        throw std::invalid_argument("setPalmMute: percent out of range");
+    }
+    const Caret caret = clampCaret(song, at);
+    if (palm && !song.track(caret.track).staff(caret.staff).isFretted()) {
+        return refuse(caret, Refusal::NeedsStrings);
+    }
+    return changeEffects(song, at, std::string(edit_names::kChangeEffect),
+                         [palm](Note& note) { note.effects.palmMute = palm; });
+}
+
 Entry setNoteTiming(const Song& song, const Caret& at, NoteTiming timing) {
     if (!timing.isValid()) {
         throw std::invalid_argument("setNoteTiming: timing out of range");

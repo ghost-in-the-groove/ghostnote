@@ -251,6 +251,8 @@ struct SfzData {
                 region.swLast == slideInDown) &&
                region.offset > 0 && region.trigger != SfzTrigger::Release;
     }
+    /// Some region says what the palm takes from its string (ADR-0523).
+    bool palmed = false;
     /// Whether region `r` opens with the finger dragging the note it leaves.
     [[nodiscard]] bool drags(std::uint32_t r) const noexcept {
         const int key = program.regions[r].swLast;
@@ -484,6 +486,13 @@ struct Voice {
     float lowPass = 1.0f; ///< 1: open
     float filtered = 0.0f;
     float filteredRight = 0.0f;
+    // A part of the palm on its string (ADR-0523), with the damping above: its highs go through
+    // four shelves alike, whose gain falls evenly in dB from the stroke on.
+    float palmPole = 0.0f; ///< 0 for no palm
+    double palm = 1.0;     ///< the gain of each shelf...
+    double palmStep = 1.0; ///< ...which each frame takes this much of
+    std::int64_t rub = 0;  ///< frames until the stroke, under which it does not fall yet
+    std::array<std::array<float, 4>, 2> palmed{}; ///< by side
     // The whammy bar has slackened its string: it is read slower, but dies at its own pace
     // through a pickup that stays as it was.
     bool barred = false;
@@ -639,7 +648,7 @@ public:
             }
             attack = Attack::Auto;
         }
-        const Touch touch = note.touch;
+        const Touch touch = touchOf(note);
         int velocity = note.velocity;
         if (data_->switches[static_cast<std::size_t>(key)]) {
             switch_ = key;
@@ -744,7 +753,8 @@ public:
                       .cc = -1,
                       .chance = played.chance,
                       .varied = played.varied,
-                      .layer = played.layer};
+                      .layer = played.layer,
+                      .palm = played.palm};
             tryStrike();
         }
         if (fretted_ && note.strum) {
@@ -785,7 +795,7 @@ public:
             return 0;
         }
         Played played = onString(
-            note, playing(note.touch, technique, special >= 0 ? special : data_->defaultSwitch));
+            note, playing(touchOf(note), technique, special >= 0 ? special : data_->defaultSwitch));
         played.layer = note.written;
         const Attack stroke = pickStroke(note.attack.type());
         double seconds = 0.0;
@@ -1245,6 +1255,7 @@ private:
         bool varied = true;     ///< false: the first take, with nothing drawn (ADR-0495)
         int layer = 0;          ///< the velocity that chooses its regions, 0 for its own (ADR-0513)
         bool sustained = false; ///< with the sustain pedal down (ADR-0516)
+        std::uint8_t palm = 0;  ///< percent of the palm on an open string, 0 for none (ADR-0523)
 
         // The note as it is let go: it rang until the pedal came up.
         [[nodiscard]] Played pedalUp() const noexcept {
@@ -1367,7 +1378,7 @@ private:
             return false;
         }
         Played played = joinedBy(
-            selector, onString(note, playing(note.touch, libraryTechnique(note), selector)));
+            selector, onString(note, playing(touchOf(note), libraryTechnique(note), selector)));
         played.layer = note.written;
         // A whole slide into a note is of the pick's stroke, but where its regions name the
         // fingers'.
@@ -1569,6 +1580,7 @@ private:
             played.stringController = static_cast<std::int8_t>(data_->stringController);
             played.string = note.string;
         }
+        played.palm = pressesLess(note) ? note.palm : std::uint8_t{0};
         return played;
     }
 
@@ -1579,7 +1591,7 @@ private:
         if (fretted_ && note.artificial) {
             return data_->pinch;
         }
-        if (!fretted_ || note.touch != Touch::Normal || technique != nullptr ||
+        if (!fretted_ || touchOf(note) != Touch::Normal || technique != nullptr ||
             keyswitch != data_->defaultSwitch) {
             return -1;
         }
@@ -1631,10 +1643,22 @@ private:
         return written;
     }
 
+    // A palm mute that presses less than all of it plays the open string, which start() damps by
+    // that much, in a library that says how.
+    [[nodiscard]] bool pressesLess(const NoteStrike& note) const noexcept {
+        return data_->palmed && note.touch == Touch::PalmMute &&
+               core::PalmMute::of(note.palm).partial();
+    }
+    [[nodiscard]] Touch touchOf(const NoteStrike& note) const noexcept {
+        return pressesLess(note) ? Touch::Normal : note.touch;
+    }
+
     // The library's control for the technique of `note`; null when it has none,
     // or the note is plain.
     [[nodiscard]] const SfzTechnique* libraryTechnique(const NoteStrike& note) const noexcept {
-        const core::Technique technique = techniqueOf(note);
+        NoteStrike as = note;
+        as.touch = touchOf(note);
+        const core::Technique technique = techniqueOf(as);
         if (technique == core::Technique::Plain) {
             return nullptr;
         }
@@ -1725,8 +1749,15 @@ private:
             const SfzRegion& region = data_->program.regions[r];
             if (matches(r, region, velocity, played)) {
                 const double decay = decibels(-region.rtDecay * held - softer);
-                if (std::isfinite(decay) && decay > 0.0) {
-                    start(r, note, key, velocity, played, decay, false);
+                if (!std::isfinite(decay) || decay <= 0.0) {
+                    continue;
+                }
+                Voice* const voice = start(r, note, key, velocity, played, decay, false);
+                if (voice != nullptr && voice->palmPole > 0.0f) {
+                    // The finger leaves a string the palm has been on since the stroke: whole,
+                    // its noise would stand alone over what little still rings.
+                    voice->damp *= std::pow(voice->dampCoefficient, held * rate_);
+                    voice->palm *= std::pow(voice->palmStep, held * rate_);
                 }
             }
         }
@@ -2236,6 +2267,17 @@ private:
                 static_cast<float>(1.0 - std::exp(-2.0 * std::numbers::pi * cutoff / rate_));
         }
 
+        if (played.palm > 0 && region.palmed()) {
+            const double part = played.palm / 100.0;
+            const double loss = -region.palmLoss * part;
+            const double damp =
+                -region.palmDamp * part / static_cast<double>(voice.palmed[0].size());
+            voice.dampCoefficient = decibels(loss / rate_);
+            voice.palmStep = decibels(damp / rate_);
+            voice.palmPole = static_cast<float>(
+                1.0 - std::exp(-2.0 * std::numbers::pi * region.palmDampFrequency / rate_));
+        }
+
         // The envelope, in frames.
         const auto framesOf = [this](double seconds) {
             return static_cast<std::int64_t>(std::llround(std::max(seconds, 0.0) * rate_));
@@ -2260,6 +2302,7 @@ private:
             voice.position = std::max(voice.position - early * voice.step, 0.0);
             voice.wait = lead_ - std::llround(early);
             voice.holdFrames += std::llround(early);
+            voice.rub = voice.palmPole > 0.0f ? std::llround(early) : 0;
         }
         voice.stageLeft = framesOf(delay);
         voice.stage = voice.stageLeft > 0 ? Stage::Delay : Stage::Attack;
@@ -2451,6 +2494,16 @@ private:
         return out;
     }
 
+    // What the palm has left of a frame's highs by now.
+    [[nodiscard]] static float underPalm(Voice& voice, float value, std::size_t side) noexcept {
+        const auto left = static_cast<float>(voice.palm);
+        for (float& low : voice.palmed[side]) {
+            low += voice.palmPole * (value - low);
+            value = low + left * (value - low);
+        }
+        return value;
+    }
+
     // The resonance of the pickup went down with the sample, read slower: takes it off where it
     // is by now and puts it back where it was. The string is as much slower under it, too.
     void holdPickup(Voice& voice) const noexcept {
@@ -2510,7 +2563,8 @@ private:
     static bool settled(const Voice& voice) noexcept {
         return voice.stage > Stage::Attack && voice.glide <= 0 && !(voice.lowPass < 1.0f) &&
                voice.dampCoefficient == 1.0 && voice.fadeStep == 0.0f && voice.joinPhase >= 1.0 &&
-               voice.fallStep == 0.0 && voice.gainFrames == 0 && !voice.barred;
+               voice.fallStep == 0.0 && voice.gainFrames == 0 && !voice.barred &&
+               voice.palmPole == 0.0f;
     }
 
     // The microphones a fader moved: what is struck from now on is as loud as
@@ -2774,6 +2828,12 @@ private:
                     other = voice.filteredRight;
                 }
             }
+            if (voice.palmPole > 0.0f) [[unlikely]] {
+                value = underPalm(voice, value, 0);
+                if constexpr (Stereo && Sides) {
+                    other = underPalm(voice, other, 1);
+                }
+            }
             if constexpr (!Sides) {
                 other = value;
             }
@@ -2782,7 +2842,12 @@ private:
                 return;
             }
             add(n, value, other);
-            voice.damp *= voice.dampCoefficient;
+            if (voice.rub > 0) [[unlikely]] {
+                --voice.rub;
+            } else {
+                voice.damp *= voice.dampCoefficient;
+                voice.palm *= voice.palmStep;
+            }
             if (voice.glide > 0) {
                 voice.step = clampStep(voice.step * voice.stepFactor);
                 if (--voice.glide == 0) {
@@ -3426,6 +3491,7 @@ finishBank(std::shared_ptr<SfzData> data, SfzProgram kept,
     data->stringController = labelled("StringNumber");
     data->strokeController = labelled("Stroke");
     data->hatController = labelled("HiHatPedal");
+    data->palmed = std::ranges::any_of(kept.regions, &SfzRegion::palmed);
     if (data->shelf) {
         data->standIns = standInsOf(kept, data->defaultSwitch, data->hatController);
     }

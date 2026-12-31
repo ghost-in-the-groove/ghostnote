@@ -118,6 +118,7 @@ NoteStrike strikeOf(const PlayedNote& note) noexcept {
     strike.slideOut = note.slideOut;
     strike.artificial = note.artificial;
     strike.written = note.written;
+    strike.palm = note.palm;
     strike.sustained = note.sustained;
     if (note.hatPedal >= 0) {
         strike.setHatPedal(note.hatPedal);
@@ -434,6 +435,7 @@ struct Articulation {
     int key = 60;
     int velocity = 80;
     Touch touch = Touch::Normal;
+    std::uint8_t palm = 0; // of a palm mute, in percent (ADR-0523)
     bool staccato = false;
     bool staccatissimo = false; // ADR-0094
     bool tenuto = false;        // with staccato, portato (ADR-0088)
@@ -1009,6 +1011,7 @@ Articulation articulationOf(const core::Song& song, const core::PlayedStrokes& s
         result.touch = Touch::Harmonic;
     } else if (effects.palmMute) {
         result.touch = Touch::PalmMute;
+        result.palm = effects.palmMute.percent;
     }
     return result;
 }
@@ -1680,7 +1683,8 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             // Every attack below points at the written note (ADR-0211).
             PlayedNote attack{.track = static_cast<std::uint32_t>(note.track),
                               .staff = static_cast<std::uint32_t>(note.staff),
-                              .voice = static_cast<std::uint16_t>(note.voice),
+                              .voice = static_cast<std::uint8_t>(note.voice),
+                              .palm = articulation.palm,
                               .pass = static_cast<std::uint32_t>(k),
                               .measure = static_cast<std::uint32_t>(articulation.measure),
                               .beat = note.beat,
@@ -2438,6 +2442,7 @@ std::vector<core::PerformedNote> Sequence::performance() const {
             {.start = note.start,
              .end = note.end,
              .track = note.track,
+             .palm = note.palm,
              .key = static_cast<std::uint8_t>(note.key),
              .velocity = static_cast<std::uint8_t>(note.velocity),
              .string =

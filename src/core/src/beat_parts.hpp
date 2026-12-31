@@ -61,7 +61,7 @@ void eachMember(NoteEffects& to, const NoteEffects& from, const Visit& visit) {
     visit(kStruck, to.slideIn, slideIn);
     visit(kEnding, to.slideOut, slideOut);
     visit(kLasting, to.vibrato, vibrato);
-    to.palmMute = flag(kLasting, to.palmMute, palmMute);
+    visit(kLasting, to.palmMute, palmMute);
     to.deadNote = flag(kLasting, to.deadNote, deadNote);
     to.ghost = flag(kLasting, to.ghost, ghost);
     to.letRing = flag(kLasting, to.letRing, letRing); // "let ring" runs over the beats it is on

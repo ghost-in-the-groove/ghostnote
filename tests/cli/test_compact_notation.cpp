@@ -140,6 +140,15 @@ TEST_CASE("Compact notation: a measure in the terms of the edit steps", "[cli][r
         R"(4 6:0/pm[chord="E5"] 8*3:2 5:0 5:2/h 4:0 4 3:2/b=bend:200/v[cresc] r[fermata=normal])");
     CHECK(parseMeasureText(song, {.track = 0, .staff = 0, .measure = 0}, text) == measure);
 
+    // Part of the palm on the string.
+    measure.voices[0].beats[0].notes[0].effects.palmMute = PalmMute::of(70);
+    song.track(0).staff(0).measure(0) = measure;
+    const std::string part = measureText(song, {.track = 0, .staff = 0, .measure = 0});
+    CHECK(part.starts_with("4 6:0/pm=70["));
+    CHECK(parseMeasureText(song, {.track = 0, .staff = 0, .measure = 0}, part) == measure);
+    CHECK(syntaxErrorOf(song, "write 0 0 4 6:0/pm=0").has_value());
+    CHECK(syntaxErrorOf(song, "write 0 0 4 6:0/pm=101").has_value());
+
     // A chord, a dynamic held to the next one, a note louder than the rest.
     Measure chords;
     Beat strum = beatOf(kEighth, {fretted(song, 6, 3), fretted(song, 5, 2), fretted(song, 4, 0)});

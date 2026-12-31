@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <format>
 #include <optional>
 #include <string>
 #include <utility>
@@ -253,6 +254,9 @@ void TechniqueRows::column(const ColumnTechniques& marks, const MarkPlace& place
     const MarkVoices& voices = marks.voices;
     if (marks.palmMute) {
         extend(palmMute_, place.of(voices.palmMute));
+        palmMute_.palm = palmMute_.palm ? palmMute_.palm : marks.palmMute;
+        palmMute_.lastPalm = marks.palmMute;
+        palmMute_.partial = palmMute_.partial || marks.palmMute.partial();
     } else {
         closePalmMute(false, place.end);
     }
@@ -563,7 +567,8 @@ void TechniqueRows::whammy(const core::BendCurve& curve, const MarkPlace& place)
 
 // "P.M." once along the line, before the first muted note, and again after a
 // measure without any; then a bar, or dashes, over the muted notes. A sleeve
-// needs nothing over them: its "P.M." is right over the first one.
+// needs nothing over them: its "P.M." is right over the first one. Notes that have less
+// than all of the palm on say how much, or from how much to how much (ADR-0523).
 void TechniqueRows::closePalmMute(bool cut, double end) {
     if (!palmMute_.open) {
         return;
@@ -576,8 +581,13 @@ void TechniqueRows::closePalmMute(bool cut, double end) {
     const double to = cut ? std::max(run.last, end) : run.last + kPalmMuteReach;
     const bool sleeve = drawings_.palmMute == PalmMuteDrawing::Sleeve;
     double left = from;
-    if (!named_ || run.measure > namedUntil_ + 1) {
-        const double width = textWidth("P.M.", kPalmMuteSize, TextFace::Bold);
+    if (!named_ || run.partial || run.measure > namedUntil_ + 1) {
+        const std::string label =
+            !run.partial ? std::string("P.M.")
+            : run.palm == run.lastPalm
+                ? std::format("P.M. {} %", run.palm.percent)
+                : std::format("P.M. {}\u2013{} %", run.palm.percent, run.lastPalm.percent);
+        const double width = textWidth(label, kPalmMuteSize, TextFace::Bold);
         if (sleeve) { // which is on the string: the label is over its first note
             left = std::max(0.0, std::min(from, end - width));
             from = left + width;
@@ -585,10 +595,10 @@ void TechniqueRows::closePalmMute(bool cut, double end) {
             left = std::max(0.0, from - width - kPalmMuteLabelGap);
             from = std::max(from, left + width + kPalmMuteLabelGap);
         }
-        text(Row::PalmMute, "P.M.", {left, -kPalmMuteBaseline}, kPalmMuteSize, place,
+        text(Row::PalmMute, label, {left, -kPalmMuteBaseline}, kPalmMuteSize, place,
              TextAlign::Left);
     }
-    named_ = true;
+    named_ = !run.partial; // the next says how much it has, if only all of it
     namedUntil_ = run.lastMeasure;
     if (sleeve) {
         if (left < from) {

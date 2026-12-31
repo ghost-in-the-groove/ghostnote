@@ -145,7 +145,8 @@ std::vector<RollChord> chordsOf(const audio::Sequence& sequence, const core::Son
 
 bool has(const core::Beat& beat, TechniqueRun::Kind kind) {
     return std::ranges::any_of(beat.notes, [kind](const core::Note& note) {
-        return kind == TechniqueRun::Kind::PalmMute ? note.effects.palmMute : note.effects.letRing;
+        return kind == TechniqueRun::Kind::PalmMute ? bool{note.effects.palmMute}
+                                                    : note.effects.letRing;
     });
 }
 
@@ -280,7 +281,7 @@ std::vector<core::RollNoteRef> rollNotesBetween(const audio::Sequence& sequence,
                 const core::NoteEffects& effects = played.beat->notes[index].effects;
                 if (effects.tiedFromPrevious ||
                     (only != nullptr &&
-                     !(*only == TechniqueRun::Kind::PalmMute ? effects.palmMute
+                     !(*only == TechniqueRun::Kind::PalmMute ? bool{effects.palmMute}
                                                              : effects.letRing))) {
                     continue;
                 }

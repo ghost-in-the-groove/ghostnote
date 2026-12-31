@@ -99,6 +99,10 @@ Beats beatsFor(Symbol symbol, std::string_view form, SymbolPlayer player) {
     case Symbol::Slur:
         return many({5, 7}, 0, 0);
     case Symbol::PalmMute:
+        if (isPalmRamp(symbol, form)) {
+            return Beats{.beats = std::vector<Beat>(4, beat({5}, NoteValue::Eighth)), .last = 3};
+        }
+        return many({5, 7}, 0, 1);
     case Symbol::LetRing:
     case Symbol::Crescendo:
     case Symbol::Diminuendo:
@@ -301,6 +305,14 @@ core::Song panelSong(Symbol symbol, std::string_view form, int amount, SymbolPla
             }
         }
         song.track(0).staff(0).measure(shown - 1).voices[0].beats = std::move(before);
+    }
+    if (isPalmRamp(symbol, form)) {
+        std::vector<core::Caret> over;
+        for (caret.beat = made.first; caret.beat <= made.last; ++caret.beat) {
+            over.push_back(caret);
+        }
+        run(rampedPalm(song, over, form));
+        return song;
     }
     for (caret.beat = made.first; caret.beat <= made.last; ++caret.beat) {
         if (drums && !measure) {

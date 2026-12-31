@@ -118,6 +118,7 @@ inline constexpr auto kLossPhrases = std::to_array<std::string_view>({
     "harmonics dropped",
     "hi-hat openings dropped",
     "how long strums take dropped",
+    "how much of the palm is on dropped",
     "instrument changes dropped",
     "invalid backing track enabled flag ignored",
     "invalid backing track frame padding ignored",

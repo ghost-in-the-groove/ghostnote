@@ -62,6 +62,11 @@ using PlaceTest = std::function<bool(const Song&, const Caret&)>;
 [[nodiscard]] Entry editPlaces(const Song& song, std::span<const Caret> places,
                                const PlaceEdit& make);
 
+/// The palm goes from `from` on the first beat of `places` to `to` on the last, evenly from
+/// one beat to the next (setPalmMute(), ADR-0523), as one undo step.
+[[nodiscard]] Entry rampPalmMute(const Song& song, std::span<const Caret> places, PalmMute from,
+                                 PalmMute to);
+
 /// What togglePlaces() did, or was refused.
 struct PlaceToggle {
     Entry entry{};

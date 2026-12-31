@@ -823,6 +823,7 @@ struct NoteEdge {
     std::uint8_t technique = 0; // a core::Technique of an attack (ADR-0445)
     std::int64_t end = 0;       // where the note of an attack ends, 0 as it is played
     int hatPedal = -1;          // controller 4 at an attack, -1 to leave it; its value with no key
+    std::uint8_t palm = 0;      // of a palm mute, in percent (ADR-0523)
 };
 
 // ---- Techniques as keyswitches or programs (ADR-0445) ---------------------------
@@ -869,6 +870,10 @@ std::array<int, core::kTechniqueCount> techniquePrograms(const core::Instrument&
 // that choose a sound when a note starts (General MIDI's do); a track on one
 // channel changes it between the attacks of a chord as the notes come, never
 // reordering them. Nothing is written for a track whose notes have none.
+//
+// How much of the palm is on a string (ADR-0523) is the value of the library's own
+// controller for a palm mute. With no such controller it is that of 21 besides, for
+// a track with one that presses less than all of it (`palms`).
 class Articulator {
 public:
     // A program in force from a tick on: the instrument's, then the song's sound changes.
@@ -878,8 +883,10 @@ public:
     };
 
     Articulator(const core::TrackTechniques* table, std::array<int, core::kTechniqueCount> programs,
-                std::vector<Base> base, std::size_t channels, std::int64_t length)
+                std::vector<Base> base, std::size_t channels, std::int64_t length, bool palms)
         : table_(table), programs_(programs), base_(std::move(base)), length_(length) {
+        level_.assign(channels, std::array<std::uint8_t, core::kMidiValues>{});
+        palms_ = palms && (table == nullptr || table->of(core::Technique::PalmMute).cc < 0);
         if (table_ != nullptr) {
             const int plain = table_->of(core::Technique::Plain).keyswitch;
             channelKey_.assign(channels, plain);
@@ -891,7 +898,6 @@ public:
                     controllers_.push_back(cc);
                 }
             }
-            level_.assign(channels, std::array<std::uint8_t, core::kMidiValues>{});
         } else {
             current_.assign(channels, -1);
         }
@@ -911,9 +917,17 @@ public:
     // Writes what a note of `technique` struck at `tick` on `channelNumber`, the
     // `index`-th channel of its track, needs.
     void before(MidiTrack& out, std::int64_t tick, int channelNumber, std::size_t index,
-                std::uint8_t technique) {
+                std::uint8_t technique, std::uint8_t palm) {
+        const int pressed =
+            static_cast<core::Technique>(technique) == core::Technique::PalmMute
+                ? (palm == 0 ? core::PalmMute(true) : core::PalmMute::of(palm)).controller()
+                : 0;
+        if (palms_) {
+            control(out, tick, channelNumber, index, detail::kPalmController, pressed);
+        }
         if (table_ != nullptr) {
-            keyed(out, tick, channelNumber, index, static_cast<core::Technique>(technique));
+            keyed(out, tick, channelNumber, index, static_cast<core::Technique>(technique),
+                  pressed);
         } else {
             programmed(out, tick, channelNumber, index, static_cast<core::Technique>(technique));
         }
@@ -927,7 +941,7 @@ private:
     };
 
     void keyed(MidiTrack& out, std::int64_t tick, int channelNumber, std::size_t index,
-               core::Technique technique) {
+               core::Technique technique, int pressed) {
         if (!table_->carries(technique)) {
             technique = core::Technique::Plain;
         }
@@ -949,13 +963,20 @@ private:
             allKey_ = key;
         }
         for (const int cc : controllers_) {
-            const auto wanted = static_cast<std::uint8_t>(
-                technique != core::Technique::Plain && control.cc == cc ? core::kMidiMax : 0);
-            std::uint8_t& level = level_[index][static_cast<std::size_t>(cc)];
-            if (level != wanted) {
-                out.events.push_back(channel(tick, detail::kController, channelNumber, cc, wanted));
-                level = wanted;
-            }
+            this->control(out, tick, channelNumber, index, cc,
+                          technique == core::Technique::Plain || control.cc != cc ? 0
+                          : technique == core::Technique::PalmMute                ? pressed
+                                                                                  : core::kMidiMax);
+        }
+    }
+
+    // Puts controller `cc` at `wanted` on the channel, unless it is there.
+    void control(MidiTrack& out, std::int64_t tick, int channelNumber, std::size_t index, int cc,
+                 int wanted) {
+        std::uint8_t& level = level_[index][static_cast<std::size_t>(cc)];
+        if (level != wanted) {
+            out.events.push_back(channel(tick, detail::kController, channelNumber, cc, wanted));
+            level = static_cast<std::uint8_t>(wanted);
         }
     }
 
@@ -980,6 +1001,7 @@ private:
     std::array<int, core::kTechniqueCount> programs_;
     std::vector<Base> base_;
     std::int64_t length_;
+    bool palms_ = false; // whether controller 21 says how much of the palm is on
     // Keyswitches: the last one written on each channel and on any, those still
     // held, and the controllers the table uses with their value on each channel.
     std::vector<int> channelKey_;
@@ -1041,7 +1063,7 @@ void emitEdges(MidiTrack& track, int channelNumber, std::vector<NoteEdge>& edges
                 continue;
             }
             if (articulator != nullptr) {
-                articulator->before(track, edge.tick, channelNumber, 0, edge.technique);
+                articulator->before(track, edge.tick, channelNumber, 0, edge.technique, edge.palm);
             }
             if (!atOnce || endsAt[key] != edge.end) {
                 release(edge.tick, edge.key);
@@ -1173,7 +1195,8 @@ void addPlayedNotes(MidiTrack& track, int channelNumber,
                           : core::drumOnPedal(note.key) ? core::hatPedalOf(int{note.key})
                                                         : -1;
         edges.push_back({start, true, note.key, note.velocity,
-                         static_cast<std::uint8_t>(note.touch()), 0, pedal});
+                         static_cast<std::uint8_t>(note.touch()), 0, pedal,
+                         static_cast<std::uint8_t>(note.palm)});
         edges.push_back({end, false, note.key, 0});
         if (hatPedal) {
             addPedalMove(edges, start, end, note.hatPedal(), note.hatPedalTo());
@@ -1500,6 +1523,7 @@ struct StringEdge {
     std::int8_t order; // at one tick: note-offs, then bends, then note-ons
     std::uint8_t string;
     std::uint8_t technique = 0; // a core::Technique of a note-on (ADR-0445)
+    std::uint8_t palm = 0;      // of a palm mute, in percent (ADR-0523)
 };
 constexpr std::int8_t kStringOff = 0;
 constexpr std::int8_t kStringBend = 1;
@@ -1541,7 +1565,7 @@ void emitStringEdges(MidiTrack& out, std::span<const int> channels, std::vector<
         int& count = strung[edge.string].sounding[static_cast<std::size_t>(edge.key)];
         if (edge.order == kStringOn) {
             if (articulator != nullptr) {
-                articulator->before(out, edge.tick, c, edge.string, edge.technique);
+                articulator->before(out, edge.tick, c, edge.string, edge.technique, edge.palm);
             }
             if (count > 0) {
                 out.events.push_back(channel(edge.tick, detail::kNoteOff, c, edge.key, 64));
@@ -1889,7 +1913,8 @@ PlayedStrings planPlayedStrings(const Song& song, std::size_t t, std::size_t str
             setBend(attack, 0.0);
             const auto key = static_cast<std::int8_t>(note.key);
             plan.edges.push_back({attack, note.velocity, key, kStringOn, string,
-                                  static_cast<std::uint8_t>(note.touch())});
+                                  static_cast<std::uint8_t>(note.touch()),
+                                  static_cast<std::uint8_t>(note.palm)});
             plan.edges.push_back({endTick[i], 0, key, kStringOff, string});
             plan.endTick = std::max(plan.endTick, endTick[i]);
             // The voice's line: from `from` at `start` to `to` at `end`, as straight
@@ -2126,17 +2151,27 @@ ExportResult writeMidi(const Song& song, const MidiOptions& options,
                                               : programs[i] >= 0;
                 possible = possible || carried[i];
             }
+            const std::span<const std::uint32_t> trackNotes =
+                std::span(performedBy)
+                    .subspan(performedFirst[t], performedFirst[t + 1] - performedFirst[t]);
+            // A palm that presses less has its controller whatever the sound is.
+            const bool palms = std::ranges::any_of(trackNotes, [&](std::uint32_t index) {
+                const core::PerformedNote& note = (*performance)[index];
+                return note.touch() == core::Technique::PalmMute &&
+                       core::PalmMute::of(static_cast<int>(note.palm)).partial();
+            });
+            if (palms) {
+                carried[static_cast<std::size_t>(core::Technique::PalmMute)] = true;
+                possible = true;
+            }
             // Written only for a track with a note that has a technique it can write.
             if (possible) {
-                const std::span<const std::uint32_t> trackNotes =
-                    std::span(performedBy)
-                        .subspan(performedFirst[t], performedFirst[t + 1] - performedFirst[t]);
                 if (std::ranges::any_of(trackNotes, [&](std::uint32_t index) {
                         return carried[static_cast<std::size_t>((*performance)[index].touch())];
                     })) {
                     articulator.emplace(
                         table, programs, programTimeline(song, t, program, played, timing),
-                        mine.size(), std::max<std::int64_t>(1, timing.division / 16));
+                        mine.size(), std::max<std::int64_t>(1, timing.division / 16), palms);
                 }
             }
         }

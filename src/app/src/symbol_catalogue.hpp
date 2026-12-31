@@ -157,6 +157,12 @@ struct SymbolSet {
 [[nodiscard]] SymbolPlayer symbolPlayer(const core::Track& track);
 /// `source` in the language of the window.
 [[nodiscard]] QString symbolText(const char* source);
+
+/// Whether the form is a palm mute that goes off the strings, or onto them, over
+/// several notes (ADR-0523): rampedPalm() puts it on all of them at once.
+[[nodiscard]] bool isPalmRamp(Symbol symbol, std::string_view form) noexcept;
+[[nodiscard]] core::Entry rampedPalm(const core::Song& song, std::span<const core::Caret> places,
+                                     std::string_view form);
 /// The symbols drawn as `kind` on the score, those that take one another's
 /// place together: what the menu of such a mark offers.
 [[nodiscard]] std::vector<std::vector<Symbol>> symbolsOf(notation::SymbolKind kind);

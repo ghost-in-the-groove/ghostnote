@@ -33,6 +33,7 @@ using ghostnote::core::HarmonicKind;
 using ghostnote::core::Instrument;
 using ghostnote::core::Note;
 using ghostnote::core::NoteValue;
+using ghostnote::core::PalmMute;
 using ghostnote::core::Pitch;
 using ghostnote::core::SlideIn;
 using ghostnote::core::SlideOut;
@@ -906,6 +907,23 @@ TEST_CASE("Standard notation: a breath mark over the staff and a caesura through
     CHECK(cut.origin.y - cutBox.southWest.y > 0.0);
     // The beats after them moved right to make room.
     CHECK(heads[1].origin.x - heads[0].origin.x > plainHeads[1].origin.x - plainHeads[0].origin.x);
+}
+
+TEST_CASE("Tablature layout: a palm mute says how much of the palm is on when not all",
+          "[notation][tab]") {
+    const auto labels = [](const std::vector<int>& percents) {
+        std::vector<Beat> beats;
+        for (const int percent : percents) {
+            Note note = fretted(6, 0);
+            note.effects.palmMute = PalmMute::of(percent);
+            beats.push_back(beatOf({note}, NoteValue::Quarter));
+        }
+        return contents(texts(tab(guitar({beats})), Role::PalmMute));
+    };
+    CHECK(labels({100, 100, 0, 100}) == std::vector<std::string>{"P.M."});
+    CHECK(labels({70, 70, 70, 0}) == std::vector<std::string>{"P.M. 70 %"});
+    CHECK(labels({100, 67, 33, 0}) == std::vector<std::string>{"P.M. 100\u201333 %"});
+    CHECK(labels({50, 0, 100, 100}) == std::vector<std::string>{"P.M. 50 %", "P.M."});
 }
 
 TEST_CASE("Tablature layout: techniques go above the notation without tablature",

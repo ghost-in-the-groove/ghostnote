@@ -1336,6 +1336,9 @@ private:
         enumIfNot("slideOut", fx.slideOut, SlideOut::None);
         enumIfNot("vibrato", fx.vibrato, Vibrato::None);
         flag("palmMute", fx.palmMute);
+        if (fx.palmMute.partial()) {
+            integer("palmMutePercent", fx.palmMute.percent);
+        }
         flag("deadNote", fx.deadNote);
         flag("ghost", fx.ghost);
         flag("letRing", fx.letRing);
@@ -3677,7 +3680,14 @@ private:
             const std::string_view key = keyOf(keyVal);
             yyjson_val* val = yyjson_obj_iter_get_val(keyVal);
             if (key == "palmMute") {
-                fx.palmMute = boolValue(val, "palmMute");
+                // Its percent, when it says one, may have come before.
+                fx.palmMute = !boolValue(val, "palmMute") ? core::PalmMute{}
+                              : fx.palmMute               ? fx.palmMute
+                                                          : core::PalmMute(true);
+            } else if (key == "palmMutePercent") {
+                Scope scope(*this, "palmMutePercent");
+                fx.palmMute = core::PalmMute::of(
+                    static_cast<int>(integerValue(val, 1, core::PalmMute::kWhole)));
             } else if (key == "legatoFromPrevious") {
                 fx.legatoFromPrevious = boolValue(val, "legatoFromPrevious");
             } else if (key == "tiedFromPrevious") {

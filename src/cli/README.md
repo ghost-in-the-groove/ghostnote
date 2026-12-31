@@ -373,6 +373,7 @@ A note's marks follow it after `/`, a beat's in brackets:
 | | | `pizz=pizzicato` `buzz` | plucked or bowed, buzz roll |
 | `v` `vw` | vibrato, wide | `cresc` `dim` | hairpins |
 | `pm` `x` `g` `lr` | palm mute, dead, ghost, let ring | `fermata=long` | fermata |
+| `pm=70` | a palm mute with that per cent of the palm on, 1 to 100 | | |
 | `st` `sti` `ten` `ac` `mc` | articulations | `slur` | slur |
 | `turn`, `mordent`... | ornaments | `ottava=8va` | ottava |
 | `tr=2:16` | trill | `pedal=down` | sustain pedal |
@@ -1067,7 +1068,8 @@ lane's piece only. `effect
 <tie|legato|slide|bend|vibrato|palm-mute|dead-note|let-ring|harmonic|ghost|accent|staccato|tenuto|staccatissimo>`
 toggles a note effect on the caret's notes (ADR-0037): `tenuto` with
 `staccato` is portato (ADR-0088), and `staccatissimo` takes the place of a
-staccato (ADR-0094).
+staccato (ADR-0094). `palm-mute <1..100|none>` says what per cent of the palm is
+on them (ADR-0523).
 `bend <none|bend|release|pre-bend|pre-release> [cents]` sets a bend on them
 (ADR-0055), `release` a bend and its release, `pre-release` a pre-bend and its
 release, up by

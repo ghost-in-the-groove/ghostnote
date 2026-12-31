@@ -3087,6 +3087,20 @@ Entry hatPedalStep(const Song& song, const EditSession& session, const Step& ste
     return setHatPedal(song, session.caret(), pedal);
 }
 
+// palm-mute <1..100|none>: how much of the palm is on the caret's notes
+Entry palmMuteStep(const Song& song, const EditSession& session, const Step& step) {
+    PalmMute palm;
+    if (step.word(1) != "none") {
+        const int percent = step.number<int>(1);
+        if (percent < 1 || percent > PalmMute::kWhole) {
+            throw StepSyntaxError(
+                std::format("palm-mute: 1 to {} %, not {}", PalmMute::kWhole, percent));
+        }
+        palm = PalmMute::of(percent);
+    }
+    return setPalmMute(song, session.caret(), palm);
+}
+
 // pick <down|up|none>
 Entry pickStep(const Song& song, const EditSession& session, const Step& step) {
     return setBeatEffect(song, session.caret(), &BeatEffects::pickStroke,
@@ -4294,6 +4308,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Techniques,
      .forms = {"hat-pedal <0..127|none> [0..127]"},
      .run = &hatPedalStep},
+    {.verb = "palm-mute",
+     .section = Section::Techniques,
+     .forms = {"palm-mute <1..100|none>"},
+     .run = &palmMuteStep},
     {.verb = "bowing",
      .section = Section::Techniques,
      .forms = {"bowing <pizzicato|arco|none>"},

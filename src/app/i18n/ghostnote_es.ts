@@ -4600,6 +4600,58 @@
         <translation>La palanca hace ondular un poco la nota.</translation>
     </message>
     <message>
+        <source>Palm mute 75 %</source>
+        <translation>Palm mute al 75 %</translation>
+    </message>
+    <message>
+        <source>The palm presses less: it rings a little.</source>
+        <translation>La palma aprieta menos: resuena un poco.</translation>
+    </message>
+    <message>
+        <source>pm muffled half light chug</source>
+        <translation>pm p.m. palma medio ligero a medias porcentaje mutear muteado</translation>
+    </message>
+    <message>
+        <source>Palm mute 50 %</source>
+        <translation>Palm mute al 50 %</translation>
+    </message>
+    <message>
+        <source>Half of the palm: between muffled and open.</source>
+        <translation>Media palma: entre apagado y abierto.</translation>
+    </message>
+    <message>
+        <source>Palm mute 25 %</source>
+        <translation>Palm mute al 25 %</translation>
+    </message>
+    <message>
+        <source>The palm hardly touches: nearly open.</source>
+        <translation>La palma apenas toca: casi abierto.</translation>
+    </message>
+    <message>
+        <source>Palm mute that opens</source>
+        <translation>Palm mute que se abre</translation>
+    </message>
+    <message>
+        <source>Over the notes chosen: all of the palm on the first, none on the last.</source>
+        <translation>Sobre las notas elegidas: toda la palma en la primera y nada en la última.</translation>
+    </message>
+    <message>
+        <source>pm gradual lift release chug</source>
+        <translation>pm p.m. palma gradual abrir abriendo soltar levantar poco a poco</translation>
+    </message>
+    <message>
+        <source>Palm mute that closes</source>
+        <translation>Palm mute que se cierra</translation>
+    </message>
+    <message>
+        <source>Over the notes chosen: none of the palm on the first, all on the last.</source>
+        <translation>Sobre las notas elegidas: nada de palma en la primera y toda en la última.</translation>
+    </message>
+    <message>
+        <source>pm gradual press chug</source>
+        <translation>pm p.m. palma gradual cerrar cerrando apoyar poco a poco</translation>
+    </message>
+    <message>
         <source>Wah closed</source>
         <translation>Wah cerrado</translation>
     </message>
@@ -24771,6 +24823,10 @@
         <translation>duración de los rasgueos descartada</translation>
     </message>
     <message>
+        <source>how much of the palm is on dropped</source>
+        <translation>porcentaje de palma descartado</translation>
+    </message>
+    <message>
         <source>instrument changes dropped</source>
         <translation>cambios de instrumento descartados</translation>
     </message>
@@ -29987,6 +30043,10 @@
     <message>
         <source>No note</source>
         <translation>Sin nota</translation>
+    </message>
+    <message>
+        <source>It goes over several notes: choose them first.</source>
+        <translation>Se reparte entre varias notas: elígelas antes.</translation>
     </message>
     <message>
         <source>“%1” added.</source>

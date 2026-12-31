@@ -360,6 +360,7 @@ std::vector<Example> examples() {
         {.step = "slide-in from-below"},
         {.step = "slide-out downwards"},
         {.step = "vibrato wide"},
+        {.step = "palm-mute 70"},
         {.step = "accent marcato"},
         {.step = "trill on"},
         {.step = "ornament turn"},

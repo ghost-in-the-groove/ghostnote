@@ -293,6 +293,81 @@ TEST_CASE("SFZ: a string slackened by the whammy bar dies at its own pace", "[au
           4.0 * levelOf(std::span(still).subspan(24000, 4800)));
 }
 
+TEST_CASE("SFZ: part of the palm damps the open string, all of it plays the mute", "[audio][sfz]") {
+    const std::string head = "<control> label_cc21=Palm Mute\n<global> pitch_keycenter=69\n";
+    const std::string muted = "<region> sample=muted locc21=32 hicc21=127\n";
+    const std::string open = "<region> sample=open locc21=0 hicc21=31";
+    const std::string palm = " palm_loss=20 palm_damp=200 palm_damp_freq=400";
+    const auto bankWith = [&](std::string_view opcodes, double hz) {
+        return barBank(head + open + std::string(opcodes) + "\n" + muted,
+                       {{"open", sineOf(hz, 2.0, false)}, {"muted", sineOf(hz, 2.0, true)}});
+    };
+    const auto played = [](const audio::SfzBank& bank, audio::Touch touch, int percent,
+                           std::size_t block = 512) {
+        const auto sound = bank.sound(kBarGuitar, 48000);
+        audio::NoteStrike note(69, 127, touch, 1, audio::Attack::Auto, 0, 7);
+        note.palm = static_cast<std::uint8_t>(percent);
+        sound->noteOn(note);
+        std::vector<float> out(19200);
+        for (std::size_t from = 0; from < out.size(); from += block) {
+            sound->render(std::span(out).subspan(from, std::min(block, out.size() - from)));
+        }
+        return out;
+    };
+    const auto levelAt = [](const std::vector<float>& out, std::size_t at) {
+        return 20.0 * std::log10(levelOf(std::span(out).subspan(at, 960)));
+    };
+    using audio::Touch;
+    for (const double hz : {100.0, 4000.0}) {
+        CAPTURE(hz);
+        const auto told = bankWith(palm, hz);
+        const auto plain = bankWith("", hz);
+        // What is written today sounds as it did: the numbers are only for a part of the palm.
+        CHECK(played(*told, Touch::Normal, 0) == played(*plain, Touch::Normal, 0));
+        CHECK(played(*told, Touch::PalmMute, 0) == played(*plain, Touch::PalmMute, 0));
+        CHECK(played(*told, Touch::PalmMute, 100) == played(*plain, Touch::PalmMute, 0));
+        CHECK(played(*plain, Touch::PalmMute, 50) == played(*plain, Touch::PalmMute, 0));
+
+        const auto open0 = played(*told, Touch::Normal, 0);
+        const auto half = played(*told, Touch::PalmMute, 50);
+        CHECK(played(*told, Touch::PalmMute, 50, 77) == half); // whatever the blocks
+        // Half of 20 dB a second for the whole string, and of 200 for its highs. The lows are
+        // under the shelves, and lose a little of those too.
+        const double fell = levelAt(half, 9600) - levelAt(open0, 9600);
+        CHECK(fell < (hz > 1000.0 ? -20.0 : -2.0));
+        CHECK(fell > (hz > 1000.0 ? -24.0 : -4.0));
+        // The more of it, the less is left.
+        CHECK(levelAt(played(*told, Touch::PalmMute, 25), 9600) > levelAt(half, 9600));
+        CHECK(levelAt(played(*told, Touch::PalmMute, 75), 9600) < levelAt(half, 9600));
+    }
+}
+
+TEST_CASE("SFZ: the finger leaves a string under the palm as faint as the string is",
+          "[audio][sfz]") {
+    const std::string palm = " palm_loss=20 palm_damp=200 palm_damp_freq=400";
+    const auto bank =
+        barBank("<global> pitch_keycenter=69\n<region> sample=string loop_mode=one_shot" + palm +
+                    "\n<region> sample=finger trigger=release" + palm + "\n",
+                {{"string", sineOf(100.0, 0.05, true)}, {"finger", sineOf(4000.0, 0.5, false)}});
+    const auto finger = [&](int percent, std::size_t heldFrames) {
+        const auto sound = bank->sound(kBarGuitar, 48000);
+        audio::NoteStrike note(69, 127, percent > 0 ? audio::Touch::PalmMute : audio::Touch::Normal,
+                               1, audio::Attack::Auto, 0, 7);
+        note.palm = static_cast<std::uint8_t>(percent);
+        sound->noteOn(note);
+        std::vector<float> out(heldFrames);
+        sound->render(out);
+        sound->noteOff(note);
+        out.assign(960, 0.0f);
+        sound->render(out);
+        return 20.0 * std::log10(levelOf(std::span(out).subspan(480))); // past its onset
+    };
+    // Half of 220 dB a second, for the quarter of a second it was held.
+    CHECK_THAT(finger(50, 12000) - finger(0, 12000), Catch::Matchers::WithinAbs(-28.0, 3.0));
+    CHECK(finger(50, 24000) < finger(50, 12000) - 20.0);
+    CHECK(finger(10, 12000) > finger(50, 12000) + 15.0);
+}
+
 TEST_CASE("SFZ: the whammy bar leaves the resonance of the pickup where it is", "[audio][sfz]") {
     const auto bank = barBank(
         "<region> sample=string pitch_keycenter=69 pickup_resonance=3000 pickup_resonance_q=2\n",

@@ -110,6 +110,13 @@ struct SfzRegion {
     /// sample resonates, which the whammy bar does not move with the string; 0 for none.
     double pickupResonance = 0.0;
     double pickupResonanceQ = 1.0;
+    /// `palm_loss`, `palm_damp`: dB a second the picking hand's palm takes from the string, and
+    /// from its highs on top, from `palm_damp_freq` Hz up, when all of it is there (ADR-0523).
+    /// For a palm mute that presses less. A release region has lost what its note has.
+    double palmLoss = 0.0;
+    double palmDamp = 0.0;
+    double palmDampFrequency = 400.0;
+    [[nodiscard]] bool palmed() const noexcept { return palmLoss > 0.0 || palmDamp > 0.0; }
     int seqLength = 1;   ///< round robin: the region plays one note in seqLength...
     int seqPosition = 1; ///< ...the seqPosition-th
     double loRand = 0.0; ///< random round robin: the region plays when a note's

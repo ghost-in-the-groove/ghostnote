@@ -408,7 +408,7 @@ TEST_CASE("Unisons: the layers a rig adds follow each string", "[audio][unison][
 }
 
 TEST_CASE("Unisons: every event says which strike it is about", "[audio][unison][sequence]") {
-    STATIC_REQUIRE(sizeof(audio::NoteStrike) == 10); // 8 before ADR-0513
+    STATIC_REQUIRE(sizeof(audio::NoteStrike) == 12); // 10 before ADR-0523
     STATIC_REQUIRE(sizeof(NoteEvent) == 32);
     SECTION("two strings of one key") {
         const core::Song song =

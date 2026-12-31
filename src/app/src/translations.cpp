@@ -499,6 +499,7 @@ constexpr std::array kLossTexts{
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "harmonics dropped"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "hi-hat openings dropped"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "how long strums take dropped"),
+    QT_TRANSLATE_NOOP("ghostnote::app::Losses", "how much of the palm is on dropped"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "instrument changes dropped"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "invalid backing track enabled flag ignored"),
     QT_TRANSLATE_NOOP("ghostnote::app::Losses", "invalid backing track frame padding ignored"),

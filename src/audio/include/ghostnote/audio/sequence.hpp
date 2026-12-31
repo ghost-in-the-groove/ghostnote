@@ -52,7 +52,8 @@ struct PlayedMeasure {
 struct PlayedNote {
     std::uint32_t track = 0;
     std::uint32_t staff = 0;
-    std::uint16_t voice = 0;
+    std::uint8_t voice = 0;
+    std::uint8_t palm = 0;       ///< NoteStrike's: how much of the palm is on the string
     std::uint8_t written = 0;    ///< NoteStrike's: the velocity its player strays from, or 0
     std::uint8_t leaves : 4 = 0; ///< ...and how the hand lets go of its string, or 0
     bool sustained : 1 = false;  ///< struck with the sustain pedal down (ADR-0516)

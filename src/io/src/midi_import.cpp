@@ -70,6 +70,7 @@ struct RawNote {
     std::int16_t velocity = 0;
     std::int8_t string = 0; // the string it is played on, 0 for none (ADR-0257)
     core::HatPedal pedal{}; // of a hi-hat (ADR-0508)
+    std::uint8_t palm = 0;  // controller 21 as it is struck (ADR-0523)
 };
 
 // A syllable on the note it starts with (ADR-0084): where the note starts and
@@ -638,6 +639,7 @@ struct KeyAttacks {
         std::int64_t start = 0;
         int velocity = 0;
         core::HatPedal pedal{};
+        std::uint8_t palm = 0;
     };
     std::vector<Attack> waiting{}; // oldest first
     std::size_t oldest = 0;        // those before it have ended
@@ -646,7 +648,7 @@ struct KeyAttacks {
     // the hi-hat at `pedalThen`.
     void endOldest(std::int64_t end, int key, std::vector<RawNote>& notes,
                    core::HatPedal pedalThen) {
-        const auto [start, velocity, pedal] = waiting[oldest];
+        const auto [start, velocity, pedal, palm] = waiting[oldest];
         if (++oldest == waiting.size()) {
             waiting.clear();
             oldest = 0;
@@ -655,7 +657,8 @@ struct KeyAttacks {
                                 .end = std::max(end, start),
                                 .key = key,
                                 .velocity = static_cast<std::int16_t>(velocity),
-                                .pedal = movedTo(pedal, pedalThen)});
+                                .pedal = movedTo(pedal, pedalThen),
+                                .palm = palm});
     }
 };
 
@@ -887,6 +890,7 @@ Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter&
         std::array<std::optional<std::int64_t>, 16> downOf{};
         std::array<std::vector<Pedalling>, 16> pedalsOf{};
         core::HatPedal hatPedal{}; // controller 4 of the drums' channel, once it is told
+        std::array<std::uint8_t, 16> palmOf{};
         const std::size_t firstSource = out.sources.size();
         const auto source = [&](int channel) -> Source& {
             auto& index = sourceOf[static_cast<std::size_t>(channel)];
@@ -924,7 +928,9 @@ Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter&
                 trackHasNotes = true;
                 anyNotes = true;
                 lastTrackNoteTick = std::max(lastTrackNoteTick, event.tick);
-                queue.waiting.push_back({.start = event.tick, .velocity = event.data[1]});
+                queue.waiting.push_back({.start = event.tick,
+                                         .velocity = event.data[1],
+                                         .palm = palmOf[static_cast<std::size_t>(channel)]});
                 if (channel == detail::kPercussionChannel && hatKey(key)) {
                     queue.waiting.back().pedal = hatPedal;
                 }
@@ -947,6 +953,8 @@ Gathered gather(const MidiFile& file, Warnings& warnings, detail::BudgetCounter&
             } else if (kind == detail::kController && event.data[0] == 4 &&
                        channel == detail::kPercussionChannel) {
                 hatPedal = {static_cast<std::int8_t>(event.data[1])};
+            } else if (kind == detail::kController && event.data[0] == detail::kPalmController) {
+                palmOf[static_cast<std::size_t>(channel)] = event.data[1];
             } else if (kind == detail::kController && event.data[0] == 64) {
                 auto& down = downOf[static_cast<std::size_t>(channel)];
                 if (event.data[1] >= 64 && !down) {
@@ -1876,6 +1884,7 @@ struct PlacedNote {
     std::int16_t velocity = 0;
     std::int8_t string = 0; // 0 for none
     core::HatPedal pedal{};
+    std::uint8_t palm = 0; // controller 21
     std::int64_t rawStart = 0;
     std::int64_t rawEnd = 0;
 };
@@ -1887,6 +1896,7 @@ struct Struck {
     std::int16_t velocity = 0;
     std::int8_t string = 0;
     core::HatPedal pedal{};
+    std::uint8_t palm = 0; // controller 21
     std::int64_t rawStart = 0;
     std::int64_t rawEnd = 0;
 };
@@ -1916,6 +1926,7 @@ Voices assignVoices(std::vector<PlacedNote> notes, bool& shortened) {
                                     .velocity = note.velocity,
                                     .string = note.string,
                                     .pedal = note.pedal,
+                                    .palm = note.palm,
                                     .rawStart = note.rawStart,
                                     .rawEnd = note.rawEnd});
                 joined = true;
@@ -1929,6 +1940,7 @@ Voices assignVoices(std::vector<PlacedNote> notes, bool& shortened) {
                                               .velocity = note.velocity,
                                               .string = note.string,
                                               .pedal = note.pedal,
+                                              .palm = note.palm,
                                               .rawStart = note.rawStart,
                                               .rawEnd = note.rawEnd}}});
         }
@@ -2204,7 +2216,8 @@ void writeVoice(const std::vector<Chord>& chords, std::size_t voiceIndex, bool p
                 budget.shared().checkNotesPerBeat(chord.notes.size());
                 budget.addNotes(chord.notes.size());
                 Beat beat{.duration = d};
-                for (const auto& [key, velocity, string, pedal, rawStart, rawEnd] : chord.notes) {
+                for (const auto& [key, velocity, string, pedal, palm, rawStart, rawEnd] :
+                     chord.notes) {
                     Note note = percussion ? core::drumNoteOfKey(key)
                                            : Note{.pitch = measure.key.spell(key)};
                     if (pedal.isSet()) {
@@ -2216,6 +2229,9 @@ void writeVoice(const std::vector<Chord>& chords, std::size_t voiceIndex, bool p
                             note.position = core::FretPosition{
                                 .string = string, .fret = static_cast<std::int8_t>(*fret)};
                         }
+                    }
+                    if (staff.isFretted()) { // on any other it is not a palm
+                        note.effects.palmMute = core::PalmMute::ofController(palm);
                     }
                     note.effects.tiedFromPrevious = tied;
                     const Loudness heard = loudnessOf(velocity, loudness, struck);
@@ -2585,6 +2601,7 @@ void writeNotes(core::Track& result, const Source& source, const std::vector<Mea
                             .key = raw.key,
                             .velocity = raw.velocity,
                             .string = raw.string,
+                            .palm = raw.palm,
                             .rawStart = raw.start,
                             .rawEnd = raw.end};
             if (note.start >= songEnd) {

@@ -58,12 +58,14 @@ inline constexpr std::size_t kTechniqueCount = 7;
 /// (ADR-0022) and its own velocity and played timing (ADR-0303, ADR-0306), each
 /// attack of a tremolo, a trill, an ornament or a strum a note of its own. What
 /// audio::Sequence::performance() answers and the MIDI export as it sounds
-/// writes (ADR-0440); 24 bytes: whether it is struck and its technique share a byte.
+/// writes (ADR-0440); 24 bytes: its track shares four with its palm, and whether it is
+/// struck a byte with its technique.
 struct PerformedNote {
     static constexpr std::uint8_t kUnstruck = 0x80; // in `how`
     double start = 0.0;
     double end = 0.0;
-    std::uint32_t track = 0;
+    std::uint32_t track : 24 = 0;
+    std::uint32_t palm : 8 = 0; ///< of a palm mute, PalmMute::percent
     std::uint8_t key = 60;      ///< sounding MIDI key; percussion: the General MIDI percussion key
     std::uint8_t velocity = 80; ///< accents, ghosting and hairpins included
     /// Of a fretted staff; 0 without a fret position; below 0, where the pedal

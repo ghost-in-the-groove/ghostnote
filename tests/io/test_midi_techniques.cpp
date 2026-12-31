@@ -312,6 +312,54 @@ TEST_CASE("Export as it sounds with keyswitches: each note carries the technique
     CHECK_FALSE(said(ghostnote::core::toStrings(with.result.warnings), "bass techniques"));
 }
 
+TEST_CASE("Export as it sounds: how much of the palm is on goes out and comes back",
+          "[io][midi][played][techniques]") {
+    const std::vector<int> palms{100, 70, 25, 0};
+    Played guitar;
+    std::vector<Beat> beats;
+    for (const int percent : palms) {
+        Note note = guitar.note(6, 0);
+        note.effects.palmMute = core::PalmMute::of(percent);
+        beats.push_back(beatOf(NoteValue::Quarter, {note}));
+    }
+    guitar.beats(0, beats);
+    const auto levels = [](const detail::MidiFile& file, int controller) {
+        std::vector<int> found;
+        for (const detail::MidiEvent& event : file.tracks.at(1).events) {
+            if (event.isChannelMessage() && event.kind() == detail::kController &&
+                event.data[0] == controller) {
+                found.push_back(event.data[1]);
+            }
+        }
+        return found;
+    };
+    const Exported out = exportOf(guitar.song, {.threads = 1});
+    CHECK(levels(out.file, detail::kPalmController) == std::vector{127, 89, 32, 0});
+    const std::vector<std::uint8_t> bytes(out.result.data.begin(), out.result.data.end());
+    const auto back = ghostnote::io::importMidi(bytes);
+    REQUIRE(back.has_value());
+    std::vector<int> read;
+    for (const Beat& beat : back->song.track(0).staff(0).measure(0).voices[0].beats) {
+        for (const Note& note : beat.notes) {
+            read.push_back(note.effects.palmMute.percent);
+        }
+    }
+    CHECK(read == palms);
+
+    // A library with a controller of its own for a palm mute has it there, and no other.
+    core::TrackTechniques library;
+    library.of(Technique::PalmMute) = {.cc = kMutingController};
+    const Exported own = exportOf(guitar.song, {.threads = 1, .techniques = {library}});
+    CHECK(levels(own.file, kMutingController) == std::vector{127, 89, 32, 0});
+    CHECK(levels(own.file, detail::kPalmController).empty());
+
+    // A song whose palm mutes are all whole is written as it always was.
+    for (Beat& beat : guitar.staff().measure(0).voices[0].beats) {
+        beat.notes[0].effects.palmMute = true;
+    }
+    CHECK(levels(exportOf(guitar.song, {.threads = 1}).file, detail::kPalmController).empty());
+}
+
 TEST_CASE("Export as it sounds with keyswitches: the notes keep their order, and the file's "
           "notes are those without them",
           "[io][midi][played][techniques]") {

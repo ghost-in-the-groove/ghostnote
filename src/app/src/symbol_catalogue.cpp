@@ -77,6 +77,11 @@ constexpr std::array kHarmonicValues{
     Named<core::HarmonicKind>{"pinch", core::HarmonicKind::Pinch},
     Named<core::HarmonicKind>{"tapped", core::HarmonicKind::Tapped},
     Named<core::HarmonicKind>{"semi", core::HarmonicKind::Semi}};
+// How much of the palm is on; any other percent is of one that opens or closes.
+constexpr std::array kPalmValues{Named<core::PalmMute>{kOn, core::PalmMute(true)},
+                                 Named<core::PalmMute>{"75", core::PalmMute::of(75)},
+                                 Named<core::PalmMute>{"50", core::PalmMute::of(50)},
+                                 Named<core::PalmMute>{"25", core::PalmMute::of(25)}};
 constexpr std::array kWahValues{Named<core::Wah>{"open", core::Wah::Open},
                                 Named<core::Wah>{"closed", core::Wah::Closed}};
 constexpr std::array kFermataValues{Named<core::Fermata>{"short", core::Fermata::Short},
@@ -309,6 +314,16 @@ SymbolPlayer symbolPlayer(const core::Track& track) {
     }
 }
 
+bool isPalmRamp(Symbol symbol, std::string_view form) noexcept {
+    return symbol == Symbol::PalmMute && (form == "opening" || form == "closing");
+}
+
+core::Entry rampedPalm(const core::Song& song, std::span<const core::Caret> places,
+                       std::string_view form) {
+    const bool opening = form == "opening";
+    return core::rampPalmMute(song, places, core::PalmMute(opening), core::PalmMute(!opening));
+}
+
 QString symbolText(const char* source) {
     return QCoreApplication::translate("EffectsPalette", source);
 }
@@ -438,7 +453,11 @@ CaretSymbols::Mark CaretSymbols::mark(Symbol symbol) const {
         return curve(cents > 0 ? kCustom : nameOf(kWhammyValues, form), cents);
     }
     case Symbol::PalmMute:
-        return on(noteEffects_.palmMute);
+        if (const std::string_view form = nameOf(kPalmValues, noteEffects_.palmMute);
+            !form.empty() || !noteEffects_.palmMute) {
+            return {.form = form};
+        }
+        return {.form = "opening"};
     case Symbol::DeadNote:
         return on(noteEffects_.deadNote);
     case Symbol::LetRing:
@@ -1069,7 +1088,9 @@ Entry CaretSymbols::change(Symbol symbol, std::string_view form, int amount) con
     case Symbol::Legato:
         return toggled(core::NoteEffect::Legato);
     case Symbol::PalmMute:
-        return toggled(core::NoteEffect::PalmMute);
+        return core::setPalmMute(
+            song_, caret_,
+            valueOf(kPalmValues, form, form.empty() ? core::PalmMute{} : core::PalmMute(true)));
     case Symbol::DeadNote:
         return toggled(core::NoteEffect::DeadNote);
     case Symbol::LetRing:

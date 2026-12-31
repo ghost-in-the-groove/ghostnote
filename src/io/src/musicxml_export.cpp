@@ -2379,6 +2379,9 @@ private:
             writeLyrics(xml, place);
         }
         if (fx.palmMute) {
+            if (fx.palmMute.partial()) {
+                warn("how much of the palm is on dropped", place.measure);
+            }
             xml.open("play");
             xml.text("mute", "palm");
             xml.close("play");

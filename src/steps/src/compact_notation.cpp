@@ -448,7 +448,9 @@ void writeNoteMarks(std::string& out, const NoteEffects& e, Dynamic dynamic) {
     }
     for (const FlagMark& flag : kFlagMarks) {
         if (hasFlag(e, flag.flag)) {
-            mark(flag.name);
+            mark(flag.flag == Flag::PalmMute && e.palmMute.partial()
+                     ? std::format("pm={}", e.palmMute.percent)
+                     : std::string(flag.name));
         }
     }
     if (e.accent != core::Accent::None) {
@@ -984,6 +986,12 @@ private:
             e.pluck = *finger;
         } else if (name == "hand") {
             e.sticking = named<core::Sticking>("a hand", value, core::Sticking::None);
+        } else if (name == "pm" && !value.empty()) {
+            const int percent = number<int>("a palm from 1 to 100 %", value);
+            if (percent < 1 || percent > core::PalmMute::kWhole) {
+                wrong(std::format("not a palm from 1 to 100 %: {}", value));
+            }
+            e.palmMute = core::PalmMute::of(percent);
         } else if (name == "hat" && !value.empty()) {
             const auto pedalOf = [&](std::string_view text) {
                 const int pedal = number<int>("a pedal from 0, open, to 127, shut", text);

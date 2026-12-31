@@ -128,6 +128,10 @@ struct NoteStrike {
     /// ADR-0523); 0 where it does not say, which is all of it. Of a release, over 0 where that
     /// palm stops the string, and not the finger that leaves it.
     std::uint8_t palm = 0;
+    bool eased : 1 = false; ///< its pick only brushes the string, inside a quick run (ADR-0513)
+    /// Which player of its library its track is: 0, or for a doubled one (core::Track::doubled())
+    /// 1 to 3, by the doubled ones before it. Each starts on takes of its own.
+    std::uint8_t player : 2 = 0;
 
     /// Where the pedal of the hi-hat struck is (core::HatPedal), -1 when it does not say.
     [[nodiscard]] constexpr int hatPedal() const noexcept { return pedalled ? staff : -1; }

@@ -88,7 +88,7 @@ writes them back. Sections (ADR-0062) come from Guitar Pro's markers and
 section marks, MusicXML's rehearsal marks and MIDI markers; both exports write
 them back. Track colours (ADR-0419) come from Guitar Pro 3-8 when two
 tracks' differ (`src/read_colours.hpp`); the native format keeps each track's
-`"colour"`, and its `"playingStyle"`, `"steadyTakes"` (ADR-0495), `"humanTouch"`
+`"colour"`, and its `"playingStyle"`, `"steadyTakes"`, `"doubled"` (ADR-0495), `"humanTouch"`
 (ADR-0513) and `"smartArticulations"` (ADR-0514) when they are not the default.
 A `"playingStyle"` of `"drummer"`, which trial builds wrote, reads as `auto` with
 the human touch. MusicXML's `part-abbreviation` is a track's short name (ADR-0460).

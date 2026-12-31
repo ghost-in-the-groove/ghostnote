@@ -56,7 +56,8 @@ dependency or guard rule.
   guitar library in front of both. The app offers one instrument for the
   guitars and one for the basses; `ghostnote-cli` takes `--sfz` as often as needed,
   `guitars=FILE`, `basses=FILE` or `FILE` for every pitched track.
-- Its `TrackSound` has 64 voices made in advance. A note plays every region
+- Its `TrackSound` has 128 voices made in advance (64 until 2026-12-30, too few
+  for a kit with several groups of microphones). A note plays every region
   that matches it, read with four-point Hermite interpolation at the key's
   pitch and the sample's rate. A glide moves only the voices of its key, a
   straight line in cents (a constant factor on the read step each frame), so

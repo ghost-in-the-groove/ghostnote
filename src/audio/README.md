@@ -223,6 +223,8 @@ Five targets with different rules:
   renders them with `renderStereo()` into a right buffer the song is loaded
   with; the mix takes each at twice its side's level, so that the track's pan
   balances them and the middle is as loud as a mono sound's (ADR-0207).
+  A track in mono (`core::TrackMix::mono`) has them made one after its effects
+  (`EngineTrack::join()`), and `soundsInStereo()` says whether it has two.
   A note goes to its sound as one value, a `NoteStrike`: its key, velocity,
   touch, string and attack, and the velocity written where a player strays from
   it (ADR-0513), which the sequence's events, the notes held over a
@@ -276,11 +278,12 @@ Five targets with different rules:
   key, velocity (`NoteStrike::written` when it has one),
   controllers, keyswitch and round robin (in turn, shuffled on a percussion
   track, or at random with `lorand`/`hirand` from a generator of each sound's own,
-  the same sequence every time), the amplitude envelope, whose release can slow down on
+  the same sequence every time; a doubled track starts on another take,
+  `NoteStrike::player`), the amplitude envelope, whose release can slow down on
   its way (`ampeg_release_tail`, % of the level it starts at, and `ampeg_release_tail_time`,
   seconds to -80 dB from there), loops (wrapped in O(1) with `std::fmod`
   and bounded playback step),
-  release samples and exclusive groups, 64 voices per track, each note glided
+  release samples and exclusive groups, 128 voices per track, each note glided
   on its own. While only the position and the level of a voice move, as in most
   of a note, its frames are made four at a time (`steady()`), bit for bit those
   made one by one. The groups of microphones a kit names (`KitMicrophone`) are

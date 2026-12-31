@@ -122,6 +122,9 @@ struct TrackMix {
     double pan = 0.0;               ///< from -1 (left) through 0 (centre) to 1 (right)
     bool mute = false;
     bool solo = false;
+    /// Whether its two sides are heard as one, their sum, which the pan then
+    /// places as a mono track's. A sound with one side stays as it is.
+    bool mono = false;
 
     /// Whether a track with this mix sounds when `anySolo` tracks of its song
     /// are soloed: it is not muted and, when any is soloed, it is one of them.
@@ -206,6 +209,12 @@ public:
     /// twice (ADR-0495).
     [[nodiscard]] bool variedTakes() const noexcept { return variedTakes_; }
     void setVariedTakes(bool varied) noexcept { variedTakes_ = varied; }
+
+    /// Whether a sampled instrument plays takes of its own, not those of
+    /// another track on the same library, so that two on one part sound as two
+    /// players (ADR-0495).
+    [[nodiscard]] bool doubled() const noexcept { return doubled_; }
+    void setDoubled(bool on) noexcept { doubled_ = on; }
 
     /// Whether it is played as a person plays it, no two notes quite alike in
     /// time and force (ADR-0513).
@@ -295,6 +304,7 @@ private:
     std::optional<Colour> colour_;
     PlayingStyle playingStyle_ = PlayingStyle::Auto;
     bool variedTakes_ = true;
+    bool doubled_ = false;
     bool humanTouch_ = false;
     bool smartArticulations_ = false;
     Instrument instrument_;

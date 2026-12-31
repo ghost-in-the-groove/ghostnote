@@ -110,6 +110,7 @@ struct OfflineRenderer::TrackPlayer {
         std::array<detail::SongPiece, 2> pieces{};
         const std::size_t made = detail::piecesOf(from, count, heldAt, pieces);
         engine.runEffects(count, std::span(pieces).first(made));
+        engine.join(count, mix.mono);
     }
 };
 

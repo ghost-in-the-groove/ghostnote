@@ -108,6 +108,55 @@ TEST_CASE("SFZ: open E and the same E on the second string can use different tak
     STATIC_REQUIRE(sizeof(audio::detail::FrameEvent) == 32); // 24 before ADR-0513
 }
 
+TEST_CASE("SFZ: a doubled guitar plays takes of its own", "[audio][sfz]") {
+    auto program = audio::parseSfz("<region> sample=*sine key=64 seq_length=2 seq_position=1\n"
+                                   "<region> sample=*silence key=64 seq_length=2 seq_position=2\n",
+                                   [](std::string_view) -> std::expected<std::string, std::string> {
+                                       return std::unexpected(std::string("no includes"));
+                                   });
+    REQUIRE(program);
+    const auto bank = audio::SfzBank::load(*std::move(program), {}, "two takes");
+    REQUIRE(bank);
+    auto song = twoStrings(false, 27);
+    const auto play = [&](std::size_t track) {
+        const audio::Sequence sequence(song);
+        return audio::OfflineRenderer(
+                   song, sequence,
+                   {.sampleRate = 48000, .tail = 0, .bank = *bank, .track = track, .master = false})
+            .renderRest();
+    };
+    const auto alone = play(0);
+    // A bass between them plays another library: it is not counted.
+    song.addTrack(core::Track("Bass", {.kind = core::InstrumentKind::Fretted, .midiProgram = 33},
+                              {core::Staff(core::Clef::Bass8vb, core::Tuning::preset("bass"))}));
+    song.addTrack(twoStrings(false, 26).track(0)); // another guitar, on the same library
+    CHECK(play(2) == play(0));                     // one guitar, until either is a doubled one
+    song.track(2).setDoubled(true);
+    // It starts on the second take, where the first guitar gets with its second note.
+    const auto sounds = [](std::span<const float> played, std::size_t half) {
+        const auto note = played.subspan((half * played.size() / 2) + 8000, 4800);
+        return std::ranges::any_of(note, [](float v) { return std::abs(v) > 0.001f; });
+    };
+    CHECK(sounds(alone, 0));
+    CHECK_FALSE(sounds(alone, 1));
+    const auto first = play(0); // the first plays as it did, if lower to leave them room
+    CHECK(sounds(first, 0));
+    CHECK_FALSE(sounds(first, 1));
+    const auto other = play(2);
+    CHECK_FALSE(sounds(other, 0));
+    CHECK(sounds(other, 1));
+    song.track(0).setDoubled(true); // both: still two
+    CHECK(sounds(play(0), 0) != sounds(play(2), 0));
+    song.track(2).setDoubled(false); // the other one alone
+    CHECK(play(0) == other);
+    CHECK(play(2) == first);
+
+    for (const std::size_t track : {0U, 2U}) {
+        song.track(track).setVariedTakes(false);
+    }
+    CHECK(play(2) == play(0)); // the same take always, by the track's own wish
+}
+
 TEST_CASE("SFZ: directional joins bridge the attack on just the selected string", "[audio][sfz]") {
     auto program = audio::parseSfz(
         "<control> label_cc20=StringNumber\n"
@@ -458,6 +507,25 @@ TEST_CASE("SFZ: a slack string meets the frets, and the bar comes back with a no
     CHECK(met(-700.0, 127) == 2);
     CHECK(met(-500.0, 127) == 1);
     CHECK(met(-700.0, 40) == 1);
+}
+
+TEST_CASE("SFZ: a kit recorded with four groups of microphones rings on through a fill",
+          "[audio][sfz]") {
+    auto program =
+        audio::parseSfz("<global> loop_mode=one_shot\n<region> sample=flat\n<region> sample=flat\n"
+                        "<region> sample=flat\n<region> sample=flat\n",
+                        [](std::string_view) -> std::expected<std::string, std::string> {
+                            return std::unexpected(std::string("no includes"));
+                        });
+    REQUIRE(program);
+    const audio::MonoRecording flat{.frames = std::vector<float>(48000, 1.0f), .rate = 48000};
+    const auto bank = audio::SfzBank::fromSamples(*program, {{"flat", flat}}, "four microphones");
+    REQUIRE(bank);
+    const auto sound = (*bank)->sound({.kind = core::InstrumentKind::Percussion}, 48000);
+    for (int key = 36; key < 66; ++key) {
+        sound->noteOn(audio::NoteStrike(key, 100));
+    }
+    CHECK(sound->activeVoices() == 120); // none of the thirty strokes cut short
 }
 
 TEST_CASE("SFZ: a stroke ends what its string still sounds of the notes let go", "[audio][sfz]") {

@@ -55,6 +55,7 @@ struct Rendition {
     bool strummed = false;   ///< the hand goes over its chord: `seconds` holds when it gets here
     bool vibrato = false;    ///< a slight one, with none written
     bool barVibrato = false; ///< ...with the whammy bar
+    bool eased = false;      ///< its pick only brushes the string, inside a quick run
 
     friend bool operator==(const Rendition&, const Rendition&) = default;
 };
@@ -68,7 +69,8 @@ struct Release {
 /// The players of the tracks with a human touch or that choose their articulations. The
 /// score decides: a note with a velocity of its own keeps it and one moved by hand stays
 /// where it is, an accent is not weighed again and an articulation written is the one
-/// played. Each measure is read alone, and the same song is always played the same.
+/// played. Each measure is read alone,
+/// but for a slur that goes on into it, and the same song is always played the same.
 class Performer {
 public:
     /// `sounding` is every note of `song`, by measure and start, and `written` where each
@@ -126,6 +128,7 @@ private:
         bool ownTime : 1 = false;  // and so does its time
         bool vibrato : 1 = false;
         bool barVibrato : 1 = false;
+        bool eased : 1 = false;
     };
     std::vector<std::uint8_t> touched_; // by track; empty without a human touch
     bool wanders_ = false; // the pulse does: not where a part keeps to the grid, nor the rest then

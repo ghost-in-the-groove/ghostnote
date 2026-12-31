@@ -55,12 +55,12 @@ struct ghostnote::core::Members {
     }
 
     static auto of(const Track& track) {
-        const auto& [name, shortName, icon, colour, playingStyle, variedTakes, humanTouch,
+        const auto& [name, shortName, icon, colour, playingStyle, variedTakes, doubled, humanTouch,
                      smartArticulations, instrument, staves, mix, mixChanges, layouts, effects,
                      sends, rigs, rigChanges] = track;
-        return std::make_tuple(name, shortName, icon, colour, playingStyle, variedTakes, humanTouch,
-                               smartArticulations, instrument, staves, mix, mixChanges, layouts,
-                               effects, sends, rigs, rigChanges);
+        return std::make_tuple(name, shortName, icon, colour, playingStyle, variedTakes, doubled,
+                               humanTouch, smartArticulations, instrument, staves, mix, mixChanges,
+                               layouts, effects, sends, rigs, rigChanges);
     }
 
     static auto of(const Staff& staff) {
@@ -533,6 +533,10 @@ const std::vector<Feature>& kFeatures() {
             "track solo", {"solo"},
             [](Song& song) { song.track(0).setMix(TrackMix{.solo = true}); },
             [](const Track& track) { return track.mix().solo; }));
+        push(trackFeature(
+            "track mono", {"mono"},
+            [](Song& song) { song.track(0).setMix(TrackMix{.mono = true}); },
+            [](const Track& track) { return track.mix().mono; }));
         for (const MixParameter parameter : enumValues<MixParameter>()) {
             const bool send =
                 parameter == MixParameter::ReverbSend || parameter == MixParameter::DelaySend;
@@ -648,6 +652,9 @@ const std::vector<Feature>& kFeatures() {
             "steady takes", {"playing style"},
             [](Song& song) { song.track(0).setVariedTakes(false); },
             [](const Track& track) { return !track.variedTakes(); }));
+        push(trackFeature(
+            "doubled track", {"playing style"}, [](Song& song) { song.track(0).setDoubled(true); },
+            [](const Track& track) { return track.doubled(); }));
         push(trackFeature(
             "human touch", {"playing style"}, [](Song& song) { song.track(0).setHumanTouch(true); },
             [](const Track& track) { return track.humanTouch(); }));
@@ -1668,8 +1675,8 @@ auto partsOf(const core::TempoChange& change) {
 }
 
 auto partsOf(const core::TrackMix& mix) {
-    const auto& [volume, pan, mute, solo] = mix;
-    return std::make_tuple(volume, pan, mute, solo);
+    const auto& [volume, pan, mute, solo, mono] = mix;
+    return std::make_tuple(volume, pan, mute, solo, mono);
 }
 
 auto partsOf(const core::MixChange& change) {

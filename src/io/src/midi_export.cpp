@@ -783,7 +783,8 @@ std::vector<MidiEvent> lyricEvents(const Song& song, std::size_t t, const Played
             const core::Syllable& syllable = *at.syllable;
             extenders = extenders || syllable.extend;
             // Sung with the notes, as the triplet feel plays them.
-            const SoundingNote sungWith{.track = t, .staff = sungStaff, .voice = at.voice};
+            const SoundingNote sungWith{
+                .track = t, .staff = sungStaff, .voice = static_cast<std::uint32_t>(at.voice)};
             events.push_back(meta(timing.ticks(played.at(song, k, at.start, sungWith)),
                                   detail::kMetaLyric,
                                   syllable.text + (syllable.lineEnd  ? '\r'
@@ -2201,6 +2202,9 @@ ExportResult writeMidi(const Song& song, const MidiOptions& options,
         }
         if (mix.mute || mix.solo) {
             trackWarnings[t].add(track.name(), "mute and solo dropped");
+        }
+        if (mix.mono) {
+            trackWarnings[t].add(track.name(), "mono dropped");
         }
         // A program change at the very start reads back as the instrument's.
         if (std::ranges::any_of(

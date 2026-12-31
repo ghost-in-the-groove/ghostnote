@@ -17,7 +17,8 @@
 
 namespace ghostnote::core {
 struct Instrument;
-}
+class Track;
+} // namespace ghostnote::core
 
 namespace ghostnote::audio {
 
@@ -81,6 +82,8 @@ struct SoundChoice {
     /// Whether a sample may still have to be read as a song plays it
     /// (LoadLimits::asPlayed): see TrackSound::goLive().
     bool asPlayed = false;
+    /// Whether its sound has two sides (TrackSound::stereo()).
+    bool stereo = false;
     /// What makes the sound: two choices with the same sources sound the same,
     /// so that a player keeps a track's sound when its bank changes only for
     /// other tracks (ADR-0120). Compared only while the bank that gave them is
@@ -124,5 +127,10 @@ public:
 /// The built-in synthesizer as a sound bank: a Synth in the instrument's
 /// timbre (timbreFor()). The bank every renderer and player starts with.
 [[nodiscard]] std::shared_ptr<const SoundBank> builtinBank();
+
+/// Whether `track` has two sides to hear with the sounds of `bank`: its own, a
+/// sound it changes to during the song (ADR-0208) or what one of its rigs gives.
+/// Reads no file.
+[[nodiscard]] bool soundsInStereo(const SoundBank& bank, const core::Track& track);
 
 } // namespace ghostnote::audio

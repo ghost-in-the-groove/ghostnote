@@ -544,7 +544,7 @@ std::unique_ptr<Command> keyStep(const Song& song, const Step& step) {
     return changeKeySignature(song, measure, *key);
 }
 
-// mix <track> <volume> <pan> [mute] [solo]
+// mix <track> <volume> <pan> [mute] [solo] [mono]
 std::unique_ptr<Command> mixStep(const Song& song, const Step& step) {
     TrackMix mix{.volume = step.decimal(2), .pan = step.decimal(3)};
     for (std::size_t i = 4; step.has(i); ++i) {
@@ -552,9 +552,11 @@ std::unique_ptr<Command> mixStep(const Song& song, const Step& step) {
             mix.mute = true;
         } else if (step.word(i) == "solo") {
             mix.solo = true;
+        } else if (step.word(i) == "mono") {
+            mix.mono = true;
         } else {
-            throw StepSyntaxError(std::format("mix: not mute or solo: {}", step.word(i)),
-                                  wordsOf({"mute", "solo"}));
+            throw StepSyntaxError(std::format("mix: not mute, solo or mono: {}", step.word(i)),
+                                  wordsOf({"mute", "solo", "mono"}));
         }
     }
     return changeTrackMix(song, step.index(1), mix);
@@ -617,7 +619,7 @@ bool onOrOff(const Step& step, std::size_t i) {
                           wordsOf({"on", "off"}));
 }
 
-// vary-takes, human-touch and smart-articulations <track> <on|off>: the switches
+// vary-takes, doubled, human-touch and smart-articulations <track> <on|off>: the switches
 // of how a track is played (ADR-0495, ADR-0513, ADR-0514)
 template <auto change>
 std::unique_ptr<Command> trackSwitchStep(const Song& song, const Step& step) {
@@ -3676,7 +3678,7 @@ constexpr std::array<SectionText, 10> kSectionTexts{{
               "and roll-remove edit notes on the written grid by measure, whole-note offset (e.g. "
               "1/4), voice 1 to 4, and pitch name (C#4) or MIDI key (60)."},
     {.name = "caret",
-     .about = "the caret and what typing at it enters",
+     .about = "the caret and what typing enters",
      .notes = "The caret is a track, measure and beat (from 0) and a string (from 1), in "
               "voice 1 to 4. fret, pitch and drum enter a note there in the input duration "
               "(duration sets it), as the keys do; typing insert puts beats in, overwrite "
@@ -3786,6 +3788,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Song,
      .forms = {"vary-takes <i> <on|off>"},
      .run = &trackSwitchStep<&changeVariedTakes>},
+    {.verb = "doubled",
+     .section = Section::Song,
+     .forms = {"doubled <i> <on|off>"},
+     .run = &trackSwitchStep<&changeDoubled>},
     {.verb = "human-touch",
      .section = Section::Song,
      .forms = {"human-touch <i> <on|off>"},
@@ -3814,7 +3820,7 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
     {.verb = "key", .section = Section::Measures, .forms = {"key <m> <key>"}, .run = &keyStep},
     {.verb = "mix",
      .section = Section::Song,
-     .forms = {"mix <track> <volume 0..1> <pan -1..1> [mute] [solo]"},
+     .forms = {"mix <track> <volume 0..1> <pan -1..1> [mute] [solo] [mono]"},
      .run = &mixStep},
     {.verb = "mix-change",
      .section = Section::Song,

@@ -619,6 +619,66 @@ TEST_CASE("Human touch: a pick goes over the strings in order, with the beat in 
     CHECK(ordered < 12);
 }
 
+TEST_CASE("Human touch: a string hammered on and on fades until it is picked",
+          "[core][performer]") {
+    // Sixteenths on one string, all joined but those of `picked`, by beat of each measure.
+    const auto velocities = [](const std::set<std::size_t>& picked, bool overTheBar) {
+        Song song = guitarSong(kSixteenth, {3}, 16);
+        for (std::size_t m = 0; m < song.measureCount(); ++m) {
+            auto& beats = song.track(0).staff(0).measure(m).voices[0].beats;
+            for (std::size_t b = 0; b < beats.size(); ++b) {
+                beats[b].notes[0] = song.track(0).staff(0).frettedNote(3, b % 2 == 0 ? 5 : 7);
+                beats[b].notes[0].effects.legatoFromPrevious =
+                    !picked.contains(b) && (b > 0 || (overTheBar && m > 0));
+            }
+        }
+        std::vector<int> all;
+        for (const Played& note : played(song)) {
+            all.push_back(note.made.velocity);
+        }
+        return all;
+    };
+    const std::vector<int> on = velocities({}, false);
+    const std::vector<int> again = velocities({4}, false);
+    CHECK(on[3] == again[3]);
+    CHECK(on[5] - again[5] == -8);  // the fifth note joined, and the first
+    CHECK(on[7] - again[7] == -6);  // no softer than the sixth, and the third
+    CHECK(on[15] - again[15] == 0); // both as soft as they get
+    // A slur goes on over the bar line.
+    CHECK(velocities({}, true)[17] - on[17] == -10);
+}
+
+TEST_CASE("Human touch: a pick only brushes the string inside a quick run", "[core][performer]") {
+    const auto eased = [](double tempo, auto change) {
+        Song song = guitarSong(kSixteenth, {3}, 8);
+        song.setStartTempo(Tempo(tempo));
+        const Beat ends = fretted(song, NoteValue::Half, {3});
+        for (std::size_t m = 0; m < song.measureCount(); ++m) {
+            auto& beats = song.track(0).staff(0).measure(m).voices[0].beats;
+            for (Beat& beat : beats) {
+                change(beat);
+            }
+            beats.push_back(ends);
+        }
+        std::vector<bool> brushed;
+        for (const Played& note : played(song)) {
+            if (note.measure == 1) {
+                brushed.push_back(note.made.eased);
+            }
+        }
+        return brushed;
+    };
+    const auto plain = [](Beat&) {
+    };
+    const std::vector<bool> none(9);
+    // Not the first, nor the one the run ends on.
+    CHECK(eased(120.0, plain) ==
+          std::vector<bool>{false, true, true, true, true, true, true, true, false});
+    CHECK(eased(100.0, plain) == none);
+    CHECK(eased(120.0, [](Beat& beat) { beat.notes[0].effects.palmMute = true; }) == none);
+    CHECK(eased(120.0, [](Beat& beat) { beat.notes[0].effects.accent = Accent::Accent; }) == none);
+}
+
 TEST_CASE("Human touch: a pianist brings out the top note, a little before the rest",
           "[core][performer]") {
     const std::vector<Played> chords =

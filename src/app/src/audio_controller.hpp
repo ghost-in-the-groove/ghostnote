@@ -571,6 +571,9 @@ public:
     /// takes of a repeated note (ADR-0495).
     Q_INVOKABLE [[nodiscard]] QVariantMap instrumentSoundStatus(const QString& kind,
                                                                 int midiProgram) const;
+    /// Whether track `track` of the song has two sides to hear, by its sound or
+    /// by its rig (audio::soundsInStereo()); false while the sounds load.
+    Q_INVOKABLE [[nodiscard]] bool trackInStereo(int track) const;
     /// Plays `phrase` once with the sound bank in use, while the song is
     /// stopped (ADR-0478): rendered on a worker, then handed to the player. One
     /// asked for meanwhile takes its place. Opens the device when it is not.

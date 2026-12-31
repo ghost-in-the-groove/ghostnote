@@ -108,6 +108,9 @@ struct EngineTrack {
     /// with the next load that keeps them, so that their tails ring on.
     std::shared_ptr<TrackRigs> rigs{};
     std::shared_ptr<EffectChain> chain{};
+    /// How far apart its two sides are: 1 as they come, 0 both their sum
+    /// (core::TrackMix::mono).
+    float width = 1.0f;
     std::vector<float> buffer{}; ///< its frames of the block
     /// The right channel of a stereo track (ADR-0207): a stereo sound's, or
     /// a rig's that makes two sides; empty for mono.
@@ -240,6 +243,26 @@ struct EngineTrack {
             rigs->process(slice(buffer, 0, count), slice(right, 0, count), pieces);
         }
         runChain(*chain, slice(buffer, 0, count), slice(right, 0, count), pieces);
+    }
+
+    /// Brings the two sides of the first `count` frames of its buffers together
+    /// (`mono`) or leaves them apart, before its fader: over these frames when
+    /// that changes, so that nothing clicks. Half their sum on each side is as
+    /// loud as a mono sound (framesLevel()).
+    void join(std::size_t count, bool mono) noexcept {
+        const float to = mono ? 0.0f : 1.0f;
+        const float from = std::exchange(width, to);
+        if (right.empty() || (from == 1.0f && to == 1.0f)) {
+            return;
+        }
+        for (std::size_t i = 0; i < count; ++i) {
+            const float now =
+                from + ((to - from) * static_cast<float>(i + 1) / static_cast<float>(count));
+            const float middle = (buffer[i] + right[i]) / 2.0f;
+            const float side = (buffer[i] - right[i]) / 2.0f * now;
+            buffer[i] = middle + side;
+            right[i] = middle - side;
+        }
     }
 
     /// Whether its sound, its rig or its effects still sound.

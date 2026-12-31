@@ -117,6 +117,9 @@ SongPane { onPlayedStrokesRequested: shown => document.playedStrokes = shown })"
     score.undo();
     CHECK(varies->property("on").toBool());
 
+    // Nor has it two sides to bring together (ADR-0020).
+    CHECK_FALSE(item("trackStereo")->isVisible());
+
     // A guitar has articulations to choose, whatever plays it (ADR-0514).
     QQuickItem* smart = item("trackSmartArticulations");
     CHECK(smart->isVisible());
@@ -181,6 +184,37 @@ TEST_CASE("Track panel: a drum track names the kit it plays, and offers its take
     CHECK(kit->isVisible());
     CHECK(kit->property("text").toString() == QStringLiteral("test-guitar"));
     CHECK(varies->isVisible());
+
+    // A kit has two sides, which it can bring together (ADR-0020).
+    QQuickItem* stereo = itemUnder(pane, QStringLiteral("trackStereo"));
+    REQUIRE(stereo != nullptr);
+    CHECK(stereo->isVisible());
+    CHECK(stereo->property("on").toBool());
+    REQUIRE(QMetaObject::invokeMethod(stereo, "click"));
+    REQUIRE(edited.laidOut());
+    CHECK_FALSE(stereo->property("on").toBool());
+    CHECK(score.song()->track(2).mix().mono);
+    score.undo();
+    REQUIRE(edited.laidOut());
+    CHECK(stereo->property("on").toBool());
+
+    // Its own takes, a switch that goes when no take varies (ADR-0495).
+    QQuickItem* doubled = itemUnder(pane, QStringLiteral("trackDoubled"));
+    REQUIRE(doubled != nullptr);
+    CHECK(doubled->isVisible());
+    CHECK_FALSE(doubled->property("on").toBool());
+    REQUIRE(QMetaObject::invokeMethod(doubled, "click"));
+    REQUIRE(edited.laidOut());
+    CHECK(doubled->property("on").toBool());
+    CHECK(score.song()->track(2).doubled());
+    score.undo();
+    REQUIRE(edited.laidOut());
+    CHECK_FALSE(doubled->property("on").toBool());
+    score.setVariedTakes(2, false);
+    REQUIRE(edited.laidOut());
+    CHECK_FALSE(doubled->isVisible());
+    score.undo();
+    REQUIRE(edited.laidOut());
 
     // The player's two switches, each undone in one step (ADR-0513, ADR-0514).
     QQuickItem* human = itemUnder(pane, QStringLiteral("trackHumanTouch"));

@@ -760,6 +760,9 @@ played in, or `auto` for the instrument's own; each fretted track of the output
 says the one it plays in as `playingStyle`, ADR-0495),
 `vary-takes <i> <on|off>` (whether a sampled instrument varies its repeated
 notes, on at first; a track with it off says `"variedTakes":false`, ADR-0495),
+`doubled <i> <on|off>` (whether a sampled instrument plays other takes than a track
+on the same library, so that two on one part sound as two players, off at first; a
+track with it on says `"doubled":true`, ADR-0495),
 `human-touch <i> <on|off>` (whether the track is played as a person plays it, no
 two notes quite alike in time and force, off at first; a track with it on says
 `"humanTouch":true`, ADR-0513),
@@ -773,8 +776,9 @@ ADR-0206), `track-colour <i> <#rrggbb>` (the colour the window shows it in;
 each track of the output says its `colour`, ADR-0419),
 `insert-measures <at> [n]`,
 `append-measures <n>`, `remove-measures <at> [n]`, `time <m> <N/D>`,
-`key <m> <key>`, `mix <track> <volume 0..1> <pan -1..1> [mute] [solo]` (pan -1 left to 1
-right, ADR-0020),
+`key <m> <key>`, `mix <track> <volume 0..1> <pan -1..1> [mute] [solo] [mono]` (pan -1 left to 1
+right; `mono`, its two sides heard as one, and its `mix` in the output says
+`"mono":true`, ADR-0020),
 `effect-add <track|reverb|delay|master> <kind> [at <n>]` (an effect at its
 defaults at the end of a track's chain, a bus's or the master's, or before its
 effect `<n>`; ADR-0340), `effect-remove <track|reverb|delay|master> <n>`,

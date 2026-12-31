@@ -521,6 +521,7 @@ SoundChoice SoundFont::choose(const core::Instrument& instrument) const {
             .origin = SoundOrigin::SoundFont,
             .reason = own ? SoundReason::Own : SoundReason::Nearest,
             .library = files::utf8(path_.stem()),
+            .stereo = true,
             .sources = {this}};
 }
 

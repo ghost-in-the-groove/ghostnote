@@ -512,6 +512,46 @@ TEST_CASE("editing: a track's repeated notes vary until it is turned off (ADR-04
     CHECK_FALSE(score.modified());
 }
 
+TEST_CASE("editing: a track plays takes of its own once turned on (ADR-0495)") {
+    Editing editing;
+    ScoreDocument& score = editing.score;
+    const auto doubled = [&score] {
+        return score.tracks().front().toMap().value(QStringLiteral("doubled")).toBool();
+    };
+    CHECK_FALSE(doubled());
+    score.setDoubled(0, false);
+    score.setDoubled(3, true);
+    score.setDoubled(-1, true);
+    CHECK_FALSE(score.modified());
+    score.setDoubled(0, true);
+    CHECK(doubled());
+    CHECK(score.undoName() == QStringLiteral("Change doubled track"));
+    score.undo();
+    CHECK_FALSE(doubled());
+    CHECK_FALSE(score.modified());
+}
+
+TEST_CASE("editing: a track goes to mono and back, and keeps it as its fader moves (ADR-0020)") {
+    Editing editing;
+    ScoreDocument& score = editing.score;
+    const auto mono = [&score] {
+        return score.tracks().front().toMap().value(QStringLiteral("mono")).toBool();
+    };
+    CHECK_FALSE(mono());
+    score.setMono(0, false);
+    score.setMono(3, true);
+    score.setMono(-1, true);
+    CHECK_FALSE(score.modified());
+    score.setMono(0, true);
+    CHECK(mono());
+    score.setTrackMix(0, 0.5, 0.25, false, false);
+    CHECK(mono());
+    score.undo();
+    score.undo();
+    CHECK_FALSE(mono());
+    CHECK_FALSE(score.modified());
+}
+
 TEST_CASE("editing: a track's human touch and smart articulations are off until turned on "
           "(ADR-0513, ADR-0514)") {
     Editing editing;

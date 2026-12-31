@@ -15,7 +15,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <map>
 #include <span>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -127,6 +129,10 @@ constexpr std::array kMetre{4, 2, 0, -3, -4};
 constexpr double kContour = 0.35; // for each semitone above the rest of the measure
 constexpr double kContourMost = 4.0;
 constexpr int kUpStroke = -3;
+// A string hammered and pulled goes on losing what the pick gave it: from the second note joined
+// on, each is softer by this, and none by more than that.
+constexpr int kSlurred = -2;
+constexpr int kMostSlurred = -10;
 constexpr int kUpStrum = -5;
 constexpr int kUpStrumLow = -4; // more on each of the two low strings it ends on
 constexpr int kTopNote = 3;     // of a piano's chord
@@ -779,14 +785,15 @@ private:
             const Moment& moment = moments_[at];
             const double next = at + 1 < moments_.size() ? moments_[at + 1].seconds : lasts_;
             const double after = next > moment.seconds ? next - moment.seconds : kFar;
-            const std::uint32_t hand =
-                gesture(player, moment.into, std::min(moment.seconds - before, after));
+            const double gap = moment.seconds - before;
+            const std::uint32_t hand = gesture(player, moment.into, std::min(gap, after));
             before = moment.seconds;
             for (std::size_t j = 0; j < moment.notes.size(); ++j) {
                 begin(moment.notes[j], hand, j);
             }
             if (habits_ == &kPlucked || strumOf(moment) != Strum::None) {
                 pluck(moment, hand, after);
+                ease(moment, gap, after);
             } else if (moment.notes.size() > 1) {
                 chord(moment, hand, after);
             }
@@ -803,7 +810,7 @@ private:
                 stroke.weight =
                     small(weighed(note) ? 0
                                         : stroke.weight + static_cast<int>(std::lround(metre)) +
-                                              static_cast<int>(std::lround(contour)));
+                                              static_cast<int>(std::lround(contour)) + slurred(i));
             }
             unite(moment.notes);
             made_.gestures_[hand].reach = reach(hand, moment.notes);
@@ -924,6 +931,37 @@ private:
                written != Strum::None ? StrumTiming::kBrushStep * gaps
                                       : std::min(step * gaps, kPickAcross),
                after, count);
+    }
+
+    // A single note picked inside a quick run, `before` seconds after the last and `after` before
+    // the next, is only brushed: its first and its last are not, nor one the hand mutes.
+    void ease(const Moment& moment, double before, double after) {
+        if (moment.notes.size() != 1 || !quicker(before, kQuickHand) ||
+            !quicker(after, kQuickHand)) {
+            return;
+        }
+        const std::size_t i = moment.notes.front();
+        const SoundingNote& note = sounding_[i];
+        const NoteEffects& effects = noteAt(note).effects;
+        const int string = noteAt(note).position ? noteAt(note).position->string : 0;
+        const HandStroke by =
+            strokeOf(beatAt(note).effects, effects, picked_.of(note, source(note), string));
+        made_.strokes_[i].eased = (by == HandStroke::Down || by == HandStroke::Up) &&
+                                  !weighed(note) && !effects.palmMute && !effects.deadNote &&
+                                  !effects.legatoFromPrevious;
+    }
+
+    // What note `i` loses for the notes joined before it since its string was last picked.
+    int slurred(std::size_t i) {
+        const SoundingNote& note = sounding_[i];
+        const Note& written = noteAt(note);
+        if (habits_ != &kPlucked) {
+            return 0;
+        }
+        const int string = written.position ? written.position->string : 0;
+        int& joined = joined_[{track_, note.staff, string}];
+        joined = written.effects.legatoFromPrevious ? joined + 1 : 0;
+        return std::max(kSlurred * std::max(joined - 1, 0), kMostSlurred);
     }
 
     // The beat is in the middle of a chord struck one by one, and on its first string where the
@@ -1108,6 +1146,8 @@ private:
     std::vector<Moment> moments_;
     std::vector<std::size_t> part_;
     std::vector<std::size_t> own_;
+    // Notes joined since each string was picked, by track and staff.
+    std::map<std::tuple<std::size_t, std::size_t, int>, int> joined_;
 };
 
 Performer::Performer(const Song& song, const TempoMap& tempo, const PlayedStrokes& picked,
@@ -1153,8 +1193,10 @@ Rendition Performer::of(std::size_t i, std::size_t pass, double time, double fro
         return {};
     }
     const Stroke& stroke = strokes_[i];
-    Rendition made{
-        .place = stroke.place, .vibrato = stroke.vibrato, .barVibrato = stroke.barVibrato};
+    Rendition made{.place = stroke.place,
+                   .vibrato = stroke.vibrato,
+                   .barVibrato = stroke.barVibrato,
+                   .eased = stroke.eased};
     if (stroke.gesture == kNone) {
         return made;
     }

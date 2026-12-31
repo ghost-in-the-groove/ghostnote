@@ -3040,6 +3040,7 @@ TEST_CASE("Notes lane: a drum track has a row for each key of the kit it plays",
         const auto& beats = doc.song()->track(0).staff(0).measure(0).voices[0].beats;
         return beats.empty() || beats.front().notes.empty() ? Note{} : beats.front().notes.front();
     };
+    REQUIRE(lane.setProperty("clickWrites", true));
     const QPointF hat(4.0, middle(5));
     mouse(QEvent::MouseButtonPress, hat);
     mouse(QEvent::MouseButtonRelease, hat);
@@ -3132,6 +3133,7 @@ TEST_CASE("Notes lane: the pedal opens the hi-hats of a kit that has it, a row f
         const auto& beats = doc.song()->track(0).staff(0).measure(0).voices[0].beats;
         return beats.empty() || beats.front().notes.empty() ? Note{} : beats.front().notes.front();
     };
+    REQUIRE(lane.setProperty("clickWrites", true));
     drag(2, 2); // a click on the edge's row writes a closed one
     CHECK(note().pitch.midiNumber() == 46);
     CHECK(ghostnote::core::drumId(note()) == 42);

@@ -287,19 +287,22 @@ struct SfzData {
 
 namespace {
 
-constexpr std::size_t kVoices = 64;
+constexpr std::size_t kVoices = 128;
 constexpr int kSustainController = 64; // MIDI's sustain pedal, 127 down
 constexpr std::size_t kHatVoices = 8;  // samples of one hi-hat's opening, as its microphones
 constexpr std::size_t kGeneratorFrames = 2048;
 constexpr std::uint32_t kMostShuffled = 32; // takes of one drum; more go by turns
-constexpr double kSilent = 1e-4;            // -80 dB: a release ends here
-constexpr double kFastOff = 0.006;          // seconds a voice silenced by its group takes
-constexpr double kChoke = 0.05;             // ...and a cymbal a hand stops
-constexpr double kFaderMoves = 0.01;        // seconds for what rings to follow a fader
-constexpr double kStringTaken = 0.05;       // ...and a note let go, once its string is struck
-constexpr double kHatMoves = 0.03;          // ...and one opening of a hi-hat to become another
-constexpr double kHatBlow = 0.03;           // seconds of a hat's sample that are the stick's
-constexpr double kHatHeard = 0.02;          // ...and over which its level is taken
+// A stroke of our guitars one recorded force softer has 1.3 dB less from 4 kHz up: as this
+// low-pass.
+constexpr double kEased = 7000.0;
+constexpr double kSilent = 1e-4;      // -80 dB: a release ends here
+constexpr double kFastOff = 0.006;    // seconds a voice silenced by its group takes
+constexpr double kChoke = 0.05;       // ...and a cymbal a hand stops
+constexpr double kFaderMoves = 0.01;  // seconds for what rings to follow a fader
+constexpr double kStringTaken = 0.05; // ...and a note let go, once its string is struck
+constexpr double kHatMoves = 0.03;    // ...and one opening of a hi-hat to become another
+constexpr double kHatBlow = 0.03;     // seconds of a hat's sample that are the stick's
+constexpr double kHatHeard = 0.02;    // ...and over which its level is taken
 // How far a hand goes from the end a sound has, cutting it dry or, the other way, with care: how
 // much faster the string falls, by doublings, and how much softer its tail and its rub are.
 constexpr double kDryFall = 0.7;
@@ -644,6 +647,7 @@ public:
                 fall(voice);
             }
         }
+        player_ = note.player;
         // A key of the kit's own, when this is a kit that has it.
         const bool own = drums_ && note.string > 0 && !data_->program.percussion &&
                          (core::drumKitKey(note.string) || data_->hatController >= 0) &&
@@ -688,6 +692,7 @@ public:
         }
         played.varied = note.varied;
         played.layer = note.written;
+        played.eased = note.eased;
         const Played requested = played;
         played.chance = note.varied ? draw() : 0.0;
         const auto tryStrike = [&] {
@@ -765,6 +770,7 @@ public:
                       .cc = -1,
                       .chance = played.chance,
                       .varied = played.varied,
+                      .eased = played.eased,
                       .layer = played.layer,
                       .palm = played.palm};
             tryStrike();
@@ -1102,6 +1108,7 @@ public:
         if (!std::isfinite(cents)) {
             return;
         }
+        player_ = note.player;
         const int key = note.key;
         const int velocity = note.velocity;
         const double clampedCents = std::clamp(cents, -12700.0, 12700.0);
@@ -1137,6 +1144,7 @@ public:
         Played picked = entry != nullptr ? entry->value.played : afterSeek(note);
         picked.chance = picked.varied ? draw() : 0.0;
         picked.layer = note.written;
+        picked.eased = false; // nothing picks it
         std::array<std::uint32_t, kVoices> regions{};
         const int direction =
             joinSwitch(note, entry != nullptr ? entry->value.lastKey : key, target);
@@ -1296,6 +1304,7 @@ private:
         int cc = -1;
         double chance = 0.0;    ///< the note's random number in [0, 1) (lorand, hirand)
         bool varied = true;     ///< false: the first take, with nothing drawn (ADR-0495)
+        bool eased = false;     ///< NoteStrike's: a softer pick
         int layer = 0;          ///< the velocity that chooses its regions, 0 for its own (ADR-0513)
         bool sustained = false; ///< with the sustain pedal down (ADR-0516)
         std::uint8_t palm = 0;  ///< percent of the palm on an open string, 0 for none (ADR-0523)
@@ -2070,7 +2079,7 @@ private:
             return region.seqPosition == 1;
         }
         if (region.seqLength > 1) {
-            const std::uint32_t turn = sequence_[r]++;
+            const std::uint32_t turn = player_ + sequence_[r]++;
             const auto takes = static_cast<std::uint32_t>(region.seqLength);
             return static_cast<int>(drums_ ? shuffledTake(turn, takes) : turn % takes) ==
                    region.seqPosition - 1;
@@ -2294,6 +2303,7 @@ private:
         double cutoff = 0.0;
         switch (touch) {
         case Touch::Normal:
+            cutoff = played.eased ? kEased : 0.0;
             break;
         case Touch::PalmMute: // the picking hand damps the string: darker and short
             t60 = 0.3;
@@ -2393,13 +2403,14 @@ private:
     }
 
     // The next number of the sound's own generator, in [0, 1): the same
-    // sequence for every sound, so that the output depends only on the calls
-    // (xorshift64*).
+    // sequence for every sound of one player, so that the output depends only on
+    // the calls (xorshift64*).
     double random() noexcept {
         random_ ^= random_ >> 12U;
         random_ ^= random_ << 25U;
         random_ ^= random_ >> 27U;
-        const std::uint64_t bits = random_ * 0x2545F4914F6CDD1DULL;
+        const std::uint64_t bits =
+            (random_ ^ (player_ * 0x9E3779B97F4A7C15ULL)) * 0x2545F4914F6CDD1DULL;
         return static_cast<double>(bits >> 11U) * 0x1.0p-53;
     }
 
@@ -2977,6 +2988,7 @@ private:
     double chance_ = 0.0; ///< the last note's own number, of draw()
     double barLow_ = 0.0; ///< the furthest down the bar has been since it last was back, in cents
     std::int64_t handLanded_ = -1; ///< the frame the palm last came down at
+    std::uint32_t player_ = 0;     ///< NoteStrike::player of the last note
 };
 
 // Makes `audio` the `sample` a bank keeps: with two sides when it has two
@@ -3870,6 +3882,7 @@ SoundChoice SfzBank::choose(const core::Instrument& instrument) const {
                                : std::span<const KitMicrophone>{},
             .missingSamples = unreadSamples(),
             .asPlayed = data_->shelf != nullptr,
+            .stereo = instrument.kind == core::InstrumentKind::Percussion || data_->stereo,
             .sources = {data_.get()}};
 }
 

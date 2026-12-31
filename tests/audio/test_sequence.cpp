@@ -1594,6 +1594,30 @@ TEST_CASE("Sequence: mix changes become points in time, every time their measure
     CHECK(programs.mixPoints(1, MixParameter::Program).empty());
 }
 
+TEST_CASE("Sequence: a roll grows under its hairpin", "[audio][sequence][velocity]") {
+    // A whole note of quarters from mf to the f after it.
+    Song song = pianoSong(2);
+    Beat roll = beat(NoteValue::Whole, {note(60)});
+    roll.effects.tremoloPicking = NoteValue::Quarter;
+    roll.effects.hairpin = ghostnote::core::Hairpin::Crescendo;
+    Note loud = note(60);
+    loud.effects.dynamic = Dynamic::F;
+    voice(song, 1) = {beat(NoteValue::Whole, {loud})};
+    const auto forces = [&] {
+        voice(song, 0) = {roll};
+        std::vector<int> found;
+        const Sequence sequence(song);
+        for (const PlayedNote& played : sequence.notes()) {
+            found.push_back(played.velocity);
+        }
+        return found;
+    };
+    CHECK(forces() == std::vector<int>{80, 84, 88, 92, 96});
+    // A velocity set by hand stays.
+    roll.notes[0].effects.velocity = NoteVelocity{.mode = VelocityMode::Value, .value = 50};
+    CHECK(forces() == std::vector<int>{50, 50, 50, 50, 96});
+}
+
 TEST_CASE("Sequence: per-note velocity offset and override apply after dynamics, hairpins, and "
           "articulations",
           "[audio][sequence][velocity]") {

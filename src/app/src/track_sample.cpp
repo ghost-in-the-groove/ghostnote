@@ -267,6 +267,7 @@ core::Song measureFor(const core::Track& track) {
     song.addTrack(core::Track("", track.instrument(), std::move(staves)));
     song.track(0).setPlayingStyle(track.playingStyle());
     song.track(0).setVariedTakes(track.variedTakes());
+    song.track(0).setDoubled(track.doubled());
     song.track(0).setHumanTouch(track.humanTouch());
     song.track(0).setSmartArticulations(track.smartArticulations());
     return song;

@@ -901,6 +901,9 @@ writes songs.
 
 ### Playing
 
+- The palm of the picking hand stops the open strings of a sampled guitar, and the chord they
+  are in, all at once before a rest; a finger leaves a fretted note. Every note ended as if a
+  finger left it.
 - A palm mute can have only part of the palm on, 75, 50 or 25 %, or open or close little by
   little over the notes chosen. The score says how much, "P.M. 70 %", and controller 21
   carries it in MIDI files. It is heard in the sampled guitars that say what the palm takes
@@ -990,12 +993,22 @@ writes songs.
   keep it as controller 4, the one electronic kits send.
 - A hi-hat can close or open while it rings, from its menu in that lane. A kit recorded at
   several openings goes from one to the next, and MIDI files keep the way.
+- Doubled track, in the panel of a sampled one: two guitars that play the same part, one
+  to each side, sound as two, for this one plays other takes. Without it they are one
+  guitar in the middle.
+- Stereo, in the panel of a track that has two sides, turns it to mono: a kit, a piano or a
+  guitar through a stereo effect is then heard as one, where its pan puts it.
+- A roll, a tremolo or a trill under a hairpin grows or fades stroke by stroke. All its
+  strokes had the force of the first.
+- A drum kit recorded with several groups of microphones keeps every cymbal ringing through
+  a dense passage: an SFZ instrument has 128 voices a track, twice as many.
 - Human touch, in the panel of a track, plays it as a person would. The beat weighs
   more, lines rise as they climb, a pick crosses the strings one by one, a pianist brings
   out the top note, a drummer's hands take turns and fills grow. No two notes come quite
   alike in time or force, and no two turns of a vibrato either, but a quick run is even.
   The strings of a chord are let go one after another, some notes cut dry and others left
-  with care.
+  with care. A string hammered on and on fades until it is picked again, and the pick goes
+  lighter inside a quick run.
   Accents and ghost notes stay what they are, and the velocities and times you set do not
   move. Off at first.
 - Smart articulations, beside it, chooses what the score leaves open: a hi-hat struck on

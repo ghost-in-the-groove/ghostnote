@@ -1027,6 +1027,9 @@ TEST_CASE("transport: a jump and a loop asked while another speed is prepared la
             rig.audio.seek(rig.score.measureStart(1));
         }
         CHECK(samePlace(rig.audio.position(), rig.score.measureStart(1)));
+        // What loops already is known for what is selected, in the document's time too.
+        rig.audio.setPassage({rig.score.measureStart(1), rig.score.measureStart(2)});
+        CHECK(rig.audio.loopsSelection() != looped);
     });
     rig.score.setSpeed(50);
     REQUIRE(settle([&asked] { return asked; }));

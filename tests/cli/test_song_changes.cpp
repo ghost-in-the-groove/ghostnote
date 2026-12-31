@@ -139,6 +139,7 @@ TEST_CASE("Song changes: a track's colour, send, effects and rigs, and the buses
     CHECK(run.changes({"track-colour 0 #ff8800"}).tracks == changed(0, {"colour"}));
     CHECK(run.changes({"playing-style 0 pick-down"}).tracks == changed(0, {"playing-style"}));
     CHECK(run.changes({"vary-takes 0 off"}).tracks == changed(0, {"varied-takes"}));
+    CHECK(run.changes({"doubled 0 on"}).tracks == changed(0, {"doubled"}));
     CHECK(run.changes({"human-touch 0 on"}).tracks == changed(0, {"human-touch"}));
     CHECK(run.changes({"smart-articulations 0 on"}).tracks == changed(0, {"smart-articulations"}));
     CHECK(run.changes({"send 0 reverb 0.4"}).tracks == changed(0, {"sends"}));
@@ -187,6 +188,7 @@ std::vector<Example> examples() {
         {.step = "track-icon 0 acoustic-guitar"},
         {.step = "playing-style 0 pick-down"},
         {.step = "vary-takes 0 off"},
+        {.step = "doubled 0 on"},
         {.step = "human-touch 0 on"},
         {.step = "smart-articulations 0 on"},
         {.step = "program 0 30"},

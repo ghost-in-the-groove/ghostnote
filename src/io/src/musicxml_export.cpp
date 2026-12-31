@@ -518,6 +518,9 @@ public:
         if (track_.mix().mute || track_.mix().solo) {
             warnings_.add(track_.name(), "mute and solo dropped");
         }
+        if (track_.mix().mono) {
+            warnings_.add(track_.name(), "mono dropped");
+        }
         const InstrumentKind readBack = kindReadBack();
         if (readBack != track_.instrument().kind && song_.measureCount() > 0) {
             warnings_.addWith(

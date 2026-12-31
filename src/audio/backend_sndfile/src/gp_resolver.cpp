@@ -133,6 +133,7 @@ public:
             const SoundChoice made = bank.choose(inst);
             choice.sources.insert(choice.sources.end(), made.sources.begin(), made.sources.end());
             choice.asPlayed = choice.asPlayed || made.asPlayed;
+            choice.stereo = choice.stereo || made.stereo;
         };
         for (std::size_t i = 0; i < route->banks.size(); ++i) {
             if (route->selected[i]) {

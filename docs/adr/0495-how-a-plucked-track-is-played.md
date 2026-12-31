@@ -40,8 +40,20 @@ least a quarter of the way from the last one, so that of four takes by chance
 none comes twice running. Off, it plays the first take with nothing drawn. The
 strokes stay: they are how the note is played, not chance.
 
-**Kept in Ghostnote's own file** (`playingStyle`, `steadyTakes`, each only when it
-is not the default). The other formats have no place for them, and say so.
+**A doubled track plays takes of its own** (2026-12-30), when `Track::doubled()` is on.
+The guitars of a song are given one library, and so are its basses and its kits. With
+the same take at the same note, two guitars on one part were a single one in the middle,
+bit for bit, and with a human touch (ADR-0513) the same take twice, some milliseconds
+apart, which sounds as a comb filter. `NoteStrike::player` is 0 for a track that is not
+doubled, and 1 to 3 for one that is, by the doubled ones of its library before it; the
+sampler starts its turns that many takes on and draws other numbers. So it is enough to
+turn it on in either of the two. It hangs on the song and not on what sounds, so a stem
+and a solo play the takes of the mix. It is off at first, as the human touch is: a song
+sounds as it did until someone asks for two players. A track whose takes do not vary
+plays the first, doubled or not.
+
+**Kept in Ghostnote's own file** (`playingStyle`, `steadyTakes`, `doubled`, each only
+when it is not the default). The other formats have no place for them, and say so.
 
 **The panel** shows the track in the order it is thought of: its name, what
 sounds, how it is played, its strings, its effects. A string is tuned with the

@@ -521,6 +521,12 @@ TEST_CASE("A hairpin ramps the velocity of the notes under it", "[core][performa
     const std::vector<std::pair<int, int>> expected{
         {60, 48}, {62, 48}, {64, 64}, {55, 64}, {65, 80}, {67, 96}, {69, 80}, {71, 72}, {72, 80}};
     CHECK(velocities == expected);
+    // What each still grows by to its end, or to that of the wedge.
+    std::vector<int> swells;
+    for (const SoundingNote& sounding : soundingNotes(song)) {
+        swells.push_back(sounding.swell);
+    }
+    CHECK(swells == std::vector<int>{0, 16, 16, 32, 16, 0, -8, -8, 0});
 }
 
 TEST_CASE("A measure repeat sounds the measure it repeats", "[core][performance]") {

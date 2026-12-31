@@ -24,7 +24,9 @@ class Song;
 struct SoundingNote {
     std::size_t track = 0;
     std::size_t staff = 0;
-    std::size_t voice = 0;
+    std::uint32_t voice = 0;
+    // What a hairpin adds to the velocity by the note's end: a tremolo or a roll grows with it.
+    std::int32_t swell = 0;
     Fraction start{};
     Fraction length{};
     int key = 60;      // sounding MIDI key; percussion: the General MIDI percussion key

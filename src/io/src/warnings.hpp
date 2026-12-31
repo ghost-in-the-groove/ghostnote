@@ -213,8 +213,8 @@ inline void reportOwnDataDropped(const core::Song& song, Warnings& warnings, boo
         icons = icons || !song.track(t).icon().empty();
         ownColours = ownColours || song.track(t).colour() != colours[t % colours.size()];
         styles = styles || song.track(t).playingStyle() != core::PlayingStyle::Auto ||
-                 !song.track(t).variedTakes() || (song.track(t).humanTouch() && !played) ||
-                 song.track(t).smartArticulations();
+                 !song.track(t).variedTakes() || song.track(t).doubled() ||
+                 (song.track(t).humanTouch() && !played) || song.track(t).smartArticulations();
     }
     // Once for the song: nearly every Guitar Pro file colours all its tracks.
     if (icons) {

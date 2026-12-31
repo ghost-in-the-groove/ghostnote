@@ -21,7 +21,7 @@ reply grows with the song, not with the edit.
    tuning, the credits), `measures` (time, key, tempo, repeats, endings,
    signs, sections, loops), `layout` (breaks, spacing, room, the page's
    settings), `notes` (whole measures: notes, rests, `write`, copy, paste,
-   transpose, frets), `caret` (the caret and what typing at it enters),
+   transpose, frets), `caret` (the caret and what typing enters),
    `techniques` (marks on the caret's note, beat or measure), `history`.
    An eighth section, `notation`, has no step: it is the measure the write
    step takes. Each section has a line saying what its steps do and a few

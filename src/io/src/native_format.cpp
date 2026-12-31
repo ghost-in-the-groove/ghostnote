@@ -1033,6 +1033,7 @@ private:
             text("playingStyle", nameOf(value.playingStyle())); // ADR-0495
         }
         flag("steadyTakes", !value.variedTakes());              // ADR-0495
+        flag("doubled", value.doubled());                       // ADR-0495
         flag("humanTouch", value.humanTouch());                 // ADR-0513
         flag("smartArticulations", value.smartArticulations()); // ADR-0514
         const Instrument& instrument = value.instrument();
@@ -1074,6 +1075,7 @@ private:
             }
             flag("mute", mix.mute);
             flag("solo", mix.solo);
+            flag("mono", mix.mono);
             out_.endObject();
         }
         mixChanges(value.mixChanges());
@@ -2112,6 +2114,7 @@ private:
             mix.pan = optionalNumberIn(mixJson, "pan", -1.0, 1.0).value_or(mix.pan);
             mix.mute = flag(mixJson, "mute");
             mix.solo = flag(mixJson, "solo");
+            mix.mono = flag(mixJson, "mono");
         }
 
         yyjson_val* stavesJson = requiredArray(object, "staves");
@@ -2158,6 +2161,7 @@ private:
             track.setPlayingStyle(drummer ? PlayingStyle::Auto
                                           : enumValue(object, "playingStyle", PlayingStyle::Auto));
             track.setVariedTakes(!flag(object, "steadyTakes"));
+            track.setDoubled(flag(object, "doubled"));
             track.setHumanTouch(drummer || flag(object, "humanTouch"));
             track.setSmartArticulations(flag(object, "smartArticulations"));
             return song.addTrack(std::move(track));

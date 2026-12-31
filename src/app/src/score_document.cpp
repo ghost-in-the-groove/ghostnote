@@ -2140,12 +2140,14 @@ QVariantList ScoreDocument::tracks() const {
             {QStringLiteral("pan"), mix.pan},
             {QStringLiteral("mute"), mix.mute},
             {QStringLiteral("solo"), mix.solo},
+            {QStringLiteral("mono"), mix.mono},
             {QStringLiteral("audible"), states_.song()->audible(t)},
             {QStringLiteral("visible"), visible},
             {QStringLiteral("canHide"), visible && visibleCount > 1},
             {QStringLiteral("marked"), visible || !std::ranges::binary_search(hiddenTracks_, t)},
             {QStringLiteral("effects"), effectNames(track)},
             {QStringLiteral("variedTakes"), track.variedTakes()},
+            {QStringLiteral("doubled"), track.doubled()},
             {QStringLiteral("hasPlayer"), core::hasPlayer(track.instrument())},
             {QStringLiteral("humanTouch"), track.humanTouch()},
             {QStringLiteral("smartArticulations"), track.smartArticulations()},
@@ -4481,6 +4483,16 @@ void ScoreDocument::setVariedTakes(int track, bool varied) {
     }
 }
 
+void ScoreDocument::setDoubled(int track, bool on) {
+    if (!document_ || track < 0 ||
+        static_cast<std::size_t>(track) >= document_->song().trackCount()) {
+        return;
+    }
+    if (auto change = core::changeDoubled(document_->song(), static_cast<std::size_t>(track), on)) {
+        execute(std::move(change));
+    }
+}
+
 void ScoreDocument::setHumanTouch(int track, bool on) {
     if (!document_ || track < 0 ||
         static_cast<std::size_t>(track) >= document_->song().trackCount()) {
@@ -4552,10 +4564,24 @@ void ScoreDocument::setTrackMix(int track, double volume, double pan, bool mute,
         !std::isfinite(volume) || !std::isfinite(pan)) {
         return;
     }
-    const core::TrackMix mix{.volume = std::clamp(volume, 0.0, 1.0),
-                             .pan = std::clamp(pan, -1.0, 1.0),
-                             .mute = mute,
-                             .solo = solo};
+    core::TrackMix mix = document_->song().track(static_cast<std::size_t>(track)).mix();
+    mix.volume = std::clamp(volume, 0.0, 1.0);
+    mix.pan = std::clamp(pan, -1.0, 1.0);
+    mix.mute = mute;
+    mix.solo = solo;
+    if (auto change =
+            core::changeTrackMix(document_->song(), static_cast<std::size_t>(track), mix)) {
+        execute(std::move(change));
+    }
+}
+
+void ScoreDocument::setMono(int track, bool mono) {
+    if (!document_ || track < 0 ||
+        static_cast<std::size_t>(track) >= document_->song().trackCount()) {
+        return;
+    }
+    core::TrackMix mix = document_->song().track(static_cast<std::size_t>(track)).mix();
+    mix.mono = mono;
     if (auto change =
             core::changeTrackMix(document_->song(), static_cast<std::size_t>(track), mix)) {
         execute(std::move(change));

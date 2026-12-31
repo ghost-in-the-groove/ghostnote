@@ -117,6 +117,7 @@ NoteStrike strikeOf(const PlayedNote& note) noexcept {
     strike.slideIn = note.slideIn;
     strike.slideOut = note.slideOut;
     strike.artificial = note.artificial;
+    strike.eased = note.eased;
     strike.written = note.written;
     strike.palm = note.palm;
     strike.sustained = note.sustained;
@@ -435,6 +436,7 @@ struct Articulation {
     core::HatPedal hatPedal{};
     int key = 60;
     int velocity = 80;
+    int swell = 0; // what a hairpin adds to it by the note's end
     Touch touch = Touch::Normal;
     std::uint8_t palm = 0; // of a palm mute, in percent (ADR-0523)
     bool staccato = false;
@@ -978,6 +980,7 @@ Articulation articulationOf(const core::Song& song, const core::PlayedStrokes& s
     Articulation result{
         .key = sounding.key,
         .velocity = sounding.velocity,
+        .swell = sounding.swell,
         .staccato = effects.staccato,
         .staccatissimo = effects.staccatissimo,
         .tenuto = effects.tenuto,
@@ -1020,6 +1023,7 @@ Articulation articulationOf(const core::Song& song, const core::PlayedStrokes& s
         result.velocity = core::clampVelocity(result.velocity + effects.velocity.value);
     } else if (effects.velocity.mode == core::VelocityMode::Value) {
         result.velocity = core::clampVelocity(effects.velocity.value);
+        result.swell = 0;
     }
     if (beatEffects.tremoloPicking) {
         result.tremolo = core::Duration(*beatEffects.tremoloPicking).length();
@@ -1743,7 +1747,6 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             PlayedNote attack{.track = static_cast<std::uint32_t>(note.track),
                               .staff = static_cast<std::uint32_t>(note.staff),
                               .voice = static_cast<std::uint8_t>(note.voice),
-                              .palm = articulation.palm,
                               .pass = static_cast<std::uint32_t>(k),
                               .measure = static_cast<std::uint32_t>(articulation.measure),
                               .beat = note.beat,
@@ -1759,6 +1762,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                               .bass = articulation.bass,
                               .pick = articulation.pick,
                               .drumArticulation = articulation.drumArticulation};
+            attack.palm = articulation.palm & 127U;
             if (articulation.effects != nullptr) {
                 attack.slideIn = articulation.effects->slideIn != core::SlideIn::None;
                 attack.slideOut = articulation.end.slideOut == core::SlideOut::Upwards ||
@@ -1862,6 +1866,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             }
             attack.vibrates = made.vibrato;
             attack.barShakes = made.barVibrato;
+            attack.eased = made.eased;
             moves = moves || made.vibrato || made.barVibrato;
             if (articulation.beat->fade != core::Fade::None ||
                 articulation.beat->stress == core::Stress::Fortepiano) {
@@ -1916,6 +1921,15 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             }
             double even = attack.start; // where a machine strikes each of them
             const int struck = attack.velocity;
+            const int asked = attack.written;
+            // The strokes of a tremolo, a roll or a trill go on under a hairpin; an ornament is
+            // over at once.
+            const auto swollen = [&](int velocity, std::int64_t stroke) {
+                const double share =
+                    quick > 0.0 ? 0.0 : static_cast<double>(stroke) / static_cast<double>(repeats);
+                return core::clampVelocity(
+                    velocity + static_cast<int>(std::lround(articulation.swell * share)));
+            };
             for (std::int64_t r = 0; r < repeats; ++r) {
                 if (repeats > 1) {
                     attack.end = r + 1 == repeats ? span.end : attack.start + step;
@@ -1957,6 +1971,11 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                 }
                 even += step;
                 attack.start = even;
+                const int force = swollen(struck, r + 1);
+                attack.velocity = force;
+                if (asked > 0) {
+                    attack.written = static_cast<std::uint8_t>(swollen(asked, r + 1));
+                }
                 if (human && r + 1 < repeats) {
                     const std::uint64_t again = 0x400U + static_cast<std::uint64_t>(r);
                     attack.start += kRepeatStrays * core::looseness(step) *
@@ -1966,7 +1985,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                         const bool second = articulation.tremolo > Fraction(0) && r % 2 == 0;
                         const double strays =
                             kRepeatForce * core::strayed(core::mixed(made.seed, again));
-                        attack.velocity = strayedVelocity(struck,
+                        attack.velocity = strayedVelocity(force,
                                                           (second ? kSecondStroke : 0) +
                                                               static_cast<int>(std::lround(strays)),
                                                           fretted);

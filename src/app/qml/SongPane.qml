@@ -455,6 +455,15 @@ Rectangle {
                         return root.playback.instrumentSoundStatus(info.kind, info.program);
                     }
 
+                    /// Whether it has two sides to hear, by its sound or its rig.
+                    readonly property bool stereo: root.playback && info.kind !== undefined
+                        ? stereoWith([source, info]) : false
+
+                    // Asked again when `what` it plays changes.
+                    function stereoWith(what: var): bool {
+                        return root.playback.trackInStereo(index);
+                    }
+
                     /// Puts the cursor in the name to type another.
                     function rename() {
                         nameField.forceActiveFocus();
@@ -640,6 +649,18 @@ Rectangle {
                         }
                     }
 
+                    // Its two sides, or one of both (ADR-0020). In mono it can always go back.
+                    SwitchRow {
+                        objectName: "trackStereo"
+                        Layout.fillWidth: true
+                        visible: trackPanel.stereo || trackPanel.info.mono === true
+                        text: qsTr("Stereo")
+                        explained: on ? qsTr("Its two sides are heard apart, left and right.")
+                                      : qsTr("In mono: its two sides are heard as one, where its pan puts it.")
+                        on: trackPanel.info.mono !== true
+                        onTurned: on => root.document.setMono(trackPanel.index, !on)
+                    }
+
                     // A library alone has takes to go round (ADR-0495).
                     SwitchRow {
                         objectName: "trackVariedTakes"
@@ -650,6 +671,18 @@ Rectangle {
                                       : qsTr("The same note always sounds the same.")
                         on: trackPanel.info.variedTakes !== false
                         onTurned: on => root.document.setVariedTakes(trackPanel.index, on)
+                    }
+
+                    // Two tracks on one part as two players (ADR-0495).
+                    SwitchRow {
+                        objectName: "trackDoubled"
+                        Layout.fillWidth: true
+                        visible: trackPanel.source.takes === true && trackPanel.info.variedTakes !== false
+                        text: qsTr("Doubled track")
+                        explained: on ? qsTr("Plays other takes than a track with the same part: they sound as two players.")
+                                      : qsTr("With another track on the same part and sound, both sound as one player.")
+                        on: trackPanel.info.doubled === true
+                        onTurned: on => root.document.setDoubled(trackPanel.index, on)
                     }
 
                     // Time and force as a person gives them (ADR-0513).

@@ -1,6 +1,6 @@
 # 0523. A palm mute says how much of the palm is on
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-31
 
 ## Context

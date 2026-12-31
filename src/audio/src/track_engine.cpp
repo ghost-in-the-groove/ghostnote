@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "track_engine.hpp"
 
+#include <ghostnote/audio/sfz_bank.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/performer.hpp>
@@ -233,6 +234,33 @@ void startEarly(std::vector<FrameEvent>& events, std::vector<AheadStrike>& ahead
     }
 }
 
+// Whether two instruments play the samples of one library: guitars, basses and kits
+// are given one each, whatever their programs.
+bool shareLibrary(const core::Instrument& one, const core::Instrument& other) noexcept {
+    for (const SfzTracks tracks : {SfzTracks::Percussion, SfzTracks::Guitars, SfzTracks::Basses}) {
+        if (sfzPlays(tracks, one) || sfzPlays(tracks, other)) {
+            return sfzPlays(tracks, one) && sfzPlays(tracks, other);
+        }
+    }
+    return one.midiProgram == other.midiProgram;
+}
+
+// NoteStrike::player of track `t`: 0 unless it is a doubled one. By the song and not
+// by what sounds, so that a stem and a solo play the takes of the mix.
+std::uint8_t playerOf(const core::Song& song, std::size_t t) noexcept {
+    const core::Track& track = song.track(t);
+    if (!track.doubled()) {
+        return 0;
+    }
+    unsigned before = 0;
+    for (std::size_t other = 0; other < t; ++other) {
+        const core::Track& earlier = song.track(other);
+        before +=
+            earlier.doubled() && shareLibrary(earlier.instrument(), track.instrument()) ? 1U : 0U;
+    }
+    return static_cast<std::uint8_t>(1U + (before % 3U));
+}
+
 } // namespace
 
 EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
@@ -258,6 +286,12 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
     }
     prepareStringGestures(song, sequence, events, rate);
     joinStrokes(song, sequence, events, sounds, rate);
+    for (std::size_t t = 0; t < tracks; ++t) {
+        const std::uint8_t player = playerOf(song, t);
+        for (FrameEvent& event : events[t]) {
+            event.note.player = player;
+        }
+    }
     auto ahead = strikesAhead(song, sequence, events, rate);
     EngineTracks made{.headroom = headroom(sequence, tracks),
                       .endFrame = std::llround(sequence.duration() * rate)};
@@ -343,7 +377,8 @@ EngineTracks makeTracks(const core::Song& song, const Sequence& sequence,
              .programs = ProgramChanges(instrument.midiProgram, changes, rate),
              .curve = MixCurve::of(sequence, t),
              .rigs = std::move(rigs),
-             .chain = std::move(effects.chain)});
+             .chain = std::move(effects.chain),
+             .width = track.mix().mono ? 0.0f : 1.0f});
     }
     if (!events[tracks].empty()) {
         add({.index = tracks,

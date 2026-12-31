@@ -18811,6 +18811,10 @@
         <translation>Cambios durante la canción</translation>
     </message>
     <message>
+        <source>Doubled track</source>
+        <translation>Pista doblada</translation>
+    </message>
+    <message>
         <source>Goes round the takes and changes each a little, as a hand does.</source>
         <translation>Alterna las tomas y cambia un poco cada una, como hace la mano.</translation>
     </message>
@@ -18841,6 +18845,26 @@
     <message>
         <source>The same note always sounds the same.</source>
         <translation>La misma nota suena siempre igual.</translation>
+    </message>
+    <message>
+        <source>Plays other takes than a track with the same part: they sound as two players.</source>
+        <translation>Toca otras tomas que la pista con la misma parte: suenan como dos músicos.</translation>
+    </message>
+    <message>
+        <source>With another track on the same part and sound, both sound as one player.</source>
+        <translation>Con otra pista con la misma parte y el mismo sonido, las dos suenan como un solo músico.</translation>
+    </message>
+    <message>
+        <source>Stereo</source>
+        <translation>Estéreo</translation>
+    </message>
+    <message>
+        <source>Its two sides are heard apart, left and right.</source>
+        <translation>Sus dos lados se oyen por separado, izquierda y derecha.</translation>
+    </message>
+    <message>
+        <source>In mono: its two sides are heard as one, where its pan puts it.</source>
+        <translation>En mono: sus dos lados se oyen como uno solo, donde lo ponga su panorama.</translation>
     </message>
     <message>
         <source>Vary repeated notes</source>
@@ -24987,6 +25011,10 @@
         <translation>modos distintos de mayor y menor leídos como mayor</translation>
     </message>
     <message>
+        <source>mono dropped</source>
+        <translation>mono descartado</translation>
+    </message>
+    <message>
         <source>mordents and turns dropped</source>
         <translation>mordentes y grupetos descartados</translation>
     </message>
@@ -28535,6 +28563,10 @@
     <message>
         <source>Change track colour</source>
         <translation>Cambiar color de pista</translation>
+    </message>
+    <message>
+        <source>Change doubled track</source>
+        <translation>Cambiar la pista doblada</translation>
     </message>
     <message>
         <source>Change human touch</source>

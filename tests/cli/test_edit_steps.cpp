@@ -404,6 +404,7 @@ TEST_CASE("Edit steps: each verb with no words after it fails or runs as it alwa
         {"fill", "fill: missing argument 2"},
         {"playing-style", "playing-style: missing argument 2"},
         {"vary-takes", "vary-takes: missing argument 2"},
+        {"doubled", "doubled: missing argument 2"},
         {"human-touch", "human-touch: missing argument 2"},
         {"smart-articulations", "smart-articulations: missing argument 2"},
     };
@@ -429,7 +430,7 @@ TEST_CASE("Edit steps: each verb with no words after it fails or runs as it alwa
     for (const std::string_view form : stepForms()) {
         verbs.insert(form.substr(0, form.find(' ')));
     }
-    CHECK(verbs.size() == 179);
+    CHECK(verbs.size() == 180);
     CHECK(verbs.contains("track-icon"));
     for (const std::string_view verb : verbs) {
         CAPTURE(verb);
@@ -647,6 +648,19 @@ TEST_CASE("Edit steps: a track takes another name, or none", "[cli][edit]") {
     CHECK(run.doc.song().track(0).variedTakes());
     CHECK(failureOf(run, "vary-takes 0 maybe") == Failure::Syntax);
     CHECK(failureOf(run, "vary-takes 2 off") == Failure::Rejected);
+    CHECK_FALSE(run.doc.song().track(0).doubled());
+    runStep(run.doc, "doubled 0 on", run.state);
+    CHECK(run.doc.song().track(0).doubled());
+    runStep(run.doc, "undo", run.state);
+    CHECK_FALSE(run.doc.song().track(0).doubled());
+    CHECK(failureOf(run, "doubled 0 maybe") == Failure::Syntax);
+    CHECK(failureOf(run, "doubled 2 on") == Failure::Rejected);
+    runStep(run.doc, "mix 0 0.5 -0.25 mono", run.state);
+    CHECK(run.doc.song().track(0).mix() ==
+          ghostnote::core::TrackMix{.volume = 0.5, .pan = -0.25, .mono = true});
+    runStep(run.doc, "undo", run.state);
+    CHECK_FALSE(run.doc.song().track(0).mix().mono);
+    CHECK(failureOf(run, "mix 0 0.5 0 stereo") == Failure::Syntax);
     CHECK_FALSE(run.doc.song().track(0).humanTouch());
     runStep(run.doc, "human-touch 0 on", run.state);
     CHECK(run.doc.song().track(0).humanTouch());

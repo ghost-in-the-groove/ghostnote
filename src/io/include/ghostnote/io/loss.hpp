@@ -146,6 +146,7 @@ inline constexpr auto kLossPhrases = std::to_array<std::string_view>({
     "measures laid on the beat the notes were played on: {} bpm",
     "meter changes inside a measure moved to the next measure",
     "modes other than major and minor read as major",
+    "mono dropped",
     "mordents and turns dropped",
     "more notes than 64ths in the measure: the last dropped",
     "more than 15 pitched tracks share MIDI channels",

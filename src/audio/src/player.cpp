@@ -84,6 +84,7 @@ struct Player::Loaded {
         double volume = core::TrackMix::kDefaultVolume;
         double pan = 0.0;
         bool audible = true;
+        bool mono = false;
         std::array<float, 2> sends{}; // the reverb's and the delay's gains
 
         friend bool operator==(const Heard&, const Heard&) = default;
@@ -162,6 +163,7 @@ struct Player::Loaded {
         std::atomic<double> volume{core::TrackMix::kDefaultVolume};
         std::atomic<double> pan{0.0};
         std::atomic<bool> audible{true};
+        std::atomic<bool> mono{false};
         std::array<std::atomic<float>, 2> sends{}; // gains: the reverb's, the delay's
     };
     static_assert(std::atomic<double>::is_always_lock_free);
@@ -202,6 +204,7 @@ struct Player::Loaded {
         faders[t].volume.store(mix.volume, std::memory_order_relaxed);
         faders[t].pan.store(mix.pan, std::memory_order_relaxed);
         faders[t].audible.store(audible, std::memory_order_relaxed);
+        faders[t].mono.store(mix.mono, std::memory_order_relaxed);
     }
 
     void setSends(std::size_t t, const core::TrackSends& sends) noexcept {
@@ -218,6 +221,7 @@ struct Player::Loaded {
         return {.volume = fader.volume.load(std::memory_order_relaxed),
                 .pan = fader.pan.load(std::memory_order_relaxed),
                 .audible = track.audible,
+                .mono = fader.mono.load(std::memory_order_relaxed),
                 .sends = {fader.sends[0].load(std::memory_order_relaxed),
                           fader.sends[1].load(std::memory_order_relaxed)}};
     }
@@ -743,6 +747,7 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
                 .volume = mix.volume,
                 .pan = mix.pan,
                 .audible = song.audible(t),
+                .mono = mix.mono,
                 .sends = {detail::sendGain(sends.reverb), detail::sendGain(sends.delay)}};
             for (std::size_t b = 0; b < added.sentAt.size(); ++b) {
                 added.sentAt[b] = engine.sendGainAt(b, 0, sampleRate, added.heard.sends[b]);
@@ -1823,6 +1828,7 @@ std::size_t Player::renderBlock(std::span<float> left, std::span<float> right,
             return;                      // mixed at silence, and staying there
         }
         track.engine.runEffects(n, songPieces);
+        track.engine.join(n, track.now.mono);
         if (!track.engine.metronome) {
             meters.track(track.engine.index, track.engine.frames(0, n),
                          track.engine.rightFrames(0, n), *track.engine.chain);

@@ -119,6 +119,7 @@ base speaks one vocabulary. American terms follow MusicXML.
 | articulaciones inteligentes | smart articulations | `Track::smartArticulations()`, `DrumPlace` | The player chooses what the score leaves open: where a hi-hat or a snare is struck, which long notes of a guitar shake (ADR-0514) |
 | golpe de la mano | hand stroke | `HandStroke`, `strokeOn()` | What strikes one note: the pick down or up, or a finger (ADR-0495) |
 | variar las notas repetidas | varied takes | `Track::variedTakes()` | Whether a sampled instrument goes round its takes of a note and changes each a little (ADR-0495) |
+| pista doblada | doubled track | `Track::doubled()`, `NoteStrike::player` | Plays other takes than a track on the same library, so that two on one part sound as two players (ADR-0495) |
 | rasgueo | strum | `Strum`, `StrumStyle::Brush` | Down strikes a chord from its lowest string, up from its highest; 0.01 s between strings in playback unless it says how long it takes (ADR-0025, ADR-0478) |
 | arpegio | arpeggio | `StrumStyle::Arpeggio` | A chord whose strings sound one by one, a wavy line beside it (ADR-0478) |
 | rasgueado | rasgueado | `StrumStyle::Rasgueado` | A chord strummed by each finger in turn, "rasg." (ADR-0478) |
@@ -185,7 +186,7 @@ base speaks one vocabulary. American terms follow MusicXML.
 | sonido de pista | track sound | `audio::TrackSound` | One track's sound as it plays, made by a sound bank for its instrument (ADR-0043) |
 | preset (de SoundFont) | preset | `SoundFontPreset`, `SoundFont::presetFor()` | One sound of a SoundFont, by bank and program; bank 128 holds drum kits |
 | mezclador | mixer | `Mixer` | |
-| mezcla de pista | track mix | `TrackMix` | Volume (fader position 0..1), pan (-1..1), mute, solo; `Song::audible()` (ADR-0020) |
+| mezcla de pista | track mix | `TrackMix` | Volume (fader position 0..1), pan (-1..1), mute, solo, mono (its two sides as one); `Song::audible()` (ADR-0020) |
 | cambio de mezcla (automatización) | mix change | `MixChange`, `Track::mixChanges()` | The volume or pan of a track changing at a place in the song, at once or gradually to the next change; `TrackMix` holds before the first one (ADR-0191). Also its General MIDI program, at once: a sound change (ADR-0208) |
 | efecto (de mezcla) | mixing effect | `Effect`, `EffectKind` | What changes a track's or the mix's sound after it is played: a kind, its values by parameter and a bypass flag (ADR-0340). Not a note's technique (`NoteEffects`) |
 | ficha de la clase (de efecto) | effect kind facts | `EffectKindFacts`, `effectKindFacts()` | The one row per `EffectKind` in core that says what the kind is whatever its values: where its blocks may stand (`Placement`: a chain and a rig, or a rig only), its `KindWidth`, whether it routes the sound, is made at the source or stands at a rig's input; a test walks every kind against the window's and the audio's own tables (ADR-0466) |

@@ -988,6 +988,26 @@ TEST_CASE("Human touch: a melody keeps to the recorded force that is written",
     CHECK(std::ranges::all_of(picked, [](const NoteStrike& strike) { return strike.written > 0; }));
     CHECK(picked.size() == strokes(guitarSong()).size());
 
+    // A pick that only brushes the string leaves out some of the highs, and none of the rest. No
+    // stroke does without a player.
+    const Song run =
+        songOf("electric-guitar", std::vector<Beat>(16, beatOf(NoteValue::Sixteenth, {keyed(64)})));
+    const auto brushes = [](const NoteStrike& strike) {
+        return strike.eased;
+    };
+    CHECK(std::ranges::count_if(strokes(playedByHand(run)), brushes) > 10);
+    CHECK(std::ranges::none_of(strokes(run), brushes));
+    const auto wave = bankOf("<region> sample=*sine\n");
+    const auto eased = [&](int key) {
+        NoteStrike strike(key, 80);
+        const double open = levelOf(*wave, instrument, strike);
+        strike.eased = true;
+        return levelOf(*wave, instrument, strike) / open;
+    };
+    CHECK(eased(45) > 0.99);
+    CHECK(eased(120) < 0.8); // 8.4 kHz
+    CHECK(eased(120) > 0.4);
+
     // A drum has the force of each stroke.
     const Song drums =
         songOf("drum-kit", std::vector<Beat>(8, beatOf(NoteValue::Eighth, {core::drumNote(42)})));

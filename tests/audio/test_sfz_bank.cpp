@@ -535,8 +535,7 @@ TEST_CASE("SFZ sampler: notes beyond its voices take the oldest", "[audio][sfz]"
     for (int i = 0; i < 200; ++i) {
         sound->noteOn({30 + (i % 60), 100});
     }
-    CHECK(sound->activeVoices() <= 64);
-    CHECK(sound->activeVoices() > 0);
+    CHECK(sound->activeVoices() == 128);
 }
 
 // `bank` for its tracks over `base`, or over the built-in synthesizer.

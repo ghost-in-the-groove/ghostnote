@@ -804,6 +804,9 @@ public:
     /// Whether a track's repeated notes vary, its row's "variedTakes", as one
     /// undo step ("Change repeated notes").
     Q_INVOKABLE void setVariedTakes(int track, bool varied);
+    /// Whether a track plays takes of its own, its row's "doubled", as one undo
+    /// step ("Change doubled track").
+    Q_INVOKABLE void setDoubled(int track, bool on);
     /// Whether a track is played as a person plays it, its row's "humanTouch",
     /// as one undo step ("Change human touch"). Its row's "hasPlayer" says
     /// whether a person plays its instrument.
@@ -824,6 +827,9 @@ public:
     /// Sets a track's mix as one undo step ("Change mix"); playback carries on
     /// with it (ADR-0039).
     void setTrackMix(int track, double volume, double pan, bool mute, bool solo);
+    /// Whether a track's two sides are heard as one, its row's "mono", as one
+    /// undo step ("Change mix").
+    Q_INVOKABLE void setMono(int track, bool mono);
     /// Every track heard: no mutes and no solos, as one undo step.
     Q_INVOKABLE void clearMutesAndSolos();
     /// Lets playback hear tracks' volume and pan while a hand moves them, without

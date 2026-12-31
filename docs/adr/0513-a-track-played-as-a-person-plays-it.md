@@ -43,6 +43,12 @@ sound effects have nobody to play them, and their tracks show no switch.
   ends on; a chord starts on its beat, as the notes between chords do.
 - **Force.** The metre, the shape of the line, the way the pick goes, the hands of a
   drummer, and what strays around all of it. Under mf all of it is less, in proportion.
+- **Slurs and quick picking** (2026-12-30). From the second note hammered on or pulled off, a
+  string loses half a decibel a note, two and a half at most, until it is picked again. A
+  single note picked inside a run quicker than 0.13 s is only brushed (`NoteStrike::eased`): a
+  sampled one goes through a low-pass at 7 kHz, by as much as a guitar we measured loses from
+  one recorded force to the one below, 1.3 dB from 4 kHz up. Not the first of the run nor the
+  one it ends on, nor a palm mute, an accent or a chord.
 - **Ends.** A hand leaves a string or a key before it plays it again, a tongue and a
   bow stop between notes, and a slur does not. The strings of a chord are left one after
   another, as a palm rolls over them. A string is cut dry or left with care
@@ -60,7 +66,8 @@ sound effects have nobody to play them, and their tracks show no switch.
    comes of the track, the place in the measure and the count of measures played,
    so a repeat has the shape of the first pass and not its details.
 3. A change in one measure leaves the others as they were: each is read alone, at the
-   written tempo, but for how soon its first stroke follows the measure before. A measure
+   written tempo, but for how soon its first stroke follows the measure before and for a slur
+   that goes on into it. A measure
    put in or taken out renews the details of those after it, never their shape, and a track
    put in, taken out or moved those of the tracks under it.
 4. A track without the switch plays bit by bit as before.

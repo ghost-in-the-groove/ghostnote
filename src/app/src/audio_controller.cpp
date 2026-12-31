@@ -2976,6 +2976,14 @@ QVariantMap AudioController::instrumentSoundStatus(const QString& kind, int midi
     return out;
 }
 
+bool AudioController::trackInStereo(int track) const {
+    const auto song = document_ ? document_->song() : nullptr;
+    return song && !loading_ && track >= 0 &&
+           static_cast<std::size_t>(track) < song->trackCount() &&
+           ghostnote::audio::soundsInStereo(*soundBank(),
+                                            song->track(static_cast<std::size_t>(track)));
+}
+
 void AudioController::pollPlayback() {
     device_.checkDisconnected();
     if (!device_.isTonePlaying()) {

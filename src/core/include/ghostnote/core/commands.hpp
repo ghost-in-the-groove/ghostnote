@@ -204,7 +204,7 @@ private:
     Tempo tempo_;
 };
 
-/// Changes how a track sits in the mix: volume, pan, mute and solo.
+/// Changes how a track sits in the mix: volume, pan, mute, solo and mono.
 class SetTrackMix final : public Command {
 public:
     SetTrackMix(std::size_t track, TrackMix mix) : track_(track), mix_(mix) {}
@@ -458,6 +458,21 @@ public:
 private:
     std::size_t track_;
     bool varied_;
+};
+
+/// Changes whether a track plays takes of its own (ADR-0495).
+class SetDoubled final : public Command {
+public:
+    SetDoubled(std::size_t track, bool on) noexcept : track_(track), on_(on) {}
+    void apply(Song& song) override;
+    void revert(Song& song) override { apply(song); }
+    [[nodiscard]] std::string_view name() const noexcept override {
+        return edit_names::kChangeDoubled;
+    }
+
+private:
+    std::size_t track_;
+    bool on_;
 };
 
 /// Changes whether a track is played as a person plays it (ADR-0513).
@@ -824,6 +839,11 @@ struct RestFill {
 /// std::out_of_range for a missing track.
 [[nodiscard]] std::unique_ptr<Command> changeHumanTouch(const Song& song, std::size_t track,
                                                         bool on);
+
+/// Gives track `track` takes of its own or not (ADR-0495), as one undo step,
+/// "Change doubled track"; null when it already is so. Throws std::out_of_range
+/// for a missing track.
+[[nodiscard]] std::unique_ptr<Command> changeDoubled(const Song& song, std::size_t track, bool on);
 
 /// Lets the player of track `track` choose its open articulations or not
 /// (ADR-0514), as one undo step, "Change smart articulations"; null when it

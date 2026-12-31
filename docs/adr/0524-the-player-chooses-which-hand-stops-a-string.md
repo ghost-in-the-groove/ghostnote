@@ -1,6 +1,6 @@
 # 0524. The player chooses which hand stops a string
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-31
 
 ## Context

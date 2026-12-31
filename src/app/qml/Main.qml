@@ -4172,19 +4172,12 @@ ApplicationWindow {
                     AppMenuHeading { title: qsTr("Loop") }
                     MenuAct {
                         command: "sound.loop"
-                        text: ActionLabels.loop(audio.loopMarked, audio.looping)
-                        readonly property string paletteWords: "A-B loop repeat start end bucle repetir inicio fin"
-                        readonly property string paletteNote: ActionLabels.loopHelp(audio.loopMarked, audio.looping)
+                        text: ActionLabels.loop(audio)
+                        readonly property string paletteWords: "A-B loop selection repeat start end bucle selección repetir inicio fin"
+                        readonly property string paletteNote: ActionLabels.loopHelp(audio)
                         disabledReason: menuBar.songHint
                         enabled: window.hasScore
                         onTurned: audio.markLoop()
-                    }
-                    AppMenuItem {
-                        objectName: "loopSelectionItem"
-                        disabledReason: menuBar.selectionHint
-                        text: qsTr("Loop selection")
-                        enabled: score.hasSelection
-                        onTriggered: scoreView.loopMeasures(score.selectionFirst, score.selectionLast)
                     }
                     // The song's named loops (ADR-0197): choosing one loops
                     // its measures at once.
@@ -5086,6 +5079,10 @@ ApplicationWindow {
                         document: score
                         onCloseRequested: window.showSongPane = false
                         onMeasureRequested: measure => commandPalette.goToMeasure(measure)
+                        onSectionRequested: (first, last) => {
+                            commandPalette.goToMeasure(first);
+                            scoreView.selectMeasures(first, last);
+                        }
                         onLoopRequested: (first, last) => scoreView.loopMeasures(first, last)
                     }
                 }
@@ -5321,6 +5318,7 @@ ApplicationWindow {
                 meters: meterHub
                 recordingController: recording
                 dimInactiveVoices: windowState.dimInactiveVoices
+                mouseWriting: windowState.mouseWriting
                 masterPosition: windowState.masterPosition
                 onMasterPositionChosen: position => windowState.masterPosition = position
                 onSettingsRequested: option => window.made(preferencesDialogLoader).openPreference(option)

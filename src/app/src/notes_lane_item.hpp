@@ -108,6 +108,9 @@ class NotesLaneView : public LaneItem {
     // The aids for a fretted instrument (ADR-0487), and what of them is shown.
     Q_PROPERTY(bool guitar MEMBER guitar_ NOTIFY aidsChanged)
     Q_PROPERTY(bool byStrings MEMBER byStrings_ NOTIFY aidsChanged)
+    /// Whether a click on a gap writes a note, shown before it is; off, only the
+    /// menu writes one there.
+    Q_PROPERTY(bool clickWrites MEMBER clickWrites_ NOTIFY looksChanged)
     /// By strings and drawn as a tablature: the score folded to a line over
     /// the piano roll, note over note.
     Q_PROPERTY(bool tablature MEMBER tablature_ NOTIFY aidsChanged)
@@ -141,8 +144,8 @@ class NotesLaneView : public LaneItem {
     Q_PROPERTY(int hiddenAbove READ hiddenAbove NOTIFY hiddenChanged)
     Q_PROPERTY(int hiddenBelow READ hiddenBelow NOTIFY hiddenChanged)
     /// What is under the pointer, for the line of help: "note", "edge",
-    /// "free" (a click writes a note), "taken", "clear" (a click lets the
-    /// selection go), "bend", "join" or nothing; and its name.
+    /// "free" (a click writes a note), "gap" (it does not), "taken", "clear" (a
+    /// click lets the selection go), "bend", "join" or nothing; and its name.
     Q_PROPERTY(QString pointing READ pointing NOTIFY pointingChanged)
     Q_PROPERTY(QString pointedName READ pointedName NOTIFY pointingChanged)
     /// The notes selected, for the strip over the lane: "name" and "string",
@@ -495,6 +498,7 @@ private:
 
     bool guitar_ = false;
     bool byStrings_ = false;
+    bool clickWrites_ = false;
     bool showLines_ = true;
     bool showNames_ = true;
     bool showOthers_ = true;

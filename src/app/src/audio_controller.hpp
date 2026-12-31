@@ -117,6 +117,9 @@ class AudioController : public QObject {
     Q_PROPERTY(bool countingIn READ countingIn NOTIFY countingInChanged)
     Q_PROPERTY(bool loopMarked READ loopMarked NOTIFY loopChanged)
     Q_PROPERTY(bool looping READ looping NOTIFY loopChanged)
+    // Whether markLoop() would loop what is selected: something is, and the
+    // loop is not already that.
+    Q_PROPERTY(bool loopsSelection READ loopsSelection NOTIFY loopChanged)
     Q_PROPERTY(double loopFrom READ loopFrom NOTIFY loopChanged)
     Q_PROPERTY(double loopTo READ loopTo NOTIFY loopChanged)
     // What is selected (ScoreGestures::passage), which Play loops while there
@@ -301,14 +304,16 @@ public:
     [[nodiscard]] bool loopMarked() const { return loop_ == Loop::Marked; }
     /// True while playback loops from loopFrom() to loopTo().
     [[nodiscard]] bool looping() const { return loop_ == Loop::Looping; }
+    [[nodiscard]] bool loopsSelection() const;
     /// Seconds of A, when it is marked.
     [[nodiscard]] double loopFrom() const { return toDocument(loopFrom_); }
     /// Seconds of B, while looping.
     [[nodiscard]] double loopTo() const { return toDocument(loopTo_); }
-    /// Marks A at the playback position, then B (A again when the position is
-    /// not after A), playback going back to A as when it reaches B, and a
-    /// third time ends the loop. The loop keeps its place in the music when
-    /// the speed or a tempo changes; another song ends it.
+    /// Loops what is selected (`passage`), unless that is the loop already.
+    /// With nothing selected it marks A at the playback position, then B (A
+    /// again when the position is not after A), playback going back to A as when
+    /// it reaches B. Once it loops, another time ends the loop. The loop keeps its place in the
+    /// music when the speed or a tempo changes; another song ends it.
     Q_INVOKABLE void markLoop();
     /// Loops from `from` to `to` seconds at once, playback going to A, as a
     /// named loop chosen does (ADR-0197); nothing when `to` is not after

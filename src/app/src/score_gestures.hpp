@@ -41,11 +41,12 @@ public:
     /// "number", from 1, and "x" and "y", the middle of its foot, in staff
     /// spaces.
     Q_INVOKABLE QVariantList measureNumbers(int page) const;
-    /// Where the A-B loop shows over a measure (ADR-0172), clear of what its
-    /// system draws and of the numbers; empty when the page does not show it.
-    Q_INVOKABLE QRectF loopPlace(int page, int measure) const;
-    /// The same over the measures `first` to `last`, a system at a time.
-    Q_INVOKABLE QVariantList loopSpans(int page, int first, int last) const;
+    /// Where the A-B loop shows over the measures `first` to `last` (ADR-0172), a
+    /// system at a time, clear of what it draws and of the numbers: from the
+    /// beat that plays at second `from` and up to the one at `to`, where they
+    /// fall inside those measures. Empty when the page does not show them.
+    Q_INVOKABLE QVariantList loopSpans(int page, int first, int last, double from = -1.0,
+                                       double to = -1.0) const;
     /// What a caret that dims the rest covers of page `page`: each system but
     /// its header and its measures from the first to the last that are shown
     /// clear, which are `shown`, the ones selected and those of the beats

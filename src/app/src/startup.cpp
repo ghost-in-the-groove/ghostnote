@@ -5283,6 +5283,10 @@ void Startup::queueNoteClick() {
                       std::abs(mark->y() - found->head.y()) < 0.5,
                   "the note marked is not where the document puts it");
         }
+        // The second click writes once the player lets the mouse write.
+        if (auto* state = window_->findChild<WindowState*>()) {
+            state->setMouseWriting(true);
+        }
         click();
         return false;
     });
@@ -5293,6 +5297,9 @@ void Startup::queueNoteClick() {
         check(*score_->song() != *found->before &&
                   score_->undoName() == ScoreDocument::tr("Enter note"),
               "a second click did not put the note");
+        if (auto* state = window_->findChild<WindowState*>()) {
+            state->setMouseWriting(false);
+        }
         score_->undo();
         check(*score_->song() == *found->before, "the note a click put is not one undo step");
         pressKey(Qt::Key_Escape); // back to the tablature

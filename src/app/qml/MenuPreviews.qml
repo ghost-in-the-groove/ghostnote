@@ -491,9 +491,10 @@ QtObject {
                                                   + art.text(24, 122, qsTr("Slower"), 10.5, art.soft) + art.text(264, 122, qsTr("At its tempo"), 10.5, art.soft, art.end)),
                                   item.chosen ? qsTr("A little faster each time") : qsTr("Without the trainer"), qsTr("The speed goes up at each turn of the loop.")],
         "sound.pedal": () => [dialog(qsTr("MIDI pedal"), [[qsTr("Play or pause"), qsTr("Learn")], [qsTr("Next page"), qsTr("Learn")], [qsTr("Previous page"), qsTr("Learn")]]), qsTr("With the foot"), qsTr("Press it and it learns: play, stop or turn the page.")],
-        "sound.loop": () => [line(here, playback.looping ? null : [playback.loopMarked ? Math.max(0, here - 2) : here, here, !playback.loopMarked]),
-                             playback.looping ? qsTr("Without the loop") : playback.loopMarked ? qsTr("The loop, closed") : qsTr("First A, then B"), qsTr("The same key marks A, marks B and takes it away.")],
-        "loopSelectionItem": () => [line(chosenMeasures()[0], chosenMeasures()), qsTr("The selection, without end"), span(...chosenMeasures())],
+        "sound.loop": () => playback.loopsSelection
+                            ? [line(chosenMeasures()[0], chosenMeasures()), qsTr("The selection, without end"), score.hasSelection ? span(...chosenMeasures()) : ""]
+                            : [line(here, playback.looping ? null : [playback.loopMarked ? Math.max(0, here - 2) : here, here, !playback.loopMarked]),
+                             playback.looping ? qsTr("Without the loop") : playback.loopMarked ? qsTr("The loop, closed") : qsTr("First A, then B"), qsTr("With something selected, it loops that at once.")],
         "loopsMenu": () => [line(here, score.loops[0] ? [score.loops[0].first, score.loops[0].last] : null), qsTr("%1 in this song").arg(score.loops.length), qsTr("They go in its file.")],
         "loop": item => [line(item.modelData.first, [item.modelData.first, item.modelData.last]), item.modelData.name, qsTr("It sounds at once. Delete takes it off the list.")],
         "saveLoopItem": () => [line(here, loopNow() ?? chosenMeasures()), qsTr("With a name"), qsTr("It offers the name of the section it starts in.")],

@@ -647,7 +647,8 @@ Done when a song can be built, edited, undone and saved/loaded from the CLI.
         pointer with its ledger lines, a click puts it, Shift and a click adds
         it to the chord
   - [x] No mode for it: the caret goes to the notation too, where a click marks
-        a note and Enter, a letter or a second click writes it (ADR-0491)
+        a note and Enter, a letter or a second click writes it (ADR-0491);
+        the second click only with the mouse let write in Settings (ADR-0522)
   - [x] The string it goes on, by the hand and shown before it is written, or
         picked with a digit, a click or Ctrl and an arrow; no note moved by
         accident, chords picked by their parts, and how much the score helps
@@ -721,7 +722,8 @@ Guitar Pro, MuseScore and Dorico lay out the same job.
 - [x] Nothing runs past the right margin: a measure wider than the page gets smaller
       staves, and a section's name, a beat's text and a tempo mark end with their
       system (ADR-0176)
-- [x] The A-B loop as a band over its measures on the score (ADR-0172)
+- [x] The A-B loop as a band over its measures on the score (ADR-0172), and made of
+      what is selected with one command (ADR-0522)
 - [x] The caret's cell frames the fret number or the note instead of covering it, the
       playback cursor hides while the score is worked on, and a song opens from its top
       (ADR-0173)

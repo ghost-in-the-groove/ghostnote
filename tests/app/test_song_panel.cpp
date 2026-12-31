@@ -50,7 +50,9 @@ struct Panel {
 SongPane {
     property int asked: -1
     property string looped
+    property string chosen
     onMeasureRequested: measure => asked = measure
+    onSectionRequested: (first, last) => chosen = first + "-" + last
     onLoopRequested: (first, last) => looped = first + "-" + last
 })",
                           QUrl());
@@ -195,8 +197,13 @@ TEST_CASE("Song panel: the outline goes to a section, and its rows are walked wi
     panel.settle();
     REQUIRE(panel.all("songOutlineRow").size() == 3);
 
+    // A section is chosen whole, for the loop to repeat; a change of tempo is
+    // only gone to.
     panel.press(panel.row(4));
-    CHECK(panel.pane->property("asked").toInt() == 4);
+    CHECK(panel.pane->property("chosen").toString() == QStringLiteral("4-11"));
+    panel.press(panel.row(6));
+    CHECK(panel.pane->property("asked").toInt() == 6);
+    CHECK(panel.pane->property("chosen").toString() == QStringLiteral("4-11"));
 
     panel.row(4)->forceActiveFocus();
     panel.type(Qt::Key_Down);

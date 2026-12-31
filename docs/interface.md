@@ -203,7 +203,8 @@ measures, or of the caret's, where the hand jumps least, and says how many
 moved. One writes where one presses (ADR-0491): on tablature a click places
 the caret on its string, and on a staff of notation it marks the note written
 there, drawn as a notehead to come with the ledger lines it needs, or a ring
-round the one the beat has. Enter or a second click writes it, a letter from A
+round the one the beat has. Enter writes it (and a second click, with Write
+notes with the mouse on in Settings: ADR-0522), a letter from A
 to G writes the nearest of its name, Shift adds to the beat's chord, and the
 arrows move the mark by steps; Up from the first string goes to the notation,
 Escape back to the tablature. The caret goes on to the next beat by itself.
@@ -240,7 +241,10 @@ out what is selected: the notes, or every note of the measures.
 
 Play loops what is selected from its start, a beat alone aside, with no A-B loop
 made: the selection is what shows it. Playback put somewhere else, or an A-B loop,
-goes before it, and with the selection gone playback goes on.
+goes before it, and with the selection gone playback goes on. Loop (Ctrl+L, or its
+button) makes the selection the A-B loop, which stays once it is let go of, and
+pressed again ends it; with nothing selected it marks A and then B (ADR-0522). A
+click on a section in the Song panel selects its measures.
 
 ## Colours
 

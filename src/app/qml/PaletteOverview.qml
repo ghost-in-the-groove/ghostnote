@@ -58,6 +58,9 @@ Item {
                                                                 : kind === "amount" ? "-" + amount : "")
         width: root.cell
         height: root.tall
+        // A tall row keeps its boxes about square, round the sign.
+        topInset: Math.max(0, (height - width - 4) / 2)
+        bottomInset: topInset
         focusPolicy: Qt.TabFocus
         hoverEnabled: true
         opacity: refused ? 0.38 : 1
@@ -117,6 +120,7 @@ Item {
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.margins: 1
+                anchors.bottomMargin: cell.bottomInset + 1
                 width: 6
                 height: 6
                 visible: cell.opens

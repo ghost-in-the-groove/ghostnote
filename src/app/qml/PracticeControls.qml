@@ -42,28 +42,18 @@ RowLayout {
 
         objectName: "loopButton"
         readonly property bool on: root.playback.looping || root.playback.loopMarked
-        readonly property bool useSelection: !on && root.document.hasSelection
 
         implicitHeight: Theme.toolSmall
         implicitWidth: on ? loopRow.implicitWidth + 14 : 30
         focusPolicy: Qt.TabFocus
         hoverEnabled: true
-        text: useSelection ? qsTr("Loop selection") : ActionLabels.loop(root.playback.loopMarked, root.playback.looping)
+        text: ActionLabels.loop(root.playback)
         Accessible.name: text
-        Accessible.description: useSelection ? "" : ActionLabels.loopHelp(root.playback.loopMarked, root.playback.looping)
+        Accessible.description: ActionLabels.loopHelp(root.playback)
         ToolTip.visible: hovered || visualFocus
         ToolTip.delay: Theme.tipDelay
-        ToolTip.text: useSelection ? text : KeyMap.tip(text + "\n" + Accessible.description,
-                                                       KeyMap.labels["sound.loop"] ?? "")
-        onClicked: {
-            if (!useSelection) {
-                root.playback.markLoop();
-                return;
-            }
-            const span = root.document.loopSpan(root.document.selectionFirst, root.document.selectionLast);
-            if (span.length === 2)
-                root.playback.setLoop(span[0], span[1]);
-        }
+        ToolTip.text: KeyMap.tip(text + "\n" + Accessible.description, KeyMap.labels["sound.loop"] ?? "")
+        onClicked: root.playback.markLoop()
 
         Behavior on implicitWidth {
             NumberAnimation {
@@ -85,7 +75,7 @@ RowLayout {
                 Icon {
                     anchors.verticalCenter: parent.verticalCenter
                     path: Icons.loop
-                    color: loopButton.on || loopButton.useSelection ? Theme.lilac : Theme.pearl
+                    color: loopButton.on || root.playback.loopsSelection ? Theme.lilac : Theme.pearl
                 }
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
@@ -623,7 +613,7 @@ RowLayout {
                     // A label draws no keycap: the key goes in the sentence.
                     readonly property string loopKeys: KeyMap.labels["sound.loop"] ?? ""
                     text: root.playback.trainerPass === 0
-                          ? qsTr("Mark an A–B loop to start") + (loopKeys ? " (" + loopKeys + ")" : "")
+                          ? qsTr("Select a passage and loop it to start") + (loopKeys ? " (" + loopKeys + ")" : "")
                           : root.playback.trainerPass <= root.playback.trainerPasses
                             ? qsTr("Pass %1 of %2 at %3 %").arg(root.playback.trainerPass)
                                                         .arg(root.playback.trainerPasses)

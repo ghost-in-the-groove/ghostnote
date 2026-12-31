@@ -123,7 +123,7 @@ constexpr std::array kWindow{
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Back to the start")},
     Line{.command = "sound.loop",
          .what = QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide",
-                                   "Mark loop start (A), mark loop end (B), then clear A–B loop")},
+                                   "Loop what is selected, or mark A and then B; again clears it")},
     Line{.command = "sound.slower",
          .what =
              QT_TRANSLATE_NOOP("ghostnote::app::KeyboardGuide", "Decrease playback speed by 1 %")},

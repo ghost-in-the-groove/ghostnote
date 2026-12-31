@@ -23,6 +23,7 @@ Rectangle {
     /// The score is to go to a measure, or play some over and over (0-based),
     /// which the outline of the song asked for.
     signal measureRequested(int measure)
+    signal sectionRequested(int first, int last)
     signal loopRequested(int first, int last)
     /// A change of a track's volume or pan, or its small lane, was chosen: the
     /// lower panel opens on that track and parameter (`measure` is 0-based, or
@@ -362,6 +363,7 @@ Rectangle {
                 onTyped: (text, write) => root.remember(text, write)
                 onFinished: root.finish()
                 onMeasureRequested: measure => root.measureRequested(measure)
+                onSectionRequested: (first, last) => root.sectionRequested(first, last)
                 onLoopRequested: (first, last) => root.loopRequested(first, last)
             }
         }

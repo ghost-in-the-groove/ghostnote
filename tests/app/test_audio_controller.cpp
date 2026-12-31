@@ -1239,6 +1239,47 @@ TEST_CASE(
 }
 
 // ADR-0197: a named loop chosen in the window loops at once, from its A.
+TEST_CASE("transport: the loop command loops what is selected before it marks anything") {
+    Paused paused("new");
+    AudioController& audio = paused.audio;
+    const double measure = paused.song.score.duration() / paused.song.score.measureCount();
+    int told = 0;
+    QObject::connect(&audio, &AudioController::loopChanged, &audio, [&told] { ++told; });
+    CHECK_FALSE(audio.loopsSelection());
+
+    // The end of measure 2 and the start of measure 3, playback elsewhere.
+    audio.seek(5.0 * measure);
+    audio.setPassage({1.5 * measure, 2.25 * measure});
+    CHECK(audio.loopsSelection());
+    CHECK(told == 1);
+    audio.markLoop();
+    REQUIRE(audio.looping());
+    CHECK(samePlace(audio.loopFrom(), 1.5 * measure));
+    CHECK(samePlace(audio.loopTo(), 2.25 * measure));
+    CHECK_FALSE(audio.loopsSelection()); // it does already
+
+    // Something else selected takes the loop there, and again ends it.
+    audio.setPassage({4.0 * measure, 6.0 * measure});
+    CHECK(audio.loopsSelection());
+    audio.markLoop();
+    CHECK(audio.looping());
+    CHECK(samePlace(audio.loopFrom(), 4.0 * measure));
+    audio.markLoop();
+    CHECK_FALSE(audio.looping());
+
+    // With nothing selected it marks A where playback is; a selection then wins.
+    audio.setPassage({});
+    CHECK_FALSE(audio.loopsSelection());
+    audio.seek(3.0 * measure);
+    audio.markLoop();
+    CHECK(audio.loopMarked());
+    CHECK(samePlace(audio.loopFrom(), 3.0 * measure));
+    audio.setPassage({0.0, measure});
+    audio.markLoop();
+    CHECK(audio.looping());
+    CHECK(samePlace(audio.loopTo(), measure));
+}
+
 TEST_CASE("transport: a loop set at once plays from its A, and one not forward is ignored") {
     Paused paused("new");
     ScoreDocument& score = paused.song.score;

@@ -17,6 +17,17 @@ writes songs.
   pedals, and 13 measured cabinets beside the seven designed ones. Choose them in the rig's
   catalogue, under Ghostnote Captures and Cabinets; an amplifier takes the place of the
   rig's. Who made each is in the third-party notices.
+- Loop (Ctrl+L and its button) repeats what is selected: notes, beats, measures or a
+  section, which a click in the Song panel selects. It marked A where playback was. With
+  nothing selected it still marks A and then B. The band over the score covers just what
+  is repeated.
+- Writing notes with the mouse is an option, off at first: Settings ▸ Editor ▸ Write notes
+  with the mouse. Clicks mark and select, on the score and in the piano roll.
+- The numbers of the tablature are in the middle of their string and of the caret's box.
+- The dynamics of the symbols panel are drawn at one size, as they are on the score, and
+  the box round the symbol a note has is about square.
+- The name of the caret's voice, V1, is off at first, as its colour says it already. It
+  covered stems. Settings ▸ Score ▸ View has it.
 - Play loops what is selected, measures, beats or notes, without marking an A-B loop. It
   starts where the selection does, and lets go of it once nothing is selected.
 - A drag that starts between a staff and its tablature selects the beats it goes over, as

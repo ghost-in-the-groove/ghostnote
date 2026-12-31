@@ -609,7 +609,7 @@ QtObject {
     /// The words of the button of an action.
     function actText(entry: var): string {
         if (entry.prefId === "playbackLoop")
-            return ActionLabels.loop(playback.loopMarked, playback.looping);
+            return ActionLabels.loop(playback);
         if (entry.prefId === "buildUpdates" && updateCheck.status === "checking")
             return qsTr("Checking…");
         return entry.act ?? "";

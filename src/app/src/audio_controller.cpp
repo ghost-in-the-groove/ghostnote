@@ -1445,7 +1445,18 @@ void AudioController::auditionClicks() {
                 .gain = clickGain(clickVolume_)});
 }
 
+bool AudioController::loopsSelection() const {
+    constexpr double kSame = 1e-3; // seconds, as an edit carries the loop
+    return passage_.size() == 2 &&
+           (loop_ != Loop::Looping || std::abs(passage_[0].toDouble() - loopFrom()) > kSame ||
+            std::abs(passage_[1].toDouble() - loopTo()) > kSame);
+}
+
 void AudioController::markLoop() {
+    if (loopsSelection()) {
+        setLoop(passage_[0].toDouble(), passage_[1].toDouble());
+        return;
+    }
     dropNextPass();
     switch (loop_) {
     case Loop::None:
@@ -1511,9 +1522,13 @@ void AudioController::setPassage(const QVariantList& passage) {
     if (passage == passage_) {
         return;
     }
+    const bool looped = loopsSelection();
     passage_ = passage;
     passageNew_ = true;
     emit passageChanged();
+    if (loopsSelection() != looped) {
+        emit loopChanged();
+    }
     if (loop_ == Loop::Passage && player_ && player_->isPlaying()) {
         loopPassage();
     }

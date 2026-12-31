@@ -275,6 +275,18 @@ QtObject {
             keywords: "sound listen audition preview note typing ear sonar escuchar audicion audición previa nota teclear oido oído"
         },
         {
+            prefId: "mouseWriting",
+            categoryId: "editor",
+            section: qsTr("Writing notes"),
+            title: qsTr("Write notes with the mouse"),
+            description: qsTr("Whether a click can write a note, on the staff and in the piano roll."),
+            kind: "switch",
+            scope: "window",
+            on: qsTr("On the staff a click marks the note and a second one writes it. In the piano roll a click on a gap writes it."),
+            off: qsTr("A click only chooses and moves the cursor. Notes are written with the keyboard, or from the menu of the piano roll."),
+            keywords: "mouse click write enter notes staff piano roll pencil ratón raton clic escribir introducir notas pentagrama lápiz lapiz"
+        },
+        {
             prefId: "writingHelp",
             categoryId: "editor",
             section: qsTr("Writing on the staff"),
@@ -802,6 +814,18 @@ QtObject {
             keywords: "voice voices colour color white black ink polyphony drums voz voces colores blanco negro tinta polifonía polifonia batería bateria"
         },
         {
+            prefId: "caretVoiceName",
+            categoryId: "score",
+            section: qsTr("View"),
+            title: qsTr("Name of the voice on the cursor"),
+            description: qsTr("Says over the cursor which voice you write in, where a measure has several."),
+            kind: "switch",
+            scope: "window",
+            on: qsTr("V1 to V4 over the cursor. It can cover a stem."),
+            off: qsTr("The colour of the cursor says it."),
+            keywords: "voice name label badge v1 v2 cursor caret voz nombre etiqueta plica"
+        },
+        {
             prefId: "zoomFit",
             categoryId: "score",
             section: qsTr("View"),
@@ -1327,7 +1351,7 @@ QtObject {
             categoryId: "playback",
             section: qsTr("Practice"),
             title: qsTr("A–B loop"),
-            description: qsTr("Repeats a stretch without stopping: mark where it starts (A) and where it ends (B). The loops with a name and the speed trainer are in the Sound menu."),
+            description: qsTr("Repeats a stretch without stopping: the notes, measures or section selected or, with nothing selected, from where you mark A to where you mark B. The loops with a name and the speed trainer are in the Sound menu."),
             kind: "action",
             scope: "session",
             command: "sound.loop",

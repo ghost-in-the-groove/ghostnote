@@ -49,16 +49,16 @@
 <text class="tempo" x="16.266" y="21.276" style="font-size:3.6px" stroke="none">&#xECA5;</text>
 <text class="t credit" x="60" y="11.871" style="font-size:4.4px" text-anchor="middle" stroke="none">Corpus Whammy Bar 6</text>
 <text class="t credit" x="60" y="15.295" style="font-size:2.4px" text-anchor="middle" stroke="none">Ghost in the Groove</text>
-<rect class="knockout" x="16.211" y="37.954" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="16.856" y="39.394" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
-<rect class="knockout" x="20.211" y="37.954" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="20.856" y="39.394" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
-<rect class="knockout" x="24.211" y="37.954" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="24.856" y="39.394" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
-<rect class="knockout" x="28.211" y="37.954" width="1.289" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="28.856" y="39.394" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
-<rect class="knockout" x="35.693" y="36.454" width="2.29" height="1.584" fill="white" stroke="none"/>
-<text class="t fretNumber" x="36.838" y="37.894" style="font-size:1.8px" text-anchor="middle" stroke="none">10</text>
+<rect class="knockout" x="16.211" y="37.983" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="16.856" y="39.365" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
+<rect class="knockout" x="20.211" y="37.983" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="20.856" y="39.365" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
+<rect class="knockout" x="24.211" y="37.983" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="24.856" y="39.365" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
+<rect class="knockout" x="28.211" y="37.983" width="1.289" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="28.856" y="39.365" style="font-size:1.8px" text-anchor="middle" stroke="none">7</text>
+<rect class="knockout" x="35.693" y="36.483" width="2.29" height="1.526" fill="white" stroke="none"/>
+<text class="t fretNumber" x="36.838" y="37.865" style="font-size:1.8px" text-anchor="middle" stroke="none">10</text>
 <text class="t whammy" x="13.191" y="34.296" style="font-size:1.25px;font-weight:bold" text-anchor="start" stroke="none">w/bar</text>
 <text class="t whammy" x="18.411" y="33.496" style="font-size:1.35px;font-weight:bold" text-anchor="middle" stroke="none">1</text>
 <text class="t whammy" x="22.411" y="33.496" style="font-size:1.35px;font-weight:bold" text-anchor="middle" stroke="none">1</text>

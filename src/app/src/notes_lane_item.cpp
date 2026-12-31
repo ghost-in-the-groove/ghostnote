@@ -1167,7 +1167,7 @@ void NotesLaneView::updateHover() {
              : hitNoteBarZone(geometry_.bars, hoverPos_.x(), hoverPos_.y(), rowHeight_, scrollY_);
     const std::optional<std::size_t> index = hit ? std::optional{hit->first} : std::nullopt;
     std::optional<GhostNote> ghost;
-    if (!hit && !sign && !playedMode_ && !document_->hasRollSelection()) {
+    if (clickWrites_ && !hit && !sign && !playedMode_ && !document_->hasRollSelection()) {
         ghost = ghostAt(hoverPos_);
     }
     if (index != hoveredIndex_ || ghost != ghost_ || sign != pointedSign_) {
@@ -1211,7 +1211,7 @@ void NotesLaneView::updateHover() {
             bar.fret = ghost->fret;
             point(QStringLiteral("free"), noteName(bar));
         } else {
-            point(QStringLiteral("taken"), {});
+            point(clickWrites_ ? QStringLiteral("taken") : QStringLiteral("gap"), {});
         }
         return;
     }
@@ -1712,7 +1712,7 @@ void NotesLaneView::mousePressEvent(QMouseEvent* event) {
     const std::optional<std::pair<std::size_t, NoteBarHitZone>> hit = hitNoteBarZone(
         geometry_.bars, event->position().x(), event->position().y(), rowHeight_, scrollY_);
     if (!hit) {
-        // A click writes a note, or lets the selection go; a drag selects.
+        // A click lets the selection go, or writes where it may; a drag selects.
         drag_ = DragState{.pressed = true, .pressPos = event->position(), .empty = true};
         if ((event->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier)) != 0) {
             drag_.before = document_->rollSelection();
@@ -1995,6 +1995,8 @@ void NotesLaneView::mouseReleaseEvent(QMouseEvent* event) {
             } else if (done.empty && !done.moved) {
                 if (document_->hasRollSelection()) {
                     document_->clearRollSelection();
+                } else if (!clickWrites_) {
+                    // Nothing to let go of, and nothing asked to be written.
                 } else if (playedMode_) {
                     if (const auto place = notesLaneCellAt(*played(), rows_, rowHeight_, scrollY_,
                                                            done.pressPos.x(), done.pressPos.y(),

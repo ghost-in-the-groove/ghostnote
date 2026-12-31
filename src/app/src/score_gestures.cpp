@@ -35,6 +35,8 @@ constexpr double kSystemReach = 0.6;
 // From a column to the middle and to the right of its notes.
 constexpr double kHeadMiddle = 0.6;
 constexpr double kHeadRight = 1.2;
+/// Between an end of the loop inside a measure and the notes after it.
+constexpr double kLoopLead = 1.4;
 constexpr double kGripUnder = 1.5; // from a single staff to its barline's grip
 constexpr double kGripReach = 0.8; // from the middle of the grip to its foot
 // How far past its measure's end a barline of several lines is drawn.
@@ -216,18 +218,26 @@ QVariantList ScoreGestures::measureNumbers(int page) const {
     return result;
 }
 
-QRectF ScoreGestures::loopPlace(int page, int measure) const {
-    const auto list = document_ ? document_->page(page) : nullptr;
-    const notation::MeasureBox* box = list ? boxOf(*list, measure) : nullptr;
-    return box != nullptr ? rowOver(*list, *box) : QRectF{};
-}
-
-QVariantList ScoreGestures::loopSpans(int page, int first, int last) const {
+QVariantList ScoreGestures::loopSpans(int page, int first, int last, double from, double to) const {
     QVariantList spans;
     const auto list = document_ ? document_->page(page) : nullptr;
     if (!list || first < 0) {
         return spans;
     }
+    // Just before the notes that play at `seconds`, past the start of `box`.
+    const auto within = [&](const notation::MeasureBox& box,
+                            double seconds) -> std::optional<double> {
+        const auto sequence = document_->sequence();
+        if (!sequence || seconds < 0.0 ||
+            document_->measureAt(seconds) != static_cast<int>(box.index) ||
+            sequence->shareAt(sequence->playedMeasureAt(seconds), seconds) < 1e-6) {
+            return std::nullopt;
+        }
+        const QVariantMap cursor = document_->cursorAt(seconds);
+        return cursor.value(QStringLiteral("page"), -1).toInt() == page
+                   ? std::optional(cursor.value(QStringLiteral("x")).toDouble() - kLoopLead)
+                   : std::nullopt;
+    };
     QRectF span;
     double system = 0.0;
     for (const notation::MeasureBox& box : list->measures) {
@@ -235,14 +245,21 @@ QVariantList ScoreGestures::loopSpans(int page, int first, int last) const {
             box.index > static_cast<std::size_t>(last)) {
             continue;
         }
+        const auto end = within(box, to);
         if (!span.isEmpty() && box.y == system) {
-            span.setRight(box.x + box.width);
+            span.setRight(end.value_or(box.x + box.width));
             continue;
         }
         if (!span.isEmpty()) {
             spans.append(span);
         }
         span = rowOver(*list, box);
+        if (const auto start = within(box, from)) {
+            span.setLeft(*start);
+        }
+        if (end) {
+            span.setRight(*end);
+        }
         system = box.y;
     }
     if (!span.isEmpty()) {

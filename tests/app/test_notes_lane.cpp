@@ -1528,6 +1528,7 @@ TEST_CASE("notes lane preserves off-grid attacks and edits below a sixteenth", "
         checkNote(Fraction(1, 16), NoteValue::SixtyFourth, 67);
     }
     SECTION("fixed grid inserts one cell even after a longer note") {
+        REQUIRE(lane.setProperty("clickWrites", true));
         REQUIRE(lane.setProperty("gridDenominator", 64));
         doc.clearRollSelection(); // with notes selected, a click lets them go
         const QPointF cell(left + writtenWidth * 2.375, y);
@@ -1631,6 +1632,11 @@ TEST_CASE("NotesLaneView interactive mouse gestures, Escape cancel, context menu
     const double targetY = barCenterY - 2.0 * lane.rowHeight();
     const QPointF emptyPos(
         static_cast<double>(origBar.x) + static_cast<double>(origBar.width) + 20.0, targetY);
+    // Only when the player lets the mouse write: else it just lets go of the notes.
+    sendMouse(QEvent::MouseButtonPress, emptyPos, Qt::LeftButton, Qt::LeftButton);
+    sendMouse(QEvent::MouseButtonRelease, emptyPos, Qt::LeftButton, Qt::NoButton);
+    CHECK(*doc.song() == songBeforeDrag);
+    REQUIRE(lane.setProperty("clickWrites", true));
     sendMouse(QEvent::MouseButtonPress, emptyPos, Qt::LeftButton, Qt::LeftButton);
     sendMouse(QEvent::MouseButtonRelease, emptyPos, Qt::LeftButton, Qt::NoButton);
     REQUIRE(loaded.laidOut());
@@ -2565,6 +2571,7 @@ TEST_CASE("Notes lane by strings: a click writes on the string pointed at, by th
         view.mouse(QEvent::MouseButtonRelease, at);
         view.follow();
     };
+    REQUIRE(view.lane.setProperty("clickWrites", true));
     REQUIRE(view.axis.sequence()->measures().size() >= 2);
     const double next = view.axis.sequence()->measures()[1].start;
     const double second = 960.0 / view.axis.span();
@@ -2867,6 +2874,7 @@ TEST_CASE("Notes lane: a digit typed is the fret of the note selected", "[app][l
 
 TEST_CASE("Notes lane: the note to come shows in the lane beside it", "[app][lower]") {
     GuitarLane view;
+    REQUIRE(view.lane.setProperty("clickWrites", true));
     NotesLaneView keys(view.window.contentItem());
     keys.setSize(QSizeF(960.0, 240.0));
     keys.setAxis(&view.axis);

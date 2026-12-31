@@ -19,6 +19,7 @@ Flickable {
     signal typed(string text, var write)
     signal finished
     signal measureRequested(int measure)
+    signal sectionRequested(int first, int last)
     signal loopRequested(int first, int last)
 
     /// A line of the credits, by its place in ghostnote::core::Credit.
@@ -362,6 +363,7 @@ Flickable {
             view: root
             offset: fields.y + y
             onMeasureRequested: measure => root.measureRequested(measure)
+            onSectionRequested: (first, last) => root.sectionRequested(first, last)
             onLoopRequested: (first, last) => root.loopRequested(first, last)
             onTyped: (text, write) => root.typed(text, write)
             onFinished: root.finished()

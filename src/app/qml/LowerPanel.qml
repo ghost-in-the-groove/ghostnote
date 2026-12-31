@@ -46,6 +46,8 @@ Rectangle {
     property real cursorSpeed: 1
     property bool playing: false
     property bool dimInactiveVoices: true
+    /// Whether a click on a gap of the piano roll writes a note.
+    property bool mouseWriting: false
     property string masterPosition: "corner"
     /// 0 for the height shared out by the tracks.
     property int tracksRowHeight: 0
@@ -731,6 +733,7 @@ Rectangle {
                 document: root.document
                 guitar: true
                 tablature: true
+                clickWrites: root.mouseWriting
                 twin: root.notesLaneItem
                 rowHeight: height / Math.max(1, stringCount)
                 gridDenominator: root.notesGridDen
@@ -2704,6 +2707,7 @@ Rectangle {
                                             drumKeys: root.drumKeys
                                             gridDenominator: root.notesGridDen
                                             dimInactiveVoices: root.dimInactiveVoices
+                                            clickWrites: root.mouseWriting
                                             playedMode: root.lanes ? root.lanes.playedMode : false
                                             guitar: rollState.guitar
                                             byStrings: rollState.strings

@@ -40,13 +40,13 @@ TEST_CASE("Score gestures select one measure and extend across the original anch
     CHECK(std::abs(third.value(QStringLiteral("x")).toDouble() - box.left()) < 0.2);
     CHECK(third.value(QStringLiteral("y")).toDouble() < box.top());
     // The loop's row goes over them, as wide as the measure.
-    const QRectF place = gestures.loopPlace(0, 2);
+    const QRectF place = gestures.loopSpans(0, 2, 2).value(0).toRectF();
     CHECK(place.left() == box.left());
     CHECK(place.width() == box.width());
     CHECK(place.bottom() < gestures.systemInk(0, 2).top());
     CHECK(place.bottom() < third.value(QStringLiteral("y")).toDouble() - 1.0);
-    CHECK(gestures.loopPlace(0, -1).isEmpty());
-    CHECK(gestures.loopPlace(0, 999).isEmpty());
+    CHECK(gestures.loopSpans(0, -1, -1).value(0).toRectF().isEmpty());
+    CHECK(gestures.loopSpans(0, 999, 999).value(0).toRectF().isEmpty());
     const QVariantList spans = gestures.loopSpans(0, 0, score.measureCount() - 1);
     REQUIRE_FALSE(spans.isEmpty());
     CHECK(spans.front().toRectF().left() == score.measureBox(0, 0).left());
@@ -222,6 +222,29 @@ TEST_CASE("Score gestures: what is selected is a passage to loop, its rests incl
     score.setSpeed(50);
     REQUIRE(song.laidOut());
     CHECK(plays(2, 12));
+}
+
+TEST_CASE("Score gestures: the loop's band goes from its first beat to the end of its last") {
+    Quarters song;
+    const double quarter = song.score.duration() / song.score.measureCount() / 4;
+    const auto band = [&](double from, double to) {
+        return song.gestures.loopSpans(0, 0, 1, from * quarter, to * quarter).value(0).toRectF();
+    };
+    const QRectF whole = song.gestures.loopSpans(0, 0, 1).value(0).toRectF();
+    REQUIRE_FALSE(whole.isEmpty());
+    CHECK(band(0, 8) == whole);
+    // From the second beat of measure 1 up to the third of measure 2.
+    const QRectF part = band(1, 6);
+    CHECK(part.left() > song.note(0, 0, true).x());
+    CHECK(part.left() < song.note(0, 1, true).x());
+    CHECK(part.right() > song.note(1, 1, true).x());
+    CHECK(part.right() < song.note(1, 2, true).x());
+    CHECK(part.top() == whole.top());
+    // Inside one measure.
+    const QRectF one = song.gestures.loopSpans(0, 0, 0, quarter, 3 * quarter).value(0).toRectF();
+    CHECK(one.left() == part.left());
+    CHECK(one.right() < song.note(0, 3, true).x());
+    CHECK(one.right() > song.note(0, 2, true).x());
 }
 
 TEST_CASE("Score gestures: beats selected are let go with their notes") {
@@ -574,7 +597,7 @@ TEST_CASE("Score gestures: the loop's row keeps off the notes above its staff") 
     REQUIRE(song.laidOut());
     const QRectF ink = gestures.systemInk(0, 0);
     CHECK(ink.top() <= empty);
-    CHECK(gestures.loopPlace(0, 0).bottom() < ink.top());
+    CHECK(gestures.loopSpans(0, 0, 0).value(0).toRectF().bottom() < ink.top());
 }
 
 TEST_CASE("Barline previews can be cancelled or committed in one step") {

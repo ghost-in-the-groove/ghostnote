@@ -20,6 +20,10 @@
         <translation>Cambia la velocidad de reproducción sin modificar el tempo escrito.</translation>
     </message>
     <message>
+        <source>Loop selection</source>
+        <translation>Repetir selección en bucle</translation>
+    </message>
+    <message>
         <source>Clear A–B loop</source>
         <translation>Quitar bucle A–B</translation>
     </message>
@@ -32,6 +36,10 @@
         <translation>Marcar inicio del bucle (A)</translation>
     </message>
     <message>
+        <source>Repeat the notes, measures or section selected.</source>
+        <translation>Repite las notas, los compases o la sección que haya seleccionados.</translation>
+    </message>
+    <message>
         <source>Stop repeating. Saved loops stay in the song.</source>
         <translation>Deja de repetir el pasaje. La canción conserva los bucles guardados.</translation>
     </message>
@@ -40,8 +48,8 @@
         <translation>Marca la posición de reproducción y repite de A a B.</translation>
     </message>
     <message>
-        <source>Mark the playback position, then move to the end of the passage.</source>
-        <translation>Marca la posición de reproducción y avanza hasta el final del pasaje.</translation>
+        <source>To repeat a passage, select it first. With nothing selected, this marks where it starts.</source>
+        <translation>Para repetir un pasaje, selecciónalo antes. Sin nada seleccionado, esto marca dónde empieza.</translation>
     </message>
 </context>
 <context>
@@ -9016,10 +9024,6 @@
         <translation>No se guardó «%1». La canción sigue abierta. Elige otro nombre o carpeta.</translation>
     </message>
     <message>
-        <source>Loop selection</source>
-        <translation>Repetir selección en bucle</translation>
-    </message>
-    <message>
         <source>Music by</source>
         <translation>Música de</translation>
     </message>
@@ -11087,12 +11091,12 @@
         <translation>Primero A, luego B</translation>
     </message>
     <message>
-        <source>The same key marks A, marks B and takes it away.</source>
-        <translation>La misma tecla marca A, marca B y lo quita.</translation>
-    </message>
-    <message>
         <source>The selection, without end</source>
         <translation>La selección, sin fin</translation>
+    </message>
+    <message>
+        <source>With something selected, it loops that at once.</source>
+        <translation>Con algo seleccionado, lo repite directamente.</translation>
     </message>
     <message>
         <source>%1 in this song</source>
@@ -12732,6 +12736,10 @@
         <translation>Cuántas veces suena el bucle a una velocidad antes de la siguiente</translation>
     </message>
     <message>
+        <source>Select a passage and loop it to start</source>
+        <translation>Selecciona un pasaje y ponlo en bucle para empezar</translation>
+    </message>
+    <message>
         <source>Pass %1 of %2 at %3 %</source>
         <translation>Pasada %1 de %2 al %3 %</translation>
     </message>
@@ -12746,14 +12754,6 @@
     <message>
         <source>Clicks before playback</source>
         <translation>Clics antes de reproducir</translation>
-    </message>
-    <message>
-        <source>Mark an A–B loop to start</source>
-        <translation>Marca un bucle A–B para empezar</translation>
-    </message>
-    <message>
-        <source>Loop selection</source>
-        <translation>Repetir selección en bucle</translation>
     </message>
 </context>
 <context>
@@ -12935,6 +12935,10 @@
         <translation>Demasiado grave para la cuerda %1</translation>
     </message>
     <message>
+        <source>Marks the note there, for Enter or its letter to write it. A letter with Shift joins the chord.</source>
+        <translation>Marca la nota en ese sitio, para escribirla con Intro o con su letra. Una letra con Mayús se une al acorde.</translation>
+    </message>
+    <message>
         <source>From a staff or its tablature, selects the beats it goes over, and Play loops them. From outside, or with Shift, it draws a box round the notes.</source>
         <translation>Desde un pentagrama o su tablatura selecciona los tiempos por los que pasas, y Reproducir los repite en bucle. Desde fuera, o con Mayús, dibuja un cuadro alrededor de las notas.</translation>
     </message>
@@ -12989,6 +12993,10 @@
     <message>
         <source>Moves it. By its right edge it gets longer; a click on a gap makes one.</source>
         <translation>La mueve. Desde su borde derecho la alarga; en un hueco, un clic la crea.</translation>
+    </message>
+    <message>
+        <source>Moves it. By its right edge it gets longer.</source>
+        <translation>La mueve. Desde su borde derecho la alarga.</translation>
     </message>
     <message>
         <source>Dynamics and mix</source>
@@ -13886,6 +13894,22 @@
         <translation>Escuchar</translation>
     </message>
     <message>
+        <source>Write notes with the mouse</source>
+        <translation>Escribir notas con el ratón</translation>
+    </message>
+    <message>
+        <source>Whether a click can write a note, on the staff and in the piano roll.</source>
+        <translation>Si un clic puede escribir una nota, en el pentagrama y en el piano roll.</translation>
+    </message>
+    <message>
+        <source>On the staff a click marks the note and a second one writes it. In the piano roll a click on a gap writes it.</source>
+        <translation>En el pentagrama, un clic marca la nota y otro la escribe. En el piano roll, un clic en un hueco la escribe.</translation>
+    </message>
+    <message>
+        <source>A click only chooses and moves the cursor. Notes are written with the keyboard, or from the menu of the piano roll.</source>
+        <translation>Un clic solo elige y mueve el cursor. Las notas se escriben con el teclado, o desde el menú del piano roll.</translation>
+    </message>
+    <message>
         <source>Writing on the staff</source>
         <translation>Escribir en el pentagrama</translation>
     </message>
@@ -14576,6 +14600,22 @@
     <message>
         <source>Every voice in the ink of the notes, as a printed score.</source>
         <translation>Todas las voces en la tinta de las notas, como en una partitura impresa.</translation>
+    </message>
+    <message>
+        <source>Name of the voice on the cursor</source>
+        <translation>Nombre de la voz en el cursor</translation>
+    </message>
+    <message>
+        <source>Says over the cursor which voice you write in, where a measure has several.</source>
+        <translation>Dice encima del cursor en qué voz escribes, cuando un compás tiene varias.</translation>
+    </message>
+    <message>
+        <source>V1 to V4 over the cursor. It can cover a stem.</source>
+        <translation>De V1 a V4 encima del cursor. Puede tapar una plica.</translation>
+    </message>
+    <message>
+        <source>The colour of the cursor says it.</source>
+        <translation>Lo dice el color del cursor.</translation>
     </message>
     <message>
         <source>Zoom as it opens</source>
@@ -15379,10 +15419,6 @@
         <translation>Toca la canción más lenta o más rápida, del 25 % al 200 %, sin cambiar el tono ni el tempo guardado.</translation>
     </message>
     <message>
-        <source>Repeats a stretch without stopping: mark where it starts (A) and where it ends (B). The loops with a name and the speed trainer are in the Sound menu.</source>
-        <translation>Repite un trozo sin parar: marca dónde empieza (A) y dónde acaba (B). Los bucles con nombre y el entrenador de velocidad están en el menú Sonido.</translation>
-    </message>
-    <message>
         <source>Following</source>
         <translation>Seguimiento</translation>
     </message>
@@ -15905,6 +15941,10 @@
     <message>
         <source>A–B loop</source>
         <translation>Bucle A–B</translation>
+    </message>
+    <message>
+        <source>Repeats a stretch without stopping: the notes, measures or section selected or, with nothing selected, from where you mark A to where you mark B. The loops with a name and the speed trainer are in the Sound menu.</source>
+        <translation>Repite un trozo sin parar: las notas, los compases o la sección que haya seleccionados o, sin nada seleccionado, desde donde marcas A hasta donde marcas B. Los bucles con nombre y el entrenador de velocidad están en el menú Sonido.</translation>
     </message>
     <message>
         <source>Follow playback</source>
@@ -17527,6 +17567,10 @@
         <translation>más opciones</translation>
     </message>
     <message>
+        <source>add a note here</source>
+        <translation>añadir aquí una nota</translation>
+    </message>
+    <message>
         <source>another drum</source>
         <translation>otra pieza</translation>
     </message>
@@ -17867,6 +17911,10 @@
     <message>
         <source>Point at a gap: the note to come shows where it will be, with its fret. Click to write it.</source>
         <translation>Pasa el puntero por un hueco: se ve la nota que saldrá, con su traste. Haz clic para escribirla.</translation>
+    </message>
+    <message>
+        <source>Right-click a gap and choose Add note here. To write with a click, turn on Settings ▸ Editor ▸ Write notes with the mouse.</source>
+        <translation>Haz clic derecho en un hueco y elige Añadir nota aquí. Para escribir con un clic, activa Configuración ▸ Editor ▸ Escribir notas con el ratón.</translation>
     </message>
     <message>
         <source>Move it from either side</source>
@@ -24240,6 +24288,10 @@
         <translation>Volver al principio</translation>
     </message>
     <message>
+        <source>Loop what is selected, or mark A and then B; again clears it</source>
+        <translation>Repetir en bucle lo seleccionado, o marcar A y luego B; otra vez lo quita</translation>
+    </message>
+    <message>
         <source>Undo</source>
         <translation>Deshacer</translation>
     </message>
@@ -24406,10 +24458,6 @@
     <message>
         <source>Increase playback speed by 1 %</source>
         <translation>Aumentar la velocidad de reproducción un 1 %</translation>
-    </message>
-    <message>
-        <source>Mark loop start (A), mark loop end (B), then clear A–B loop</source>
-        <translation>Marcar inicio del bucle (A), marcar fin del bucle (B) y quitar bucle A–B</translation>
     </message>
     <message>
         <source>On the notation, the note the caret marks; with Shift, in the beat&apos;s chord</source>

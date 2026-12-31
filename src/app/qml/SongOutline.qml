@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The song by its sections (ADR-0499): each with its measures and what changes
 // where it starts, and between them the measures where something else changes.
-// A click takes the score there; a double click or F2 names a section in its
-// place.
+// A click takes the score there and selects the section, for Play or the loop to
+// repeat; a double click or F2 names it in its place.
 import QtQuick
 import QtQuick.Controls
 import Ghostnote.App
@@ -17,6 +17,8 @@ Item {
     readonly property int rowHeight: Theme.scaled(28)
 
     signal measureRequested(int measure)
+    /// A section was chosen: its measures.
+    signal sectionRequested(int first, int last)
     signal loopRequested(int first, int last)
     /// A name is being typed: `write` puts it in the song once it is left,
     /// unless it is null, for one given up.
@@ -108,7 +110,7 @@ Item {
             Accessible.name: (section ? qsTr("%1, measures %2 to %3").arg(name).arg(measure + 1).arg(last + 1)
                                       : qsTr("Measure %1").arg(measure + 1)) + (changes ? ", " + changes : "")
             Accessible.selected: here
-            onClicked: root.measureRequested(measure)
+            onClicked: section ? root.sectionRequested(measure, last) : root.measureRequested(measure)
             onDoubleClicked: {
                 if (section)
                     root.outline.naming = measure;

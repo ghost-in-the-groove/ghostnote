@@ -6,6 +6,7 @@
 #include "caret_editor.hpp"
 #include "score_document.hpp"
 #include "settle.hpp"
+#include "window_state.hpp"
 #include <QCoreApplication>
 #include <QEvent>
 #include <QList>
@@ -525,6 +526,10 @@ TEST_CASE("Score view: the caret's voice is said clear of its staff", "[app][vie
     auto* band = named(v.view, "caretBand");
     REQUIRE(badge);
     REQUIRE(band);
+    CHECK_FALSE(badge->isVisible()); // its colour says it, unless the player wants the name
+    ghostnote::app::WindowState settings;
+    REQUIRE(settings.setProperty("caretVoiceName", true));
+    REQUIRE(v.view->setProperty("settings", QVariant::fromValue(&settings)));
     REQUIRE(badge->isVisible());
     // The numbers of the strings next to the caret's are on the band.
     CHECK((badge->y() + badge->height() <= band->y() || badge->y() >= band->y() + band->height()));

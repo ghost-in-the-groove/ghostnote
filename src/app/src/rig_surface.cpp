@@ -2,6 +2,7 @@
 // The free rig draws the same blocks as the board. Only a drop on a wire edits
 // their signal order. Moving an enclosure in empty space is a view operation.
 #include <ghostnote/core/builtin_cabinets.hpp>
+#include <ghostnote/core/builtin_captures.hpp>
 #include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/names.hpp>
@@ -67,8 +68,19 @@ QVariantList RigEditor::cabinets() {
     for (const auto& box : core::builtinCabinets()) {
         list.push_back(QVariantMap{
             {QStringLiteral("title"), QString::fromUtf8(box.title)},
-            {QStringLiteral("description"),
-             RigFiles::cabinetDescription(std::string(box.description))},
+            {QStringLiteral("description"), RigFiles::builtinDescription(box.description)},
+        });
+    }
+    return list;
+}
+
+QVariantList RigEditor::captures() {
+    QVariantList list;
+    for (const auto& capture : core::builtinCaptures()) {
+        list.push_back(QVariantMap{
+            {QStringLiteral("title"), QString::fromUtf8(capture.title)},
+            {QStringLiteral("description"), RigFiles::builtinDescription(capture.description)},
+            {QStringLiteral("pedal"), capture.pedal},
         });
     }
     return list;
@@ -117,6 +129,9 @@ QVariantMap RigEditor::surfaceFace(int block) const {
         const auto& file = held->files.front();
         face.insert(QStringLiteral("file"), QString::fromStdString(file->about().name));
         face.insert(QStringLiteral("missing"), file->missing());
+        face.insert(QStringLiteral("about"), RigFiles::builtinDescription(*file));
+        const auto* capture = core::builtinCaptureOf(*file);
+        face.insert(QStringLiteral("pedal"), capture != nullptr && capture->pedal);
     }
     return face;
 }

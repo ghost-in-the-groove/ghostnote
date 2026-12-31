@@ -1319,9 +1319,9 @@ def _included_guitar_sfz(stage: Path) -> Path | None:
 
 def _smoke_test_install(stage: Path) -> int:
     """Runs what `stage` installed the way a user would: the app's smoke test,
-    a CLI render that needs its fonts and, when the SoundFont and the guitar
-    SFZ instrument came along, the app playing a song through each of them,
-    with no Qt kit on PATH."""
+    a CLI render that needs its fonts, a capture that comes with them and, when
+    the SoundFont and the guitar SFZ instrument came along, the app playing a
+    song through each of them, with no Qt kit on PATH."""
     programs = usage.find_programs(stage=stage)
     app = programs.app
     cli = programs.cli
@@ -1338,6 +1338,8 @@ def _smoke_test_install(stage: Path) -> int:
         [str(cli), "edit", "--out", str(song), "add-track electric-guitar", "append-measures 1",
          "note 0 0 6 3 1"],
         [str(cli), "--json", "render", str(song), "--svg", str(work / "song.svg")],
+        [str(cli), "edit", "--out", str(work / "capture.ghost"), "add-track electric-guitar", "rig-add 0 Amp",
+         "block-add 0 1 capture", "block-file 0 1 1 1 builtin:british-lead"],
     ]
     if _included_soundfont(stage) is not None:
         steps.append([str(app), "--smoke-test", str(song), "--included-soundfont"])

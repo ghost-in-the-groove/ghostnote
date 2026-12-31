@@ -31,4 +31,8 @@ namespace ghostnote::app {
 [[nodiscard]] QString startingSoundFont(const std::optional<QString>& saved,
                                         const QString& included);
 
+/// The folder of the captures that come with the app (ADR-0521), or empty:
+/// captures beside the executable, or beside the bundle in a macOS build tree.
+[[nodiscard]] QString includedCaptures(const QString& appDir);
+
 } // namespace ghostnote::app

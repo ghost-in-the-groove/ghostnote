@@ -13,6 +13,10 @@ writes songs.
 
 ### Interface
 
+- The rig comes with captures of real gear: 26 of guitar amplifiers, 3 for bass and 5 of
+  pedals, and 13 measured cabinets beside the seven designed ones. Choose them in the rig's
+  catalogue, under Ghostnote Captures and Cabinets; an amplifier takes the place of the
+  rig's. Who made each is in the third-party notices.
 - Play loops what is selected, measures, beats or notes, without marking an A-B loop. It
   starts where the selection does, and lets go of it once nothing is selected.
 - A drag that starts between a staff and its tablature selects the beats it goes over, as

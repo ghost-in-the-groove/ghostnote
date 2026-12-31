@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <ghostnote/core/builtin_captures.hpp>
 #include <ghostnote/core/version.hpp>
 
 #include "command_line.hpp"
 #include "fallback_fonts.hpp"
+#include "included_sound.hpp"
 #include "preferences.hpp"
 #include "qml_network.hpp"
 #include "rig_timings.hpp"
@@ -101,6 +103,9 @@ int main(int argc, char* argv[]) {
     QGuiApplication::setApplicationVersion(
         QString::fromUtf8(ghostnote::core::version().data(),
                           static_cast<qsizetype>(ghostnote::core::version().size())));
+    // Before any song is read: one may play a capture that comes with the app.
+    ghostnote::core::setBuiltinCaptureFolder(
+        ghostnote::app::includedCaptures(QCoreApplication::applicationDirPath()).toStdU16String());
     // The app icon, drawn from its SVG by the build (ADR-0064), and the desktop
     // entry Linux desktops find it through.
     QIcon icon;

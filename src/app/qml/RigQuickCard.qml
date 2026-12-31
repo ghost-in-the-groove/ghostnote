@@ -103,6 +103,7 @@ Rectangle {
             width: card.width > 130 ? 22 : 16
             height: width
             path: look.head ? RigIcons.amp : ({
+                    capture: RigIcons.overdrive,
                     compressor: RigIcons.compressor,
                     cabinet: RigIcons.cabinet,
                     overdrive: RigIcons.overdrive,

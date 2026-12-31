@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <ghostnote/core/asset.hpp>
-#include <ghostnote/core/builtin_cabinets.hpp>
+#include <ghostnote/core/builtin_captures.hpp>
 #include <ghostnote/core/effect_macros.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/mix_effects.hpp>
@@ -312,7 +312,7 @@ public:
     [[nodiscard]] std::vector<AssetRef> assets() const {
         std::vector<AssetRef> carried;
         for (const AssetRef& asset : assets_) {
-            if (!asset->missing() && !builtinCabinetOf(*asset)) {
+            if (!asset->missing() && builtinNameOf(*asset).empty()) {
                 carried.push_back(asset);
             }
         }
@@ -640,10 +640,8 @@ private:
             const AssetAbout& about = asset->about();
             out_.beginObject();
             text("hash", hexOf(asset->hash()));
-            if (const std::optional<std::size_t> builtin = builtinCabinetOf(*asset)) {
-                // It comes with the program: named, not carried (ADR-0436).
-                text("builtin", builtinCabinets()[*builtin].name);
-            }
+            // One that comes with the program is named, not carried (ADR-0436).
+            textIfAny("builtin", builtinNameOf(*asset));
             text("kind", nameOf(about.kind));
             text("type", about.extension);
             textIfAny("name", about.name);
@@ -2635,9 +2633,9 @@ private:
         }
         file.asset = readFile(hash, file);
         if (!file.asset) {
-            // A cabinet that comes with the program is known by its hash
-            // whatever the list says of it.
-            file.asset = builtinCabinetWithHash(hash);
+            // A file that comes with the program is known by its hash whatever
+            // the list says of it.
+            file.asset = builtinFileWithHash(hash);
             if (file.asset && file.listed && file.builtin.empty()) {
                 file.asset = file.asset->withAbout(file.about);
             }
@@ -2660,22 +2658,25 @@ private:
             file.why = lossOf(reason, std::move(args));
             return nullptr;
         };
-        // A cabinet that comes with the program is not in the archive: this
+        // A file that comes with the program is not in the archive: this
         // version's own copy, if it has one by that name and those bytes.
         if (!file.builtin.empty()) {
-            const std::optional<std::size_t> place = findBuiltinCabinet(file.builtin);
-            if (!place) {
-                return failure("the file {} could not be read (the built-in cabinet {} is not in "
+            std::shared_ptr<const Asset> own = builtinFile(file.builtin);
+            if (!own) {
+                return failure("the file {} could not be read (the built-in file {} is not in "
                                "this version): it is kept in the "
                                "song by its name and hash, and the sound goes past it",
                                {file.builtin});
             }
-            std::shared_ptr<const Asset> own = builtinCabinetAsset(*place);
             if (own->hash() != hash) {
-                return failure("the file {} could not be read (the built-in cabinet {} is not the "
+                return failure("the file {} could not be read (the built-in file {} is not the "
                                "one it was): it is kept in the "
                                "song by its name and hash, and the sound goes past it",
                                {file.builtin});
+            }
+            if (own->missing()) {
+                return failure("the file {} could not be read (missing): it is kept in the "
+                               "song by its name and hash, and the sound goes past it");
             }
             return own;
         }

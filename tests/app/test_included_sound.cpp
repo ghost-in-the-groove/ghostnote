@@ -13,6 +13,7 @@
 
 namespace {
 
+using ghostnote::app::includedCaptures;
 using ghostnote::app::includedGuitarSfz;
 using ghostnote::app::includedSoundFont;
 using ghostnote::app::startingSoundFont;
@@ -67,6 +68,20 @@ TEST_CASE("the app starts with the saved SoundFont, or else the included one", "
     CHECK(startingSoundFont(QString(), included).isEmpty()); // the built-in synthesizer
     // A chosen file since moved or removed: the included one.
     CHECK(startingSoundFont(root.filePath(QStringLiteral("gone.sf2")), included) == included);
+}
+
+TEST_CASE("the included captures sit beside the program, or beside a bundle being built",
+          "[app][captures]") {
+    const QTemporaryDir root;
+    REQUIRE(root.isValid());
+    const QDir dir(root.path());
+    REQUIRE(dir.mkpath(QStringLiteral("bin/ghostnote.app/Contents/MacOS")));
+    const QString macos = root.filePath(QStringLiteral("bin/ghostnote.app/Contents/MacOS"));
+    CHECK(includedCaptures(macos).isEmpty());
+    REQUIRE(dir.mkpath(QStringLiteral("bin/captures")));
+    const QString captures = QDir::cleanPath(root.filePath(QStringLiteral("bin/captures")));
+    CHECK(includedCaptures(root.filePath(QStringLiteral("bin"))) == captures);
+    CHECK(includedCaptures(macos) == captures);
 }
 
 TEST_CASE("the included guitar sits in a folder of its own under share/ghostnote/sfz",

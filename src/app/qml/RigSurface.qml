@@ -155,7 +155,7 @@ FocusScope {
                     w: card.width,
                     h: card.height
                 }));
-        const rearranged = key !== identity || next.length !== nodes.length || next.some((n, i) => n.id !== nodes[i].id || n.kind !== nodes[i].kind);
+        const rearranged = key !== identity || next.length !== nodes.length || next.some((n, i) => n.id !== nodes[i].id || n.kind !== nodes[i].kind || n.w !== nodes[i].w);
         const structural = rearranged || next.some(n => devices[n.id] !== ends[n.id]);
         const wires = editor.surfaceCables();
         if (structural || wires.length !== cables.length || wires.some((c, i) => c.from !== cables[i].from || c.to !== cables[i].to || c.sourcePort !== cables[i].sourcePort || c.targetPort !== cables[i].targetPort))

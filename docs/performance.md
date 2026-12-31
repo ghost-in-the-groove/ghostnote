@@ -1263,7 +1263,8 @@ gain, and the trainer no longer makes them. Package cost: about 128 KiB
 deflated per included capture with both sizes (18 KiB for a Lite alone), so
 five captures add 0.6 MiB to a 68 MiB package.
 
-**Captures that could be shipped.** None found is published as CC0 or CC-BY:
+**Captures that could be shipped.** 34 published under MIT ship since ADR-0521. What had been
+looked at before, when none was found:
 
 | Candidate | Author | Licence | Size | Use |
 |---|---|---|---|---|
@@ -1272,8 +1273,7 @@ five captures add 0.6 MiB to a 68 MiB package.
 | [TONE3000](https://www.tone3000.com) | thousands of creators | none: its [sharing policy](https://www.tone3000.com/policy) names no licence for captures | | only with a creator's written CC-BY or CC0 grant |
 | Captures made for Ghostnote | the project | CC0 | about 128 KiB each | the trainer (MIT) on amps the project can reamp |
 
-The likely path is a few captures made for Ghostnote, or asked of TONE3000
-creators under CC-BY, each with its author and licence shown.
+TONE3000's site still forbids passing its captures on; the seven in its own repository are MIT.
 
 ## The piano roll
 

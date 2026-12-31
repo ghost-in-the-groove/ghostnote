@@ -847,8 +847,8 @@ naming the reason, when the rig would not hold),
 `block-bypass <track> <rig> <block> on|off`,
 `block-file <track> <rig> <block> 1|2 <path>|builtin:<name>|none` (a file the block
 plays in that place, at most 8 MiB, named after it; `builtin:<name>` is one of the
-cabinets that come with the program, which `effects` lists and a song names without
-carrying its bytes; `none` takes it away, ADR-0414, ADR-0436),
+cabinets or captures that come with the program, which `effects` lists and a song names
+without carrying its bytes; `none` takes it away, ADR-0414, ADR-0436, ADR-0521),
 `file-find <path>` (a file the song misses, known by its hash, into every block that
 misses it as one undo step; any other file is refused with the names of those missing, and
 only `block-file` puts one in, ADR-0447),

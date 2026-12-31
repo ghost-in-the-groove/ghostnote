@@ -50,4 +50,15 @@ QString startingSoundFont(const std::optional<QString>& saved, const QString& in
     return QFileInfo::exists(*saved) ? *saved : included;
 }
 
+QString includedCaptures(const QString& appDir) {
+    for (const QString& folder :
+         {QStringLiteral("captures"), QStringLiteral("../../../captures")}) {
+        const QDir dir(QDir(appDir).filePath(folder));
+        if (dir.exists()) {
+            return QDir::cleanPath(dir.absolutePath());
+        }
+    }
+    return {};
+}
+
 } // namespace ghostnote::app

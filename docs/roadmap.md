@@ -1918,11 +1918,10 @@ it still needs headless and its pull requests in order: ADR-0441.
   - [ ] A capture holds its knobs where they were when it was made: a tone
         stack before and after it, and the capture's own name, author and
         settings shown
-  - [ ] Kilobytes each (about 128 KiB deflated for both A2 sizes, 18 KiB for
-        a Lite alone): a few included in the packages, made for Ghostnote under
-        CC0 (none published as CC0 or CC-BY was found; GPL-3.0 community
-        captures only with each author's word); each one's author and licence
-        shown, the player's own files loaded from disk
+  - [x] Kilobytes each (about 135 KiB deflated for both A2 sizes): 34
+        included in the packages, published by their authors under MIT; each
+        one's author and licence shown, the player's own files loaded from disk
+        (ADR-0521)
 - [ ] A cabinet: impulse responses loaded from WAV files of any rate and length,
       trimmed to what is heard (a cabinet is mostly in its first 10-20 ms),
       convolved outside the oversampling; a few of Ghostnote's own included, one

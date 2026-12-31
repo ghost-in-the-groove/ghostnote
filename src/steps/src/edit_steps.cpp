@@ -4,6 +4,7 @@
 // as an undoable edit.
 #include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/builtin_cabinets.hpp>
+#include <ghostnote/core/builtin_captures.hpp>
 #include <ghostnote/core/builtin_rigs.hpp>
 #include <ghostnote/core/clipboard.hpp>
 #include <ghostnote/core/commands.hpp>
@@ -1726,20 +1727,29 @@ std::unique_ptr<Command> blockFileStep(const Song& song, const Step& step) {
         return setRigBlockFile(song, track, rig, block, place - 1, nullptr);
     }
     if (!step.namesFile()) {
-        // A cabinet that comes with the program, named and not carried (ADR-0436).
+        // A cabinet or a capture that comes with the program, named and not
+        // carried (ADR-0436, ADR-0521).
         const std::string_view name = step.word(5).substr(std::string_view("builtin:").size());
-        const std::optional<std::size_t> cabinet = core::findBuiltinCabinet(name);
-        if (!cabinet || plays.kind != AssetKind::ImpulseResponse) {
+        const bool capture = plays.kind == AssetKind::Capture;
+        std::shared_ptr<const Asset> file = core::builtinFile(name);
+        if (!file || file->kind() != plays.kind) {
             std::vector<std::string> names;
-            for (const core::BuiltinCabinet& each : core::builtinCabinets()) {
-                names.emplace_back(each.name);
-            }
-            throw StepSyntaxError(std::format("block-file: not a built-in cabinet: {}", name),
+            const auto list = [&names](const auto& files) {
+                for (const auto& each : files) {
+                    names.emplace_back(each.name);
+                }
+            };
+            capture ? list(core::builtinCaptures()) : list(core::builtinCabinets());
+            throw StepSyntaxError(std::format("block-file: not a built-in {}: {}",
+                                              capture ? "capture" : "cabinet", name),
                                   std::move(names),
                                   "block-file <track> <rig> <block> 1|2 builtin:<name>");
         }
-        return setRigBlockFile(song, track, rig, block, place - 1,
-                               core::builtinCabinetAsset(*cabinet));
+        if (file->missing()) {
+            throw std::runtime_error(std::format(
+                "block-file: the file of the built-in capture {} is not beside the program", name));
+        }
+        return setRigBlockFile(song, track, rig, block, place - 1, std::move(file));
     }
     return setRigBlockFile(song, track, rig, block, place - 1, assetAt(step.file(), plays.kind));
 }

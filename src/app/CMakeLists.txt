@@ -420,6 +420,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/RigCatalog.qml
     qml/RigLibrary.qml
     qml/RigMiniature.qml
+    qml/RigPlate.qml
     qml/RigLayout.js
     qml/RigBrowserView.qml
     qml/RigStrip.qml

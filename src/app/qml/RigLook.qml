@@ -18,19 +18,14 @@ QtObject {
     readonly property string file: face.file ?? ""
     readonly property int artwork: {
         const chosen = portraits[block];
-        if (chosen !== undefined)
-            return chosen;
-        const f = file.toLowerCase();
-        if (f.includes("vintage") || f.includes("crunch") || f.includes("sunset"))
-            return 3;
-        if (f.includes("modern") || f.includes("high gain") || f.includes("metal"))
-            return 2;
-        if (f.includes("british") || f.includes("lead"))
-            return 1;
-        return 0;
+        return chosen !== undefined && !about ? chosen : RigIcons.artwork(file);
     }
+    /// What Ghostnote says of a file that comes with it; empty for the player's.
+    readonly property string about: face.about ?? ""
     readonly property string skin: kind === "amp" ? RigIcons.circuits[circuit].toLowerCase()
-        : kind === "capture" ? RigIcons.captureSkins[artwork] : RigIcons.skin(kind)
+        : kind !== "capture" ? RigIcons.skin(kind) : head ? RigIcons.captureSkins[artwork] : RigIcons.pedalSkin(file)
+    /// The name over the one painted on a capture's case.
+    readonly property string plate: head && about ? RigIcons.plate(file) : ""
 
     readonly property color paint: ({
             amp: RigIcons.amber,
@@ -48,13 +43,13 @@ QtObject {
             delay: "delay",
             reverb: "reverb"
         })[kind] ?? ""
-    readonly property bool head: kind === "amp" || kind === "capture"
+    readonly property bool head: kind === "amp" || (kind === "capture" && !face.pedal)
     readonly property string title: {
         switch (kind) {
         case "amp":
             return RigIcons.circuits[circuit];
         case "capture":
-            return RigIcons.captures[artwork];
+            return about ? file : RigIcons.captures[artwork];
         case "overdrive":
             return "Drive";
         case "delay":
@@ -74,8 +69,14 @@ QtObject {
         face = block > 0 ? editor.surfaceFace(block) : {};
     }
 
-    Component.onCompleted: refresh()
-    onBlockChanged: if (editor)
+    /// Before this, a change of `block` comes while the values above are being
+    /// worked out for the first time, and they would keep the old face's.
+    property bool made: false
+    Component.onCompleted: {
+        made = true;
+        refresh();
+    }
+    onBlockChanged: if (made)
         refresh()
     readonly property Connections sync: Connections {
         target: root.editor

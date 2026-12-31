@@ -1,5 +1,6 @@
 # End-to-end cases of ghostnote-cli: the cabinets that come with the program
-# and the presets of the kinds of block (ADR-0436). One [[case]] per test; the
+# (ADR-0436), the captures that do (ADR-0521) and the presets of the kinds of
+# block. One [[case]] per test; the
 # keys are described in tests/cli/cli_cases.py (ADR-0213).
 
 [[case]]
@@ -38,6 +39,33 @@ name = 'builtin_cabinet_unknown'
 run = 'edit --in {out}/cli-builtin-cabinet.ghost "block-file 0 1 2 1 builtin:9x9"'
 exit = 2
 stderr = ['not a built-in cabinet: 9x9', 'valid: 1x12-closed, 1x12-open']
+
+# The captures that come with the program, which a song names as it does a
+# cabinet.
+[[case]]
+name = 'builtin_captures_listed'
+run = '--json effects'
+json_has = [
+  '{"name":"chorus-combo","title":"Chorus Combo","author":"TONE3000","licence":"MIT"}',
+  '{"name":"british-4x12-a","title":"British 4x12 A","author":"Jester Dyne Productions","licence":"CC0-1.0"}',
+]
+
+[[case]]
+name = 'builtin_capture_edit'
+run = '--json edit --out {out}/cli-builtin-capture.ghost "add-track electric-guitar" "append-measures 1" "note 0 0 3 2 1" "rig-add 0 Amp" "block-add 0 1 capture" "block-file 0 1 1 1 builtin:british-lead" "block-add 0 1 cabinet" "block-file 0 1 2 1 builtin:british-4x12-a"'
+json_has = '{"undo":{"count":8,"next":"Set block file"}}'
+makes = 'cli-builtin-capture.ghost'
+
+[[case]]
+name = 'builtin_capture_listed'
+run = '--json rigs {out}/cli-builtin-capture.ghost'
+json_has = '{"blocks":[{"id":1,"kind":"capture","files":[{"kind":"capture","type":"nam","name":"British Lead","author":"TONE3000","licence":"MIT","bytes":295666}]},{"id":2,"kind":"cabinet"}]}'
+
+[[case]]
+name = 'builtin_capture_unknown'
+run = 'edit --in {out}/cli-builtin-capture.ghost "block-file 0 1 1 1 builtin:british-4x12-a"'
+exit = 2
+stderr = ['not a built-in capture: british-4x12-a', 'valid: chorus-combo, boutique-amp-1']
 
 # The presets of the kinds, listed and applied as one step.
 [[case]]

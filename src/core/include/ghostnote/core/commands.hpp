@@ -1262,13 +1262,15 @@ struct MissingFile {
 /// stay, its parameters are the kind's defaults, and what named the old kind's
 /// parameters goes (the macros' targets, the snapshots' values, the parameters
 /// that follow a lane, its changes during the song and its files):
-/// "Change block kind". Null when it is of that kind. Throws
-/// std::out_of_range for a missing block and std::invalid_argument, naming
-/// the reason, when the rig would not hold (a port the new kind lacks, a block
-/// made at the source that does not stand there).
+/// "Change block kind". With `file`, the new kind plays it from the start.
+/// Null when it is of that kind. Throws std::out_of_range for a missing block
+/// and std::invalid_argument, naming the reason, when the rig would not hold
+/// (a port the new kind lacks, a block made at the source that does not stand
+/// there, a file the kind does not play).
 [[nodiscard]] std::unique_ptr<Command> changeRigBlockKind(const Song& song, std::size_t track,
                                                           RigId rig, RigBlockId block,
-                                                          EffectKind kind);
+                                                          EffectKind kind,
+                                                          std::shared_ptr<const Asset> file = {});
 
 /// Gives snapshot `slot`'s value of `block`'s `parameter` to the whole rig: the
 /// rig's own value becomes it and the snapshot, now like the rig, no longer

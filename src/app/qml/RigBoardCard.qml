@@ -142,6 +142,7 @@ Item {
             anchors.fill: parent
             skin: look.skin
             label: look.title
+            plate: look.plate
             artwork: look.thumbnail
         }
         Rectangle {

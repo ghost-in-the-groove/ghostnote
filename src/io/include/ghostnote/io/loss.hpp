@@ -238,9 +238,9 @@ inline constexpr auto kLossPhrases = std::to_array<std::string_view>({
     "hash, and the sound goes past it",
     "the file {} could not be read (missing): it is kept in the song by its name and hash, and "
     "the sound goes past it",
-    "the file {} could not be read (the built-in cabinet {} is not in this version): it is kept "
+    "the file {} could not be read (the built-in file {} is not in this version): it is kept "
     "in the song by its name and hash, and the sound goes past it",
-    "the file {} could not be read (the built-in cabinet {} is not the one it was): it is kept "
+    "the file {} could not be read (the built-in file {} is not the one it was): it is kept "
     "in the song by its name and hash, and the sound goes past it",
     "the file {} could not be read ({}): it is kept in the song by its name and hash, and the "
     "sound goes past it",

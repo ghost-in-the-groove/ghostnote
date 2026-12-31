@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include <ghostnote/core/builtin_cabinets.hpp>
+#include <ghostnote/core/builtin_captures.hpp>
 #include <ghostnote/core/song_template.hpp>
 #include <ghostnote/core/well_formed.hpp>
 
@@ -64,9 +64,9 @@ void appendMissingSound(std::vector<std::string>& missingSounds, std::string_vie
     }
 }
 
-// A file of the player's own, not one of the cabinets Ghostnote carries.
+// A file of the player's own, not one that comes with Ghostnote.
 bool isPlayersFile(const AssetRef& file) {
-    return file && !builtinCabinetOf(*file);
+    return file && builtinNameOf(*file).empty();
 }
 
 std::vector<Rig> sanitizeRigs(const std::vector<Rig>& rigs, const Song& target,

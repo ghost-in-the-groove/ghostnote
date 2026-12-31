@@ -4,6 +4,7 @@
 #include <ghostnote/audio/cabinet_curve.hpp>
 #include <ghostnote/audio/rig_cost.hpp>
 #include <ghostnote/core/builtin_cabinets.hpp>
+#include <ghostnote/core/builtin_captures.hpp>
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
@@ -60,9 +61,10 @@ bool playsFiles(core::EffectKind kind) {
     return core::blockFiles(kind).most > 0;
 }
 
-// The words of core's built-in cabinets (core::builtinCabinets()), marked for
-// the translation files: core has no Qt, so the app translates them as written.
-const char* const kCabinetWords[] = {
+// The words of core's built-in cabinets and captures (core::builtinCabinets(),
+// core::builtinCaptures()), marked for the translation files: core has no Qt, so the app translates
+// them as written.
+const char* const kBuiltinWords[] = {
     QT_TRANSLATE_NOOP(
         "ghostnote::app::RigFiles",
         "One 12-inch speaker in a closed box: tight low end with a bump, lively top."),
@@ -80,17 +82,102 @@ const char* const kCabinetWords[] = {
     QT_TRANSLATE_NOOP(
         "ghostnote::app::RigFiles",
         "A bass cabinet of four 10-inch speakers: low end down to 45 Hz and a clear top."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles",
+                      "Four 12-inch speakers in a closed box, measured: even, with forward mids."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles",
+                      "Four 12-inch speakers in a closed box, measured: forward mids, a little "
+                      "softer than the first."),
+    QT_TRANSLATE_NOOP(
+        "ghostnote::app::RigFiles",
+        "Four 12-inch speakers in a closed box, measured: the most bite and the brightest top."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles",
+                      "Four 12-inch speakers in a closed box, measured: lean lows and a present "
+                      "top, through another microphone."),
+    QT_TRANSLATE_NOOP(
+        "ghostnote::app::RigFiles",
+        "Four 12-inch speakers in a closed box, measured: other speakers, dark and smooth."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles",
+                      "Four 12-inch speakers in a closed box, measured: two kinds of speaker "
+                      "mixed, soft on top."),
+    QT_TRANSLATE_NOOP(
+        "ghostnote::app::RigFiles",
+        "The four 12-inch speakers of a British stack, measured: balanced, with a clear top."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles", "The four 12-inch speakers of a British stack, "
+                                                  "measured: balanced, the top a little softer."),
+    QT_TRANSLATE_NOOP(
+        "ghostnote::app::RigFiles",
+        "The four 12-inch speakers of a British stack, measured: even mids and a soft top."),
+    QT_TRANSLATE_NOOP(
+        "ghostnote::app::RigFiles",
+        "The four 12-inch speakers of a British stack, measured: scooped mids under a bright top."),
+    QT_TRANSLATE_NOOP(
+        "ghostnote::app::RigFiles",
+        "The four 12-inch speakers of a British stack, measured: full lows, even all the way up."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles", "The four 12-inch speakers of a British stack, "
+                                                  "measured: the fullest lows, scooped and dark."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles",
+                      "A bass cabinet, measured: very deep lows, scooped mids and a clear top."),
+    QT_TRANSLATE_NOOP(
+        "ghostnote::app::RigFiles",
+        "A transistor combo that stays clean however hard it is played. Put a cabinet after it."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles",
+                      "A boutique amplifier: clean when played softly, breaking up when played "
+                      "hard. Put a cabinet after it."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles",
+                      "A boutique amplifier at the edge of breakup, smooth and touch sensitive. "
+                      "Put a cabinet after it."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles",
+                      "A small American combo turned up until it growls. Put a cabinet after it."),
+    QT_TRANSLATE_NOOP(
+        "ghostnote::app::RigFiles",
+        "A small British combo driven hard, bright and ringing. Put a cabinet after it."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles",
+                      "A loud British head of the seventies, thick and fuzzy; more gain with each "
+                      "number. Put a cabinet after it."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles", "A 100-watt British head of the seventies; more "
+                                                  "gain with each number. Put a cabinet after it."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles",
+                      "A British head of the eighties with its gain up. Put a cabinet after it."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles",
+                      "A 100-watt lead head, from nearly clean to singing; more gain with each "
+                      "number. Put a cabinet after it."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles", "A modern German head, tight and heavy; more "
+                                                  "gain with each number. Put a cabinet after it."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles",
+                      "A modern high gain head with a boost in front. Put a cabinet after it."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles",
+                      "A clean valve head for bass. Put a cabinet after it."),
+    QT_TRANSLATE_NOOP(
+        "ghostnote::app::RigFiles",
+        "A clean, compressed bass rig with its cabinet in it: put no other after it."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles",
+                      "A driven bass rig with its cabinet in it: put no other after it."),
+    QT_TRANSLATE_NOOP(
+        "ghostnote::app::RigFiles",
+        "A clear overdrive pedal used as a clean boost, to push the amplifier after it."),
+    QT_TRANSLATE_NOOP(
+        "ghostnote::app::RigFiles",
+        "An overdrive pedal that sounds like a British amplifier; more gain with each number."),
+    QT_TRANSLATE_NOOP("ghostnote::app::RigFiles", "A thick, vintage fuzz pedal."),
 };
 
 } // namespace
 
-QString RigFiles::cabinetDescription(const std::string& words) {
-    return QCoreApplication::translate("ghostnote::app::RigFiles", words.c_str());
+QString RigFiles::builtinDescription(std::string_view words) {
+    return QCoreApplication::translate("ghostnote::app::RigFiles", std::string(words).c_str());
 }
 
-QStringList RigFiles::cabinetWords() {
+QString RigFiles::builtinDescription(const core::Asset& file) {
+    if (const core::BuiltinCapture* capture = core::builtinCaptureOf(file)) {
+        return builtinDescription(capture->description);
+    }
+    const std::optional<std::size_t> cabinet = core::builtinCabinetOf(file);
+    return cabinet ? builtinDescription(core::builtinCabinets()[*cabinet].description) : QString();
+}
+
+QStringList RigFiles::builtinWords() {
     QStringList list;
-    for (const char* words : kCabinetWords) {
+    for (const char* words : kBuiltinWords) {
         list.push_back(QString::fromUtf8(words));
     }
     return list;
@@ -312,13 +399,10 @@ QVariantMap RigFiles::fileMap(const Open& open, std::size_t slot) const {
     map.insert(QStringLiteral("hash"), shortHash(file.hash()));
     map.insert(QStringLiteral("missing"), file.missing());
     map.insert(QStringLiteral("extension"), qs(about.extension));
-    const std::optional<std::size_t> designed =
+    const std::optional<std::size_t> cabinet =
         file.missing() ? std::nullopt : core::builtinCabinetOf(file);
-    map.insert(QStringLiteral("designed"), designed.has_value());
-    map.insert(QStringLiteral("description"),
-               designed
-                   ? cabinetDescription(std::string(core::builtinCabinets()[*designed].description))
-                   : QString());
+    map.insert(QStringLiteral("designed"), cabinet && core::builtinCabinets()[*cabinet].designed());
+    map.insert(QStringLiteral("description"), builtinDescription(file));
     const bool ready = describedKey_ == descriptionKey(open) && slot < described_.files.size();
     const FileFacts* facts = ready ? &described_.files[slot] : nullptr;
     QString state = file.missing()     ? QStringLiteral("missing")
@@ -942,8 +1026,8 @@ QString RigFiles::carriedText() const {
     std::vector<core::Sha256> seen;
     for (const core::RigBlock& block : rig->blocks) {
         for (const core::AssetRef& file : block.files) {
-            // A designed cabinet is the program's, not carried; a missing file has no bytes.
-            if (file->missing() || core::builtinCabinetOf(*file) ||
+            // One that comes with the program is not carried; a missing file has no bytes.
+            if (file->missing() || !core::builtinNameOf(*file).empty() ||
                 std::ranges::find(seen, file->hash()) != seen.end()) {
                 continue;
             }

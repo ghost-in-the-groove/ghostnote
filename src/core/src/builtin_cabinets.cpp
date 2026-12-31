@@ -29,10 +29,15 @@ struct Words {
     std::string_view name;
     std::string_view title;
     std::string_view description;
+    std::string_view author = "Ghostnote contributors";
+    std::string_view licence = "CC0-1.0";
 };
 
-// In the order they are listed: guitar cabinets by size, closed before open,
-// then the bass one. A file with no words here is a mistake the tests find.
+constexpr std::string_view kJesterDyne = "Jester Dyne Productions";
+
+// In the order they are listed: the designed ones, guitar cabinets by size,
+// closed before open, then the bass one; then the measured ones. A file with no words here is a
+// mistake the tests find.
 constexpr std::array kWords = {
     Words{"1x12-closed", "1x12 closed",
           "One 12-inch speaker in a closed box: tight low end with a bump, lively top."},
@@ -48,6 +53,50 @@ constexpr std::array kWords = {
           "Four 12-inch speakers in an open-backed stack: big and airy, less boom."},
     Words{"bass-4x10", "Bass 4x10",
           "A bass cabinet of four 10-inch speakers: low end down to 45 Hz and a clear top."},
+    Words{"studio-4x12-a", "Studio 4x12 A",
+          "Four 12-inch speakers in a closed box, measured: even, with forward mids.", kJesterDyne},
+    Words{"studio-4x12-b", "Studio 4x12 B",
+          "Four 12-inch speakers in a closed box, measured: forward mids, a little softer than the "
+          "first.",
+          kJesterDyne},
+    Words{"studio-4x12-c", "Studio 4x12 C",
+          "Four 12-inch speakers in a closed box, measured: the most bite and the brightest top.",
+          kJesterDyne},
+    Words{"studio-4x12-d", "Studio 4x12 D",
+          "Four 12-inch speakers in a closed box, measured: lean lows and a present top, through "
+          "another microphone.",
+          kJesterDyne},
+    Words{"studio-4x12-e", "Studio 4x12 E",
+          "Four 12-inch speakers in a closed box, measured: other speakers, dark and smooth.",
+          kJesterDyne},
+    Words{
+        "studio-4x12-f", "Studio 4x12 F",
+        "Four 12-inch speakers in a closed box, measured: two kinds of speaker mixed, soft on top.",
+        kJesterDyne},
+    Words{"british-4x12-a", "British 4x12 A",
+          "The four 12-inch speakers of a British stack, measured: balanced, with a clear top.",
+          kJesterDyne},
+    Words{"british-4x12-b", "British 4x12 B",
+          "The four 12-inch speakers of a British stack, measured: balanced, the top a little "
+          "softer.",
+          kJesterDyne},
+    Words{"british-4x12-c", "British 4x12 C",
+          "The four 12-inch speakers of a British stack, measured: even mids and a soft top.",
+          kJesterDyne},
+    Words{
+        "british-4x12-d", "British 4x12 D",
+        "The four 12-inch speakers of a British stack, measured: scooped mids under a bright top.",
+        kJesterDyne},
+    Words{"british-4x12-e", "British 4x12 E",
+          "The four 12-inch speakers of a British stack, measured: full lows, even all the way up.",
+          kJesterDyne},
+    Words{"british-4x12-f", "British 4x12 F",
+          "The four 12-inch speakers of a British stack, measured: the fullest lows, scooped and "
+          "dark.",
+          kJesterDyne},
+    Words{"bass-cab", "Bass cabinet",
+          "A bass cabinet, measured: very deep lows, scooped mids and a clear top.", "TONE3000",
+          "MIT"},
 };
 
 const std::vector<BuiltinCabinet>& list() {
@@ -60,6 +109,8 @@ const std::vector<BuiltinCabinet>& list() {
                     made.push_back({.name = words.name,
                                     .title = words.title,
                                     .description = words.description,
+                                    .author = words.author,
+                                    .licence = words.licence,
                                     .wav = std::span<const std::uint8_t>(file.data, file.size)});
                 }
             }
@@ -73,8 +124,8 @@ AssetAbout aboutOf(const BuiltinCabinet& cabinet) {
     return {.kind = AssetKind::ImpulseResponse,
             .extension = "wav",
             .name = std::string(cabinet.title),
-            .author = "Ghostnote contributors",
-            .licence = "CC0-1.0"};
+            .author = std::string(cabinet.author),
+            .licence = std::string(cabinet.licence)};
 }
 
 } // namespace

@@ -1,5 +1,5 @@
-# The cabinets that come with Ghostnote (ADR-0436): assets/cabinets/*.wav, made by
-# tools/make_cabinets.py, written into one source file as byte arrays.
+# The cabinets that come with Ghostnote (ADR-0436): assets/cabinets/*.wav,
+# written into one source file as byte arrays.
 file(GLOB GHOSTNOTE_CABINET_WAVS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/cabinets/*.wav")
 list(SORT GHOSTNOTE_CABINET_WAVS)
 set(GHOSTNOTE_CABINET_DATA "${CMAKE_CURRENT_BINARY_DIR}/builtin_cabinet_data.cpp")
@@ -26,6 +26,12 @@ file(WRITE "${GHOSTNOTE_CABINET_DATA}.tmp" "${_cabinet_source}")
 execute_process(COMMAND "${CMAKE_COMMAND}" -E copy_if_different
   "${GHOSTNOTE_CABINET_DATA}.tmp" "${GHOSTNOTE_CABINET_DATA}")
 
+# The captures that come with it (ADR-0521): files beside the programs, as the
+# fonts are, for ten megabytes of them would make a source file of fifty.
+file(GLOB GHOSTNOTE_CAPTURES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/captures/*.nam")
+file(COPY ${GHOSTNOTE_CAPTURES} DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/captures")
+install(FILES ${GHOSTNOTE_CAPTURES} DESTINATION "${GHOSTNOTE_INSTALL_TOOLS_DIR}/captures")
+
 # ghostnote_core: the musical model. Pure C++23 - no Qt, no JUCE (see README.md).
 add_library(ghostnote_core STATIC
   src/chord_browser.cpp
@@ -46,6 +52,7 @@ add_library(ghostnote_core STATIC
   src/chord_write.cpp
   src/asset.cpp
   src/builtin_cabinets.cpp
+  src/builtin_captures.cpp
   src/builtin_rigs.cpp
   ${GHOSTNOTE_CABINET_DATA}
   src/beat_parts.cpp

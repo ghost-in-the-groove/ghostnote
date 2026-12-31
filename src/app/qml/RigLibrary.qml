@@ -25,11 +25,20 @@ Popup {
                     hint: RigIcons.circuitHints[i]
                 });
         } else if (page === 1) {
+            for (const [i, capture] of editor.captures().entries())
+                list.push({
+                    name: capture.title,
+                    skin: capture.pedal ? RigIcons.pedalSkin(capture.title) : RigIcons.captureSkins[RigIcons.artwork(capture.title)],
+                    plate: RigIcons.plate(capture.title),
+                    hint: capture.description,
+                    index: i
+                });
             for (const [i, name] of RigIcons.captures.entries())
                 list.push({
-                    name: name,
+                    name: qsTr("Your capture: %1").arg(name),
                     skin: RigIcons.captureSkins[i],
                     hint: qsTr("Choose a NAM file"),
+                    own: true,
                     index: i
                 });
         } else if (page === 2) {
@@ -67,17 +76,17 @@ Popup {
     property int pendingRig: -1
     function pick(entry) {
         if (page === 0) {
-            let block = editor.surfaceTarget("amp");
-            if (!block && editor.add("amp", 2))
-                block = editor.currentId;
+            const block = editor.ampForCircuit();
             if (block) {
                 editor.openId = block;
                 editor.setCircuit(block, entry.index);
             }
-        } else if (page === 1) {
+        } else if (page === 1 && entry.own) {
             capture.skin = entry.index;
             capture.open();
             return;
+        } else if (page === 1) {
+            editor.chooseCapture(entry.index);
         } else if (page === 2) {
             editor.addAfterCurrent(entry.kind);
         } else {
@@ -172,7 +181,7 @@ Popup {
             visible: root.page === 1
             color: RigIcons.silver
             wrapMode: Text.Wrap
-            text: qsTr("Choose a faceplate and load your own NAM file. The file supplies the sound.")
+            text: qsTr("Amplifiers and pedals that come with Ghostnote. At the end, a faceplate for a NAM file of your own.")
         }
         GridView {
             id: gallery
@@ -209,6 +218,7 @@ Popup {
                     height: 85
                     skin: tile.modelData.skin
                     label: tile.modelData.name
+                    plate: tile.modelData.plate ?? ""
                 }
                 PlainLabel {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -222,14 +232,14 @@ Popup {
                     x: 8
                     width: parent.width - 16
                     y: 121
-                    tells: root.page !== 3
+                    tells: root.page !== 1 && root.page !== 3
                     text: tile.modelData.hint
                     font.pixelSize: Theme.fontSmall
                     color: RigIcons.silver
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
                 }
-                ToolTip.visible: hovered && root.page === 3
+                ToolTip.visible: hovered && (root.page === 1 || root.page === 3)
                 ToolTip.text: modelData.hint
                 ToolTip.delay: Theme.tipDelay
             }

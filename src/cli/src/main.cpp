@@ -3,6 +3,7 @@
 //
 // Subcommands live in *_commands.cpp; each registers itself with a callback that
 // stores its exit code in the shared Context.
+#include <ghostnote/core/builtin_captures.hpp>
 #include <ghostnote/core/version.hpp>
 #include <ghostnote/update/check.hpp>
 
@@ -152,6 +153,8 @@ int main(int argc, char** argv) {
     // Static, so that it gives the code page back on every way out of main.
     static const Utf8Console utf8Console;
 #endif
+
+    ghostnote::core::setBuiltinCaptureFolder(executableDirectory() / "captures");
 
     CLI::App app{"Ghostnote command-line tools (headless)", "ghostnote-cli"};
     auto formatter = std::make_shared<HelpFormatter>();

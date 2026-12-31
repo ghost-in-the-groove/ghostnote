@@ -16910,6 +16910,10 @@
         <translation>Pantallas</translation>
     </message>
     <message>
+        <source>Your capture: %1</source>
+        <translation>Tu captura: %1</translation>
+    </message>
+    <message>
         <source>Choose a NAM file</source>
         <translation>Elegir archivo NAM</translation>
     </message>
@@ -16926,8 +16930,8 @@
         <translation>Cerrar</translation>
     </message>
     <message>
-        <source>Choose a faceplate and load your own NAM file. The file supplies the sound.</source>
-        <translation>Elige un diseño y carga tu archivo NAM. El sonido procede del archivo.</translation>
+        <source>Amplifiers and pedals that come with Ghostnote. At the end, a faceplate for a NAM file of your own.</source>
+        <translation>Amplificadores y pedales que vienen con Ghostnote. Al final, un frontal para un archivo NAM tuyo.</translation>
     </message>
     <message>
         <source>No matching models</source>
@@ -25279,12 +25283,12 @@
         <translation>no se ha podido leer el archivo {} (falta): se conserva en la canción por su nombre y su hash, y el sonido lo salta</translation>
     </message>
     <message>
-        <source>the file {} could not be read (the built-in cabinet {} is not in this version): it is kept in the song by its name and hash, and the sound goes past it</source>
-        <translation>no se ha podido leer el archivo {} (la pantalla incluida {} no está en esta versión): se conserva en la canción por su nombre y su hash, y el sonido lo salta</translation>
+        <source>the file {} could not be read (the built-in file {} is not in this version): it is kept in the song by its name and hash, and the sound goes past it</source>
+        <translation>no se ha podido leer el archivo {} (el archivo incluido {} no está en esta versión): se conserva en la canción por su nombre y su hash, y el sonido lo salta</translation>
     </message>
     <message>
-        <source>the file {} could not be read (the built-in cabinet {} is not the one it was): it is kept in the song by its name and hash, and the sound goes past it</source>
-        <translation>no se ha podido leer el archivo {} (la pantalla incluida {} no es la que era): se conserva en la canción por su nombre y su hash, y el sonido lo salta</translation>
+        <source>the file {} could not be read (the built-in file {} is not the one it was): it is kept in the song by its name and hash, and the sound goes past it</source>
+        <translation>no se ha podido leer el archivo {} (el archivo incluido {} no es el que era): se conserva en la canción por su nombre y su hash, y el sonido lo salta</translation>
     </message>
     <message>
         <source>the file {} could not be read ({}): it is kept in the song by its name and hash, and the sound goes past it</source>
@@ -27934,6 +27938,10 @@
         </translation>
     </message>
     <message>
+        <source>The file of %1 is not beside Ghostnote. Install Ghostnote again.</source>
+        <translation>El archivo de %1 no está junto a Ghostnote. Vuelve a instalar Ghostnote.</translation>
+    </message>
+    <message>
         <source>A block made from the notes stands at the rig&apos;s input, before every other block</source>
         <translation>Un bloque hecho a partir de las notas va en la entrada del rig, antes que los demás bloques</translation>
     </message>
@@ -28067,6 +28075,126 @@
     <message>
         <source>A bass cabinet of four 10-inch speakers: low end down to 45 Hz and a clear top.</source>
         <translation>Una pantalla de bajo con cuatro altavoces de 10 pulgadas: graves hasta los 45 Hz y agudos claros.</translation>
+    </message>
+    <message>
+        <source>Four 12-inch speakers in a closed box, measured: even, with forward mids.</source>
+        <translation>Cuatro altavoces de 12 pulgadas en caja cerrada, medidos: equilibrados, con los medios delante.</translation>
+    </message>
+    <message>
+        <source>Four 12-inch speakers in a closed box, measured: forward mids, a little softer than the first.</source>
+        <translation>Cuatro altavoces de 12 pulgadas en caja cerrada, medidos: medios delante, algo más suaves que los primeros.</translation>
+    </message>
+    <message>
+        <source>Four 12-inch speakers in a closed box, measured: the most bite and the brightest top.</source>
+        <translation>Cuatro altavoces de 12 pulgadas en caja cerrada, medidos: los de más mordida y agudos más vivos.</translation>
+    </message>
+    <message>
+        <source>Four 12-inch speakers in a closed box, measured: lean lows and a present top, through another microphone.</source>
+        <translation>Cuatro altavoces de 12 pulgadas en caja cerrada, medidos: pocos graves y agudos presentes, con otro micrófono.</translation>
+    </message>
+    <message>
+        <source>Four 12-inch speakers in a closed box, measured: other speakers, dark and smooth.</source>
+        <translation>Cuatro altavoces de 12 pulgadas en caja cerrada, medidos: otros altavoces, oscuros y suaves.</translation>
+    </message>
+    <message>
+        <source>Four 12-inch speakers in a closed box, measured: two kinds of speaker mixed, soft on top.</source>
+        <translation>Cuatro altavoces de 12 pulgadas en caja cerrada, medidos: dos tipos de altavoz mezclados, suaves en agudos.</translation>
+    </message>
+    <message>
+        <source>The four 12-inch speakers of a British stack, measured: balanced, with a clear top.</source>
+        <translation>Los cuatro altavoces de 12 pulgadas de una torre británica, medidos: equilibrados, con agudos claros.</translation>
+    </message>
+    <message>
+        <source>The four 12-inch speakers of a British stack, measured: balanced, the top a little softer.</source>
+        <translation>Los cuatro altavoces de 12 pulgadas de una torre británica, medidos: equilibrados, con agudos algo más suaves.</translation>
+    </message>
+    <message>
+        <source>The four 12-inch speakers of a British stack, measured: even mids and a soft top.</source>
+        <translation>Los cuatro altavoces de 12 pulgadas de una torre británica, medidos: medios parejos y agudos suaves.</translation>
+    </message>
+    <message>
+        <source>The four 12-inch speakers of a British stack, measured: scooped mids under a bright top.</source>
+        <translation>Los cuatro altavoces de 12 pulgadas de una torre británica, medidos: medios hundidos y agudos brillantes.</translation>
+    </message>
+    <message>
+        <source>The four 12-inch speakers of a British stack, measured: full lows, even all the way up.</source>
+        <translation>Los cuatro altavoces de 12 pulgadas de una torre británica, medidos: graves llenos y parejos hasta arriba.</translation>
+    </message>
+    <message>
+        <source>The four 12-inch speakers of a British stack, measured: the fullest lows, scooped and dark.</source>
+        <translation>Los cuatro altavoces de 12 pulgadas de una torre británica, medidos: los de graves más llenos, medios hundidos y oscuros.</translation>
+    </message>
+    <message>
+        <source>A bass cabinet, measured: very deep lows, scooped mids and a clear top.</source>
+        <translation>Una pantalla de bajo, medida: graves muy profundos, medios hundidos y agudos claros.</translation>
+    </message>
+    <message>
+        <source>A transistor combo that stays clean however hard it is played. Put a cabinet after it.</source>
+        <translation>Un combo de transistores que sigue limpio por fuerte que se toque. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A boutique amplifier: clean when played softly, breaking up when played hard. Put a cabinet after it.</source>
+        <translation>Un amplificador de boutique: limpio al tocar suave y roto al tocar fuerte. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A boutique amplifier at the edge of breakup, smooth and touch sensitive. Put a cabinet after it.</source>
+        <translation>Un amplificador de boutique al borde de la saturación, suave y sensible al toque. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A small American combo turned up until it growls. Put a cabinet after it.</source>
+        <translation>Un combo americano pequeño, subido hasta que gruñe. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A small British combo driven hard, bright and ringing. Put a cabinet after it.</source>
+        <translation>Un combo británico pequeño muy exigido, brillante y campaneante. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A loud British head of the seventies, thick and fuzzy; more gain with each number. Put a cabinet after it.</source>
+        <translation>Un cabezal británico potente de los setenta, grueso y con algo de fuzz; más ganancia con cada número. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A 100-watt British head of the seventies; more gain with each number. Put a cabinet after it.</source>
+        <translation>Un cabezal británico de 100 vatios de los setenta; más ganancia con cada número. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A British head of the eighties with its gain up. Put a cabinet after it.</source>
+        <translation>Un cabezal británico de los ochenta con la ganancia alta. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A 100-watt lead head, from nearly clean to singing; more gain with each number. Put a cabinet after it.</source>
+        <translation>Un cabezal de 100 vatios para solos, de casi limpio a cantarín; más ganancia con cada número. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A modern German head, tight and heavy; more gain with each number. Put a cabinet after it.</source>
+        <translation>Un cabezal alemán moderno, firme y pesado; más ganancia con cada número. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A modern high gain head with a boost in front. Put a cabinet after it.</source>
+        <translation>Un cabezal moderno de alta ganancia con un realce delante. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A clean valve head for bass. Put a cabinet after it.</source>
+        <translation>Un cabezal de válvulas limpio para bajo. Pon una pantalla después.</translation>
+    </message>
+    <message>
+        <source>A clean, compressed bass rig with its cabinet in it: put no other after it.</source>
+        <translation>Un equipo de bajo limpio y comprimido con su pantalla incluida: no pongas otra después.</translation>
+    </message>
+    <message>
+        <source>A driven bass rig with its cabinet in it: put no other after it.</source>
+        <translation>Un equipo de bajo saturado con su pantalla incluida: no pongas otra después.</translation>
+    </message>
+    <message>
+        <source>A clear overdrive pedal used as a clean boost, to push the amplifier after it.</source>
+        <translation>Un pedal de overdrive transparente usado como realce limpio, para empujar al amplificador que va después.</translation>
+    </message>
+    <message>
+        <source>An overdrive pedal that sounds like a British amplifier; more gain with each number.</source>
+        <translation>Un pedal de overdrive que suena como un amplificador británico; más ganancia con cada número.</translation>
+    </message>
+    <message>
+        <source>A thick, vintage fuzz pedal.</source>
+        <translation>Un pedal de fuzz grueso y clásico.</translation>
     </message>
     <message>
         <source>Light</source>

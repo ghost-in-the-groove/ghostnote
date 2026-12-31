@@ -6,6 +6,7 @@
 // bytes (ADR-0447).
 #include <ghostnote/core/asset.hpp>
 #include <ghostnote/core/builtin_cabinets.hpp>
+#include <ghostnote/core/builtin_captures.hpp>
 #include <ghostnote/core/commands.hpp>
 #include <ghostnote/core/document.hpp>
 #include <ghostnote/core/instrument.hpp>
@@ -523,6 +524,56 @@ TEST_CASE("native assets: a built-in cabinet this version has not is missing",
         REQUIRE(again.has_value());
         CHECK(again->song == read->song);
     }
+}
+
+TEST_CASE("native assets: a capture that comes with the program is named, not carried",
+          "[io][native][asset][builtin]") {
+    core::setBuiltinCaptureFolder(GHOSTNOTE_CAPTURE_DIR);
+    const auto capture = core::builtinCaptureAsset(0);
+    REQUIRE_FALSE(capture->missing());
+    core::Song song = songWith(core::builtinCabinetAsset(0), core::builtinCabinetAsset(1));
+    Rig rig = song.track(0).rigs().front();
+    rig.blocks[1] = RigBlock{.id = 2, .effect = Effect::of(EffectKind::Capture)};
+    rig.blocks[1].files = {capture};
+    song.setRigs(0, {rig});
+    const std::vector<std::uint8_t> bytes = io::encodeNative(song);
+    REQUIRE(entriesOf(bytes).size() == 2); // no 300 kB capture in it
+    CHECK(entriesOf(bytes)[1].content.find(std::format(
+              R"("builtin":"{}")", core::builtinCaptures()[0].name)) != std::string::npos);
+    auto read = io::readNative(bytes);
+    REQUIRE(read.has_value());
+    CHECK(read->warnings.empty());
+    CHECK(read->song == song);
+
+    // Without its file the song keeps it by its name, saved again too, and
+    // plays it once the file is back.
+    core::setBuiltinCaptureFolder({});
+    rig.blocks[1].files = {missed(capture)};
+    song.setRigs(0, {rig});
+    CHECK(entriesOf(io::encodeNative(song))[1].content == entriesOf(bytes)[1].content);
+    core::setBuiltinCaptureFolder(GHOSTNOTE_CAPTURE_DIR);
+    read = io::readNative(io::encodeNative(song));
+    REQUIRE(read.has_value());
+    CHECK_FALSE(blockOf(read->song, 1).files[0]->missing());
+    core::setBuiltinCaptureFolder({});
+}
+
+TEST_CASE("native assets: a built-in capture without its file is told and kept",
+          "[io][native][asset][builtin]") {
+    core::setBuiltinCaptureFolder({});
+    const auto capture = core::builtinCaptureAsset(1);
+    REQUIRE(capture->missing());
+    core::Song song = songWith(core::builtinCabinetAsset(0), core::builtinCabinetAsset(1));
+    Rig rig = song.track(0).rigs().front();
+    rig.blocks[1] = RigBlock{.id = 2, .effect = Effect::of(EffectKind::Capture)};
+    rig.blocks[1].files = {capture};
+    song.setRigs(0, {rig});
+    const auto read = io::readNative(io::encodeNative(song));
+    REQUIRE(read.has_value());
+    REQUIRE_FALSE(read->warnings.empty());
+    CHECK(toString(read->warnings.front()).find("could not be read (missing)") !=
+          std::string::npos);
+    CHECK(read->song == song);
 }
 
 TEST_CASE("rig file: a missing file travels by its name", "[io][native][asset]") {

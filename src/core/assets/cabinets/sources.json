@@ -1,0 +1,132 @@
+[
+  {
+    "name": "studio-4x12-a",
+    "sha256": "f546f7449e666cebc7436fbde7c8bffa618906f62aa0a8bf6283bcc60b4a6e4a",
+    "bytes": 28844,
+    "repository": "3x-haust/rig-library",
+    "commit": "6f03bdd1afd55444675dfc835228a8e83ad4f238",
+    "path": "sounds/ir/rustortion/ir-rustortion-bg412s-even-v30-sm57.wav",
+    "original_sha256": "6b05c813831d967c983be2632021ddeca38209625b4083c4709c3636c627008e",
+    "changed": "cut to its first 200 ms at most, the last 10 ms faded out, written without its other chunks"
+  },
+  {
+    "name": "studio-4x12-b",
+    "sha256": "4287b93fc31ee6427c19dca0824847adf73237c0fe8c6b4eff080c185dd80c92",
+    "bytes": 28844,
+    "repository": "3x-haust/rig-library",
+    "commit": "6f03bdd1afd55444675dfc835228a8e83ad4f238",
+    "path": "sounds/ir/rustortion/ir-rustortion-bg412s-balls-v30-sm57.wav",
+    "original_sha256": "48b4e8dc8bde8595f8b8153128e99debd981c30b2b7a427e8bf8f3db0a84f49f",
+    "changed": "cut to its first 200 ms at most, the last 10 ms faded out, written without its other chunks"
+  },
+  {
+    "name": "studio-4x12-c",
+    "sha256": "5162ecaf523f240df6ab886b5f7280173552061d21140089e2e34cacfde310ab",
+    "bytes": 28844,
+    "repository": "3x-haust/rig-library",
+    "commit": "6f03bdd1afd55444675dfc835228a8e83ad4f238",
+    "path": "sounds/ir/rustortion/ir-rustortion-bg412s-brutal-v30-sm57.wav",
+    "original_sha256": "420280d44a6cb969d0599aa88f7bc733e13d39cdd051acf8b0eda1d82286ba5f",
+    "changed": "cut to its first 200 ms at most, the last 10 ms faded out, written without its other chunks"
+  },
+  {
+    "name": "studio-4x12-d",
+    "sha256": "f0fcd57a0cb88352b5dc3b65319352b313ee56195da188f2b5db411825e16a72",
+    "bytes": 28844,
+    "repository": "3x-haust/rig-library",
+    "commit": "6f03bdd1afd55444675dfc835228a8e83ad4f238",
+    "path": "sounds/ir/rustortion/ir-rustortion-bg412s-brutzl-v30-pyle-pdmic78.wav",
+    "original_sha256": "e15d16bbc727a0a3a5033f1498a23f796ec712cd163ebc70f86bfc0960fe1146",
+    "changed": "cut to its first 200 ms at most, the last 10 ms faded out, written without its other chunks"
+  },
+  {
+    "name": "studio-4x12-e",
+    "sha256": "5d4b0be006be8dd81cbf6c0ecb27ae45df95fc1fbefa157f09c83bb708329f75",
+    "bytes": 28844,
+    "repository": "3x-haust/rig-library",
+    "commit": "6f03bdd1afd55444675dfc835228a8e83ad4f238",
+    "path": "sounds/ir/rustortion/ir-rustortion-bg412s-eminence-dv77-sm57.wav",
+    "original_sha256": "30ccff673ce5601d75048d89f3f5233d544edc41b2a0f2848f63ceb00cbb2044",
+    "changed": "cut to its first 200 ms at most, the last 10 ms faded out, written without its other chunks"
+  },
+  {
+    "name": "studio-4x12-f",
+    "sha256": "9822189e0891b4895f6fbc4e27027256abff1f1c1c2f0cde321892628e6439bc",
+    "bytes": 28844,
+    "repository": "3x-haust/rig-library",
+    "commit": "6f03bdd1afd55444675dfc835228a8e83ad4f238",
+    "path": "sounds/ir/rustortion/ir-rustortion-bg412s-godmode-dv77v30-mix.wav",
+    "original_sha256": "e6ee5508852cc8eecccf86802b1b9057f892a5aba8b97faf2e168dd76b2d2b1d",
+    "changed": "cut to its first 200 ms at most, the last 10 ms faded out, written without its other chunks"
+  },
+  {
+    "name": "british-4x12-a",
+    "sha256": "b85972748ac53f6fbb5135ea21ce4a0a3c69368f7174a1913d84188b4816a5b6",
+    "bytes": 28670,
+    "repository": "Vettahead/FreeRig",
+    "commit": "fdad211ba2c81686bb28b8b1f988f479d4ee59d2",
+    "path": "native/vendor/jester-cabs/emerald-1_Nacho_Guacamole_48.wav",
+    "original_sha256": "c1d0a337732ae6407b30055305e3ae579a9231b0a515b27795fb206946ef19fb",
+    "changed": "cut to its first 200 ms at most, the last 10 ms faded out, written without its other chunks"
+  },
+  {
+    "name": "british-4x12-b",
+    "sha256": "ee9fb7c3fda6515acd06b01fb77ab9bc351e6b0b865ee338b9cc9d399539148f",
+    "bytes": 26387,
+    "repository": "Vettahead/FreeRig",
+    "commit": "fdad211ba2c81686bb28b8b1f988f479d4ee59d2",
+    "path": "native/vendor/jester-cabs/emerald-2_Pickle_Punisher_48.wav",
+    "original_sha256": "d16f282086b8f076a4b9e5dbefe0417b276b17eb52c5c6e5c394039554e07d89",
+    "changed": "cut to its first 200 ms at most, the last 10 ms faded out, written without its other chunks"
+  },
+  {
+    "name": "british-4x12-c",
+    "sha256": "2e3588352eb4c632008f08e7433b951ff5daeb636feeaf7aeaf0ea1cae6b88c5",
+    "bytes": 27128,
+    "repository": "Vettahead/FreeRig",
+    "commit": "fdad211ba2c81686bb28b8b1f988f479d4ee59d2",
+    "path": "native/vendor/jester-cabs/emerald-3_Wasabi_Warrior_48.wav",
+    "original_sha256": "26724625ecfd357991daa5deec96a965a8f75678757315f0f63b2e329a40971e",
+    "changed": "cut to its first 200 ms at most, the last 10 ms faded out, written without its other chunks"
+  },
+  {
+    "name": "british-4x12-d",
+    "sha256": "381d70e29c3eaf06b93b6a1d603f905da7097c8d8e096c82db1f574f52ee11dc",
+    "bytes": 27521,
+    "repository": "Vettahead/FreeRig",
+    "commit": "fdad211ba2c81686bb28b8b1f988f479d4ee59d2",
+    "path": "native/vendor/jester-cabs/emerald-4_Pesto_Paladin_48.wav",
+    "original_sha256": "e94f11ed97831f440fc5d6b867b424c9c33daabf89fd93a0ccd00b0aa6b1e465",
+    "changed": "cut to its first 200 ms at most, the last 10 ms faded out, written without its other chunks"
+  },
+  {
+    "name": "british-4x12-e",
+    "sha256": "76c367eb32a3c7e80e39643675956d2b6270d0ef57ab0a6ead872fae5c6e063a",
+    "bytes": 26960,
+    "repository": "Vettahead/FreeRig",
+    "commit": "fdad211ba2c81686bb28b8b1f988f479d4ee59d2",
+    "path": "native/vendor/jester-cabs/emerald-5_Don_Spinacio_48.wav",
+    "original_sha256": "adfd528a923df9825a1294bd17437aaf99a3d7f1f5e5ef1ed2b5dd43a2c74cd0",
+    "changed": "cut to its first 200 ms at most, the last 10 ms faded out, written without its other chunks"
+  },
+  {
+    "name": "british-4x12-f",
+    "sha256": "b8b80bdf87467c8942af53ad0de56e56359e741281391b04eff04a77efd2ffe1",
+    "bytes": 26765,
+    "repository": "Vettahead/FreeRig",
+    "commit": "fdad211ba2c81686bb28b8b1f988f479d4ee59d2",
+    "path": "native/vendor/jester-cabs/emerald-6_Kill_Dill_48.wav",
+    "original_sha256": "b21acae52a66b04ded8592672345d184120d0d669e12fc8f89559803e6b391b7",
+    "changed": "cut to its first 200 ms at most, the last 10 ms faded out, written without its other chunks"
+  },
+  {
+    "name": "bass-cab",
+    "sha256": "368c72115474351953f9872a9e1de70123a65996b5daeaace94f34594fcbaa24",
+    "bytes": 57644,
+    "repository": "tone-3000/nam-wasm",
+    "commit": "2e5c6e23be653bddaf1b9241a19d7e602207670c",
+    "path": "library/irs/ampeg.wav",
+    "original_sha256": "6f5a8ae7c26708219aa3d37f4f3b862453c285984b374f56b93107b051e1a580",
+    "changed": "cut to its first 400 ms at most, the last 10 ms faded out, written without its other chunks"
+  }
+]

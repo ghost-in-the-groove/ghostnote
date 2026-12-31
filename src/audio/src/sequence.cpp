@@ -56,6 +56,7 @@ constexpr int kAccentClick = 100;              // velocity of the first click of
 constexpr int kClickVelocity = 80;
 constexpr double kPedalStep = 0.005; // seconds at least between two places of a hi-hat's pedal
 constexpr double kMeet = 1e-9;       // seconds within which two places of the score are one
+constexpr double kUnderGhost = 0.05; // seconds the finger leaving a string is heard, at most
 
 // A hand that repeats a note (ADR-0513): how unevenly where it is slow, in seconds, how much
 // softer the second of each two and how unevenly, in velocity.
@@ -213,6 +214,7 @@ std::vector<NoteEvent> noteEventsOf(const std::vector<PlayedNote>& notes,
                       Attack::Auto, static_cast<int>(note.staff), id},
              .kind = EventKind::NoteOff});
         events.back().note.leaves = note.leaves;
+        events.back().note.hushed = note.hushed;
         strikes.giveBack(id);
     };
     const auto release = [&](const Release& edge) {
@@ -1747,7 +1749,9 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                 duration_ = std::max(duration_, attack.end);
             }
             letRing = letRing || articulation.letRing;
-            moves = moves || articulation.moves;
+            moves = moves || articulation.moves ||
+                    (articulation.string > 0 && articulation.effects != nullptr &&
+                     articulation.effects->ghost);
             const double due = attack.start;
             const double over = attack.end;
             // A strum delays each string, by at most half the note (ADR-0025);
@@ -1794,7 +1798,8 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                 attack.pick = attackOf(made.place);
             }
             attack.vibrates = made.vibrato;
-            moves = moves || made.vibrato;
+            attack.barShakes = made.barVibrato;
+            moves = moves || made.vibrato || made.barVibrato;
             if (articulation.beat->fade != core::Fade::None ||
                 articulation.beat->stress == core::Stress::Fortepiano) {
                 faded.push_back({.track = attack.track,
@@ -2012,6 +2017,8 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             }
             const std::size_t q = found->second;
             found->second = p;
+            notes_[q].hushed =
+                articulation.effects->ghost && note.start - notes_[q].end < kUnderGhost;
             if (tremolo && writtenAs[q] == writtenAs[p] && notes_[q].pass == notes_[p].pass) {
                 attackBefore[p] = q; // the same note struck again: not joined, not slid to
                 continue;
@@ -2041,6 +2048,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
             if (notes_[p].end > ends[head[p]]) { // the hand leaves the last note joined to it
                 ends[head[p]] = notes_[p].end;
                 notes_[head[p]].leaves = notes_[p].leaves;
+                notes_[head[p]].hushed = notes_[p].hushed;
             }
         }
     }
@@ -2153,7 +2161,7 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                 }
                 if (key < 0 || key >= kKeys || articulation.effects == nullptr ||
                     (!articulation.moves && note.struck && slideTo[p] < 0 && !touch.vibrates &&
-                     touch.cents == 0.0)) {
+                     !touch.barShakes && touch.cents == 0.0)) {
                     continue;
                 }
                 const double slideOut =
@@ -2167,16 +2175,17 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                                     .end = span.end,
                                     .curve = &articulation.beat->whammyBar});
                 }
-                core::pitchLine(
-                    *articulation.effects,
-                    readsBar[t] != 0 && pedalMoves(t, span.start) ? still
-                                                                  : articulation.beat->whammyBar,
-                    articulation.beat->barVibrato, song.track(t).staff(note.staff).isFretted(),
-                    span.end - span.start, slideOut, times, line, touch);
+                const core::BendCurve& bar = readsBar[t] != 0 && pedalMoves(t, span.start)
+                                                 ? still
+                                                 : articulation.beat->whammyBar;
+                core::pitchLine(*articulation.effects, bar, articulation.beat->barVibrato,
+                                song.track(t).staff(note.staff).isFretted(), span.end - span.start,
+                                slideOut, times, line, touch);
                 clipLine(line, note.start - span.start, writtenEnds[p] - span.start, part);
                 const double base = 100.0 * (note.key - key);
                 const NoteStrike voice(key, 0, Touch::Normal, note.string, Attack::Auto,
                                        static_cast<int>(note.staff), ids[head[p]]);
+                const std::size_t before = events.size();
                 if (!note.struck) {
                     events.push_back(legatoEvent(note.start, t, voice,
                                                  base + (line.empty() ? 0.0 : line.front().cents),
@@ -2196,6 +2205,9 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                                                     line[i].time - line[i - 1].time));
                         remember(events.back(), head[p], kNoNote);
                     }
+                }
+                for (NoteEvent& event : std::span(events).subspan(before)) {
+                    event.note.barred = !bar.isEmpty() && event.kind == EventKind::Pitch;
                 }
             }
             if (kept != nullptr) {
@@ -2307,6 +2319,21 @@ core::PitchTouch pitchTouchOf(const core::Song& song, const PlayedNote& note) {
         touch = core::pitchTouchOf(track, notes[note.note], notes.size() == 1, place);
     }
     touch.vibrates = note.vibrates;
+    touch.barShakes = note.barShakes;
+    touch.bar = 1.0;
+    if (track.smartArticulations() && note.grace == 0 && note.string > 0) {
+        std::vector<int> strings;
+        for (const core::Note& each : track.staff(note.staff)
+                                          .measure(note.measure)
+                                          .voices[note.voice]
+                                          .beats[note.beat]
+                                          .notes) {
+            if (each.position) {
+                strings.push_back(each.position->string);
+            }
+        }
+        touch.bar = core::barShare(note.string, strings);
+    }
     return touch;
 }
 

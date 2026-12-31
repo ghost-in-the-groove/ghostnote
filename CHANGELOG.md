@@ -940,6 +940,13 @@ writes songs.
   the one before, also after a slide or a hammer-on, however slowly its library lets it go.
 - An SFZ instrument can let a note go in two paces, fast and then slowly, with
   `ampeg_release_tail` and `ampeg_release_tail_time`, as a string does under the finger.
+- The noise of the finger that leaves a string is not played under a ghost note on it.
+- The whammy bar sounds more like one: it sets off and stops little by little, the string dies at its own
+  pace and, with samples that say where their pickup resonates, its colour stays. Samples may add the
+  string on the frets and the springs of the bridge.
+- Smart articulations: the bar takes each string of a chord as far as it gives, and shakes a long chord or
+  harmonic on a guitar whose part uses it.
+- Hammer-ons and pull-offs with samples of their own go on in step with the note before.
 - With `drag_follow`, an SFZ instrument's slide goes on as loud as its string is by then,
   fret after fret. One with slides into a note recorded with the fingers plays them.
 - An SFZ instrument with the finger's own noise on each fret (`DragUp`, `DragDown` with

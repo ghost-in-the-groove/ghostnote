@@ -1068,12 +1068,48 @@ TEST_CASE("Sequence: a bend follows its curve over the note", "[audio][sequence]
                                                      {.position = 100, .cents = 0}});
     const Sequence sequence(song);
     // Up a whole tone over half the note and held; bent a semitone before the
-    // attack, held half the note and released; dipped and back.
-    CHECK(eventsOf(sequence) == std::vector<Event>{on(0.0, 57), pitch(0.0, 57, 200, 0.5),
-                                                   off(1.0, 57), on(1.0, 57), pitch(1.0, 57, 100),
-                                                   pitch(1.25, 57, 0, 0.25), off(1.5, 57),
-                                                   on(1.5, 57), pitch(1.5, 57, -200, 0.25),
-                                                   pitch(1.75, 57, 0, 0.25), off(2.0, 57)});
+    // attack, held half the note and released.
+    std::vector<Event> events = eventsOf(sequence);
+    const auto dip = std::ranges::find(events, on(1.5, 57));
+    REQUIRE(dip != events.end());
+    CHECK(std::vector<Event>(events.begin(), dip) ==
+          std::vector<Event>{on(0.0, 57), pitch(0.0, 57, 200, 0.5), off(1.0, 57), on(1.0, 57),
+                             pitch(1.0, 57, 100), pitch(1.25, 57, 0, 0.25), off(1.5, 57)});
+    // Dipped and back, as a hand does it: from rest it sets off a little late.
+    CHECK((dip + 1)->time > 1.52);
+    const auto low = std::ranges::min_element(events, {}, &Event::cents);
+    CHECK(low->cents == -200);
+    CHECK(std::abs(low->time + low->glide - 1.75) < 1e-6);
+    const Event& back = events[events.size() - 2];
+    CHECK(back.cents == 0);
+    CHECK(std::abs(back.time + back.glide - 2.0) < 1e-6);
+    CHECK(events.back() == off(2.0, 57));
+    // The sampler is told which pitches are the bar's.
+    for (const NoteEvent& event : sequence.events()) {
+        CHECK(event.note.barred == (event.kind == EventKind::Pitch && event.time > 1.5));
+    }
+}
+
+TEST_CASE("Sequence: the whammy bar takes each string of a chord as far as it gives, where the "
+          "guitarist chooses",
+          "[audio][sequence][pitch]") {
+    Song song = guitarSong(1);
+    voice(song, 0) = {beat(NoteValue::Whole, {fretted(song, 1, 0), fretted(song, 6, 0)})};
+    voice(song, 0)[0].effects.whammyBar =
+        BendCurve({{.position = 0, .cents = 0}, {.position = 100, .cents = -500}});
+    const auto lowest = [&](int key) {
+        int cents = 0;
+        for (const Event& event : eventsOf(Sequence(song))) {
+            cents = event.key == key ? std::min(cents, event.cents) : cents;
+        }
+        return cents;
+    };
+    CHECK(lowest(64) == -500);
+    CHECK(lowest(40) == -500);
+    song.track(0).setSmartArticulations(true);
+    CHECK(lowest(64) > -160);
+    CHECK(lowest(64) < -120);
+    CHECK(lowest(40) == -500);
 }
 
 TEST_CASE("Sequence: slides glide into, between and off notes", "[audio][sequence][pitch]") {

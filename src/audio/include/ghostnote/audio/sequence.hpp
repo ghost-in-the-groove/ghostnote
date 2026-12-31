@@ -56,7 +56,10 @@ struct PlayedNote {
     std::uint8_t written = 0;    ///< NoteStrike's: the velocity its player strays from, or 0
     std::uint8_t leaves : 4 = 0; ///< ...and how the hand lets go of its string, or 0
     bool sustained : 1 = false;  ///< struck with the sustain pedal down (ADR-0516)
-    std::uint32_t pass = 0;      ///< index in measures() of the played measure of its attack
+    bool hushed : 1 = false;     ///< a ghost note takes its string: the finger is not heard leaving
+    /// `vibrates`, with the whammy bar.
+    bool barShakes : 1 = false;
+    std::uint32_t pass = 0; ///< index in measures() of the played measure of its attack
     /// The written measure: measures()[pass].measure, or for a measure repeat
     /// (ADR-0102) the measure whose notes it plays.
     std::uint32_t measure = 0;

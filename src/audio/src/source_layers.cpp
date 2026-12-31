@@ -567,7 +567,7 @@ void LayeredSound::noteOn(NoteStrike note) noexcept {
     if (!validKey(note.key)) {
         return;
     }
-    held_.takeString(note, frame_, [](NoteRef) {}); // each member's sound ends them itself
+    held_.takeString(note, frame_, [](const auto&) {}); // each member's sound ends them itself
     const auto& held = held_.add(note, frame_, {.start = frame_});
     for (Member& m : members_) {
         if (m.awake) {
@@ -591,7 +591,7 @@ void LayeredSound::noteOff(NoteRef note) noexcept {
 }
 
 void LayeredSound::takeString(NoteStrike next) noexcept {
-    held_.takeString(next, frame_, [](NoteRef) {});
+    held_.takeString(next, frame_, [](const auto&) {});
     for (const Member& m : members_) {
         m.sound->takeString(next);
     }

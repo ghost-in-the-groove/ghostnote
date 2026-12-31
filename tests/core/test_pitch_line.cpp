@@ -123,6 +123,52 @@ TEST_CASE("Vibrato with the whammy bar shakes a note as its own does", "[core][p
     CHECK(lineOf({}, 1.0) != own);
 }
 
+TEST_CASE("The whammy bar goes as a hand takes it, and each string as far as it gives",
+          "[core][pitch-line]") {
+    const auto dived = [](const BendCurve& curve, double share) {
+        std::vector<double> times;
+        std::vector<PitchPoint> line;
+        ghostnote::core::pitchLine({}, curve, Vibrato::None, true, 1.0, 0.0, times, line,
+                                   {.bar = share});
+        return line;
+    };
+    const auto at = [](const std::vector<PitchPoint>& line, double time) {
+        const auto after = std::ranges::find_if(
+            line, [&](const PitchPoint& point) { return point.time >= time - 1e-9; });
+        REQUIRE(after != line.end());
+        return after->cents;
+    };
+    const BendCurve dive({{.position = 0, .cents = 0},
+                          {.position = 50, .cents = -700},
+                          {.position = 100, .cents = -700}});
+    const auto line = dived(dive, 1.0);
+    CHECK(at(line, 0.06) == 0.0); // it sets off late
+    CHECK_THAT(at(line, 0.5), WithinAbs(-700.0, 1e-9));
+    CHECK_THAT(line.back().cents, WithinAbs(-700.0, 1e-9));
+    CHECK(std::ranges::is_sorted(line, std::ranges::greater{}, &PitchPoint::cents));
+    // Little by little: the first of its eight parts is not a tenth of the way.
+    CHECK(at(line, 0.06 + (0.44 / 8.0)) > -70.0);
+    CHECK_THAT(at(line, 0.28), WithinAbs(-350.0, 1e-9));
+    // It goes through a point on its way without stopping there.
+    const auto through = dived(BendCurve({{.position = 0, .cents = 0},
+                                          {.position = 50, .cents = -300},
+                                          {.position = 100, .cents = -600}}),
+                               1.0);
+    CHECK_THAT(at(through, 0.5), WithinAbs(-300.0, 1e-9));
+    CHECK(at(through, 0.5 + (0.44 / 8.0) + 0.06) < -340.0);
+
+    using ghostnote::core::barShare;
+    const std::vector<int> all{6, 5, 4, 3, 2, 1};
+    CHECK(barShare(6, all) == 1.0);
+    CHECK_THAT(barShare(1, all), WithinAbs(134.0 / 401.0, 1e-9));
+    CHECK(barShare(1, std::vector<int>{1}) == 1.0);
+    CHECK(barShare(3, std::vector<int>{3, 2, 1}) == 1.0);
+    // Up three semitones with the third string, two with the second, one with the first.
+    const BendCurve up({{.position = 0, .cents = 0}, {.position = 100, .cents = 300}});
+    CHECK_THAT(dived(up, barShare(2, std::vector<int>{3, 2})).back().cents, WithinAbs(200.0, 10.0));
+    CHECK_THAT(dived(up, barShare(1, std::vector<int>{3, 1})).back().cents, WithinAbs(110.0, 15.0));
+}
+
 TEST_CASE("On a fret the vibrato comes in late and opens little by little", "[core][pitch-line]") {
     // ADR-0498.
     SECTION("a fifth of a second into a plain note, open half a second later") {

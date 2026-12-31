@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <expected>
 #include <format>
+#include <map>
 #include <memory>
 #include <numbers>
 #include <optional>
@@ -143,8 +144,8 @@ TEST_CASE("SFZ: directional joins bridge the attack on just the selected string"
         CHECK(std::abs(play(10) - 0.5f) < 0.001f);
         // The new take is on its way at once, and has taken over 15 ms later.
         sound->legato(first, -200);
-        CHECK(std::abs(play(4) - 0.547f) < 0.002f);
-        CHECK(std::abs(play(6) - 0.476f) < 0.002f);
+        CHECK(std::abs(play(4) - 0.465f) < 0.002f);
+        CHECK(std::abs(play(6) - 0.352f) < 0.002f);
         CHECK(std::abs(play(6) - 0.3f) < 0.001f);
         play(5);
         sound->legato(first, 0);
@@ -162,6 +163,226 @@ TEST_CASE("SFZ: directional joins bridge the attack on just the selected string"
         CHECK(std::abs(play(16) - 0.151f) < 0.002f);
         CHECK(std::abs(play(20) - 0.151f) < 0.002f);
     }
+}
+
+TEST_CASE("SFZ: a hammered note goes on in step with the wave of the one before", "[audio][sfz]") {
+    auto program = audio::parseSfz(
+        "<control> label_cc20=StringNumber\n"
+        "<global> sw_lokey=24 sw_hikey=31 sw_default=24 pitch_keycenter=69\n"
+        "<group> locc20=1 hicc20=1 group=1 off_by=1 off_mode=fast\n"
+        "<region> sample=picked sw_last=24 sw_label=Sustain\n"
+        "<region> sample=hammered sw_last=28 sw_label=HammerOn pitch_keycenter=70\n",
+        [](std::string_view) -> std::expected<std::string, std::string> {
+            return std::unexpected(std::string("no includes"));
+        });
+    REQUIRE(program);
+    // Both sound at one pitch, so that nothing but their steps is heard.
+    const auto wave = [](double phase) {
+        audio::MonoRecording made{.frames = std::vector<float>(48000), .rate = 48000};
+        for (std::size_t i = 0; i < made.frames.size(); ++i) {
+            made.frames[i] = static_cast<float>(std::sin(
+                (2.0 * std::numbers::pi * 440.0 * static_cast<double>(i) / 48000.0) + phase));
+        }
+        return made;
+    };
+    for (const double phase : {0.0, 1.0, std::numbers::pi, 5.0}) {
+        CAPTURE(phase);
+        const auto bank = audio::SfzBank::fromSamples(
+            *program, {{"picked", wave(0.0)}, {"hammered", wave(phase)}}, "one string");
+        REQUIRE(bank);
+        const core::Instrument guitar{.kind = core::InstrumentKind::Fretted, .midiProgram = 27};
+        const auto sound = (*bank)->sound(guitar, 48000);
+        const audio::NoteStrike note(69, 127, audio::Touch::Normal, 1, audio::Attack::Auto, 0, 7);
+        std::vector<float> out(4800);
+        const auto level = [&](std::size_t from) { // of two periods
+            double power = 0.0;
+            for (const float value : std::span(out).subspan(from, 218)) {
+                power += static_cast<double>(value) * static_cast<double>(value);
+            }
+            return std::sqrt(power);
+        };
+        sound->noteOn(note);
+        sound->render(out);
+        const double before = level(4582);
+        sound->legato(note, 100.0);
+        std::ranges::fill(out, 0.0f); // it adds to what is there
+        sound->render(out);
+        for (std::size_t from = 0; from + 218 <= out.size(); from += 109) {
+            CHECK_THAT(level(from) / before, Catch::Matchers::WithinAbs(1.0, 0.03));
+        }
+    }
+}
+
+namespace {
+// `seconds` of a sine of `hz` that loses 60 dB in one second when it `dies`.
+audio::MonoRecording sineOf(double hz, double seconds, bool dies) {
+    audio::MonoRecording made{
+        .frames = std::vector<float>(static_cast<std::size_t>(seconds * 48000.0)), .rate = 48000};
+    for (std::size_t i = 0; i < made.frames.size(); ++i) {
+        const double t = static_cast<double>(i) / 48000.0;
+        made.frames[i] = static_cast<float>(0.5 * std::sin(2.0 * std::numbers::pi * hz * t) *
+                                            (dies ? std::pow(10.0, -3.0 * t) : 1.0));
+    }
+    return made;
+}
+
+std::shared_ptr<const audio::SfzBank> barBank(std::string_view text,
+                                              std::map<std::string, audio::MonoRecording> samples) {
+    auto program =
+        audio::parseSfz(text, [](std::string_view) -> std::expected<std::string, std::string> {
+            return std::unexpected(std::string("no includes"));
+        });
+    REQUIRE(program);
+    const auto bank = audio::SfzBank::fromSamples(*program, std::move(samples), "bar");
+    REQUIRE(bank);
+    return *bank;
+}
+
+double levelOf(std::span<const float> frames) {
+    double power = 0.0;
+    for (const float value : frames) {
+        power += static_cast<double>(value) * static_cast<double>(value);
+    }
+    return std::sqrt(power / static_cast<double>(frames.size()));
+}
+
+audio::NoteStrike struckOn(int string, int id, bool barred) {
+    audio::NoteStrike note(69, 127, audio::Touch::Normal, string, audio::Attack::Auto, 0,
+                           static_cast<std::uint16_t>(id));
+    note.barred = barred;
+    return note;
+}
+const core::Instrument kBarGuitar{.kind = core::InstrumentKind::Fretted, .midiProgram = 27};
+} // namespace
+
+TEST_CASE("SFZ: a string slackened by the whammy bar dies at its own pace", "[audio][sfz]") {
+    const auto bank = barBank("<region> sample=string pitch_keycenter=69\n",
+                              {{"string", sineOf(440.0, 2.0, true)}});
+    const auto played = [&](bool barred, double cents, std::size_t block) {
+        const auto sound = bank->sound(kBarGuitar, 48000);
+        const auto note = struckOn(1, 7, barred);
+        sound->noteOn(note);
+        sound->glide(note, cents, 0.0);
+        std::vector<float> out(28800);
+        for (std::size_t from = 0; from < out.size(); from += block) {
+            sound->render(std::span(out).subspan(from, std::min(block, out.size() - from)));
+        }
+        return out;
+    };
+    const auto still = played(false, 0.0, 512);
+    const auto read = played(false, -1200.0, 512);
+    for (const double cents : {-1200.0, -500.0, 400.0}) {
+        CAPTURE(cents);
+        const auto barred = played(true, cents, 512);
+        for (const std::size_t at : {9600U, 24000U}) {
+            const double fell = 20.0 * std::log10(levelOf(std::span(barred).subspan(at, 4800)) /
+                                                  levelOf(std::span(still).subspan(at, 4800)));
+            CHECK(std::abs(fell) < 2.5);
+        }
+        // It goes from one place of its sample to another without a click.
+        const double hz = 440.0 * std::exp2(cents / 1200.0);
+        // (Its first frames have none before them to go by.)
+        for (std::size_t i = 48; i < barred.size(); ++i) {
+            REQUIRE(static_cast<double>(std::abs(barred[i] - barred[i - 1])) <
+                    1.1 * 0.5 * 2.0 * std::numbers::pi * hz / 48000.0);
+        }
+        CHECK(played(true, cents, 77) == barred); // whatever the blocks
+    }
+    // A bend is not the bar: its sample is only read slower.
+    CHECK(levelOf(std::span(read).subspan(24000, 4800)) >
+          4.0 * levelOf(std::span(still).subspan(24000, 4800)));
+}
+
+TEST_CASE("SFZ: the whammy bar leaves the resonance of the pickup where it is", "[audio][sfz]") {
+    const auto bank = barBank(
+        "<region> sample=string pitch_keycenter=69 pickup_resonance=3000 pickup_resonance_q=2\n",
+        {{"string", sineOf(3000.0, 3.0, false)}});
+    const auto level = [&](double cents) {
+        const auto sound = bank->sound(kBarGuitar, 48000);
+        const auto note = struckOn(1, 7, true);
+        sound->noteOn(note);
+        sound->glide(note, cents, 0.0);
+        std::vector<float> out(9600);
+        sound->render(out);
+        return levelOf(std::span(out).subspan(4800));
+    };
+    // What was on the resonance, twice as loud, is an octave under it: 1.265 times. The string
+    // is half as fast, 3 dB with its swing as wide as that lets it be.
+    CHECK_THAT(level(-1200.0) / level(0.0), Catch::Matchers::WithinAbs(0.447, 0.02));
+    CHECK_THAT(level(0.0), Catch::Matchers::WithinAbs(0.5 * std::sqrt(0.5), 0.005));
+}
+
+TEST_CASE("SFZ: a slack string meets the frets, and the bar comes back with a noise",
+          "[audio][sfz]") {
+    const auto bank = barBank(
+        "<control> label_cc20=StringNumber\n"
+        "<global> sw_lokey=20 sw_hikey=31 sw_default=24 pitch_keycenter=69\n"
+        "<region> sample=quiet sw_last=24 sw_label=Sustain\n"
+        "<region> sample=string sw_last=21 sw_label=BarReturn trigger=release loop_mode=one_shot\n",
+        {{"quiet", sineOf(440.0, 3.0, false)}, {"string", sineOf(3000.0, 0.1, false)}});
+    const auto returned = [&](double low, int strings) {
+        const auto sound = bank->sound(kBarGuitar, 48000);
+        for (int s = 1; s <= strings; ++s) {
+            const auto note = struckOn(s, s, true);
+            sound->noteOn(note);
+            sound->glide(note, low, 0.0);
+        }
+        std::vector<float> out(4800);
+        sound->render(out);
+        const std::size_t before = sound->activeVoices();
+        for (int s = 1; s <= strings; ++s) {
+            sound->glide(struckOn(s, s, true), 0.0, 0.01);
+        }
+        return sound->activeVoices() - before;
+    };
+    CHECK(returned(-700.0, 1) == 1);
+    CHECK(returned(-700.0, 6) == 1); // one bar
+    CHECK(returned(-100.0, 1) == 0); // hardly moved
+    // The next note takes the string with the bar on its way back, or still down.
+    const auto taken = [&](double from) {
+        const auto sound = bank->sound(kBarGuitar, 48000);
+        sound->noteOn(struckOn(1, 1, true));
+        sound->glide(struckOn(1, 1, true), -200.0, 0.0);
+        sound->glide(struckOn(1, 1, true), from, 0.0);
+        std::vector<float> out(2400);
+        sound->render(out);
+        sound->noteOnAhead(struckOn(1, 2, false), 480);
+        std::ranges::fill(out, 0.0f);
+        sound->render(out);
+        double heard = 0.0; // of the 3000 Hz of the springs
+        for (const bool sine : {true, false}) {
+            double sum = 0.0;
+            for (std::size_t i = 960; i < 1920; ++i) {
+                const double turn = std::numbers::pi * static_cast<double>(i) / 8.0;
+                sum += static_cast<double>(out[i]) * (sine ? std::sin(turn) : std::cos(turn));
+            }
+            heard = std::hypot(heard, sum / 480.0);
+        }
+        return heard;
+    };
+    CHECK(taken(-60.0) > 0.1);
+    CHECK(taken(-200.0) < 0.01);
+
+    const auto frets = barBank("<control> label_cc20=StringNumber\n"
+                               "<global> sw_lokey=20 sw_hikey=31 sw_default=24 pitch_keycenter=69\n"
+                               "<region> sample=string sw_last=24 sw_label=Sustain amplitude=50\n"
+                               "<region> sample=string sw_last=20 sw_label=BarRattle "
+                               "trigger=release volume=-20 lovel=64\n",
+                               {{"string", sineOf(440.0, 3.0, false)}});
+    const auto met = [&](double low, int velocity) {
+        const auto sound = frets->sound(kBarGuitar, 48000);
+        auto note = struckOn(1, 1, true);
+        note.velocity = static_cast<std::uint8_t>(velocity);
+        sound->noteOn(note);
+        std::vector<float> out(4800);
+        sound->render(out);
+        sound->glide(note, low, 0.0);
+        sound->glide(note, low - 10.0, 0.0); // once
+        return sound->activeVoices();
+    };
+    CHECK(met(-700.0, 127) == 2);
+    CHECK(met(-500.0, 127) == 1);
+    CHECK(met(-700.0, 40) == 1);
 }
 
 TEST_CASE("SFZ: a stroke ends what its string still sounds of the notes let go", "[audio][sfz]") {
@@ -264,7 +485,7 @@ TEST_CASE("SFZ: a release falls fast and then slowly", "[audio][sfz]") {
 
 TEST_CASE("SFZ: a string cut dry falls faster than one left with care, and rubs less",
           "[audio][sfz]") {
-    const auto levels = [](std::string_view tail, int leaves) {
+    const auto levels = [](std::string_view tail, int leaves, bool hushed = false) {
         const auto bank = audio::SfzBank::fromSamples(
             *audio::parseSfz(std::format("<region> sample=flat ampeg_release=0.2 {}\n"
                                          "<region> sample=flat trigger=release amplitude=0.1\n",
@@ -282,6 +503,7 @@ TEST_CASE("SFZ: a string cut dry falls faster than one left with care, and rubs 
         sound->render(held);
         std::vector<float> out(48000);
         note.leaves = static_cast<std::uint8_t>(leaves);
+        note.hushed = hushed;
         sound->noteOff(note);
         sound->render(out);
         return std::array{out[48 * 40], out[48 * 150], out.back()};
@@ -298,6 +520,9 @@ TEST_CASE("SFZ: a string cut dry falls faster than one left with care, and rubs 
     }
     // One whose end was recorded is always let go as it was.
     CHECK(levels("", 1) == levels("", 0));
+    // Under a ghost note the string ends alone.
+    CHECK(levels("", 0)[2] > 0.0f);
+    CHECK(levels("", 0, true)[2] < 1e-12f);
     CHECK(levels("", 15) == levels("", 0));
 }
 
@@ -630,6 +855,59 @@ core::Song slideSong(int from, int to, core::SlideOut slide) {
         {.duration = core::Duration(core::NoteValue::Half), .notes = {staff.frettedNote(1, to)}});
     beats[0].notes[0].effects.slideOut = slide;
     return song;
+}
+
+TEST_CASE("SFZ: the finger is not heard as a ghost note takes its string", "[audio][sfz]") {
+    const auto hushed = [](const core::Song& song) {
+        const audio::Sequence sequence(song);
+        std::vector<bool> out;
+        for (const auto& event : sequence.events()) {
+            if (event.kind == audio::EventKind::NoteOff) {
+                out.push_back(event.note.hushed);
+            }
+        }
+        return out;
+    };
+    using Told = std::vector<bool>;
+    auto song = slideSong(5, 5, core::SlideOut::None);
+    CHECK(hushed(song) == Told{false, false});
+    auto& beats = song.track(0).staff(0).measure(0).voices.at(0).beats;
+    beats[1].notes[0].effects.ghost = true;
+    CHECK(hushed(song) == Told{true, false});
+    // Also of the string a note was hammered on to.
+    beats.insert(
+        beats.begin() + 1,
+        slideSong(5, 7, core::SlideOut::None).track(0).staff(0).measure(0).voices.at(0).beats[0]);
+    beats[1].notes[0].effects.legatoFromPrevious = true;
+    CHECK(hushed(song) == Told{true, false});
+    // After a rest it is no longer there to cover.
+    beats[1].notes.clear();
+    CHECK(hushed(song) == Told{false, false});
+
+    // The noise is not heard, and the note after it is struck as loud as it would have been.
+    const auto bank = barBank("<global> amp_random=12 pitch_keycenter=69 ampeg_release=0.001\n"
+                              "<region> sample=string\n"
+                              "<region> sample=string trigger=release loop_mode=one_shot\n",
+                              {{"string", sineOf(440.0, 0.2, false)}});
+    const auto played = [&](bool hush) {
+        const auto sound = bank->sound(kBarGuitar, 48000);
+        auto note = struckOn(1, 7, false);
+        sound->noteOn(note);
+        note.hushed = hush;
+        std::vector<float> noise(19200);
+        sound->render(std::span(noise).first(2400));
+        sound->noteOff(note);
+        sound->render(noise);
+        sound->noteOn(struckOn(1, 8, false));
+        std::vector<float> after(2400);
+        sound->render(after);
+        return std::pair(levelOf(std::span(noise).subspan(2400, 2400)), after);
+    };
+    const auto [loud, next] = played(false);
+    const auto [hushedNoise, same] = played(true);
+    CHECK(loud > 0.1);
+    CHECK(hushedNoise < 1e-6);
+    CHECK(next == same);
 }
 
 // Its level each millisecond, of its first note's.

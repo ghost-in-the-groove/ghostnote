@@ -106,6 +106,10 @@ struct SfzRegion {
     /// `drag_follow`: a finger's drag comes in as loud as its string is by then, or this many dB
     /// under its own level at the least; under 0 it keeps its own.
     double dragFollow = -1.0;
+    /// `pickup_resonance`: Hz, with `pickup_resonance_q`. Where the pickup that recorded the
+    /// sample resonates, which the whammy bar does not move with the string; 0 for none.
+    double pickupResonance = 0.0;
+    double pickupResonanceQ = 1.0;
     int seqLength = 1;   ///< round robin: the region plays one note in seqLength...
     int seqPosition = 1; ///< ...the seqPosition-th
     double loRand = 0.0; ///< random round robin: the region plays when a note's

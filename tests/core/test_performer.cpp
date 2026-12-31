@@ -985,6 +985,36 @@ TEST_CASE("Smart articulations: a guitarist shakes the note that lasts", "[core]
     CHECK(shaken().empty());
 }
 
+TEST_CASE("Smart articulations: a chord or a harmonic that lasts is shaken with the bar, where "
+          "the guitar has one",
+          "[core][performer]") {
+    Song song = guitarSong(kQuarter, {3}, 2);
+    song.track(0).setHumanTouch(false);
+    song.track(0).setSmartArticulations(true);
+    const Staff& staff = song.track(0).staff(0);
+    std::vector<Beat>& beats = song.track(0).staff(0).measure(1).voices[0].beats;
+    beats[1] =
+        Beat{.duration = Duration(NoteValue::Half),
+             .notes = {staff.frettedNote(1, 0), staff.frettedNote(2, 1), staff.frettedNote(3, 2)}};
+    const auto shaken = [&song](std::size_t measure) {
+        std::size_t notes = 0;
+        for (const Played& note : played(song)) {
+            CHECK_FALSE((note.measure == 1 && note.made.vibrato));
+            notes += note.measure == measure && note.made.barVibrato ? 1U : 0U;
+        }
+        return notes;
+    };
+    CHECK(shaken(1) == 0); // no bar anywhere: a guitar that may have none
+    song.track(0).staff(0).measure(0).voices[0].beats[0].effects.whammyBar =
+        BendCurve({{.position = 0, .cents = 0}, {.position = 100, .cents = -200}});
+    CHECK(shaken(1) == 3);
+    beats[1].notes[1].effects.palmMute = true;
+    CHECK(shaken(1) == 0); // all of it, or none
+    beats[1].notes = {staff.frettedNote(3, 12)};
+    beats[1].notes[0].effects.harmonic.kind = HarmonicKind::Natural;
+    CHECK(shaken(1) == 1);
+}
+
 TEST_CASE("How a player strays from the pitch goes with the instrument", "[core][performer]") {
     const auto touch = [](std::string_view preset, bool alone = true, int fret = 7) {
         Song song = songOf(preset, {}, 1);

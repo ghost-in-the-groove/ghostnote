@@ -457,7 +457,7 @@ public:
     Reader(Performer& made, const Song& song, const TempoMap& tempo, const PlayedStrokes& picked,
            std::span<const SoundingNote> sounding)
         : made_(made), song_(song), tempo_(tempo), picked_(picked), sounding_(sounding),
-          sources_(song.trackCount()) {}
+          sources_(song.trackCount()), usesBar_(song.trackCount()) {}
 
     // The notes `mine` of track `t` in measure `m`, which starts `from` whole notes into the song.
     void read(std::size_t t, std::size_t m, const Fraction& from,
@@ -978,7 +978,8 @@ private:
     }
 
     // A guitarist shakes the last of the longest notes of a measure, when it lasts, nothing
-    // else is written in the measure while it does and nothing on it (ADR-0514).
+    // else is written in the measure while it does and nothing on it (ADR-0514). A chord or a
+    // harmonic, which no finger can, is shaken with the whammy bar where the track uses it.
     void shake() {
         const Moment* longest = nullptr;
         double most = kShakes;
@@ -990,35 +991,71 @@ private:
                 most = std::max(held, most);
             }
         }
-        if (longest == nullptr || longest->notes.size() != 1) {
+        if (longest == nullptr) {
             return;
         }
-        const std::size_t i = longest->notes.front();
+        bool plain = true;
+        bool byBar = longest->notes.size() > 1;
+        for (const std::size_t i : longest->notes) {
+            plain = plain && shakes(i, *longest);
+            byBar = byBar || noteAt(sounding_[i]).effects.harmonic.kind != HarmonicKind::None;
+        }
+        if (!plain || (byBar && !usesBar())) {
+            return;
+        }
+        for (const std::size_t i : longest->notes) {
+            (byBar ? made_.strokes_[i].barVibrato : made_.strokes_[i].vibrato) = true;
+        }
+    }
+
+    // Whether note `i` of `moment` rings on its own for long enough, with nothing on it.
+    [[nodiscard]] bool shakes(std::size_t i, const Moment& moment) const {
         const SoundingNote& held = sounding_[i];
         const Note& note = noteAt(held);
         const NoteEffects& effects = note.effects;
         const BeatEffects& beat = beatAt(held).effects;
         const NoteTiming& timing = effects.timing; // a length set by hand may cut it short
         if (timing.hasPlayedLength() &&
-            seconds(longest->into + timing.playedLengthWholes()) - longest->seconds <
-                kShakes - 1e-6) {
-            return;
+            seconds(moment.into + timing.playedLengthWholes()) - moment.seconds < kShakes - 1e-6) {
+            return false;
         }
-        const bool plain = note.position && note.position->fret > 0 && effects.bend.isEmpty() &&
-                           effects.harmonic.kind == HarmonicKind::None &&
-                           !effects.trill.isTrill() && effects.slideIn == SlideIn::None &&
-                           effects.vibrato == Vibrato::None && effects.ornament == Ornament::None &&
-                           !effects.palmMute && !effects.deadNote && !effects.ghost &&
-                           !effects.staccato && !effects.staccatissimo &&
-                           beat.whammyBar.isEmpty() && !beat.tremoloPicking &&
-                           beat.barVibrato == Vibrato::None && beat.pickScrape == PickScrape::None;
-        made_.strokes_[i].vibrato =
-            plain && alone(held, note) && endMarksOf(song_, held).slideOut == SlideOut::None;
+        const bool chord = moment.notes.size() > 1;
+        const bool plain =
+            note.position &&
+            (note.position->fret > 0 || chord || effects.harmonic.kind != HarmonicKind::None) &&
+            effects.bend.isEmpty() && !effects.trill.isTrill() &&
+            effects.slideIn == SlideIn::None && effects.vibrato == Vibrato::None &&
+            effects.ornament == Ornament::None && !effects.palmMute && !effects.deadNote &&
+            !effects.ghost && !effects.staccato && !effects.staccatissimo &&
+            beat.whammyBar.isEmpty() && !beat.tremoloPicking && beat.barVibrato == Vibrato::None &&
+            beat.pickScrape == PickScrape::None;
+        return plain && alone(held, chord) && endMarksOf(song_, held).slideOut == SlideOut::None;
     }
 
-    // Whether nothing else is written in the measure while `held`, which is `note`, sounds. A
-    // note tied over from the measure before is written here too.
-    [[nodiscard]] bool alone(const SoundingNote& held, const Note& note) const {
+    // Whether the whammy bar is written anywhere on the track: its guitar has one.
+    [[nodiscard]] bool usesBar() {
+        std::optional<bool>& uses = usesBar_.at(track_);
+        if (!uses) {
+            uses = false;
+            const Track& track = song_.track(track_);
+            for (std::size_t s = 0; s < track.staffCount(); ++s) {
+                for (std::size_t m = 0; m < track.staff(s).measureCount(); ++m) {
+                    for (const Voice& voice : track.staff(s).measure(m).voices) {
+                        uses = *uses || std::ranges::any_of(voice.beats, [](const Beat& beat) {
+                            return !beat.effects.whammyBar.isEmpty() ||
+                                   beat.effects.barVibrato != Vibrato::None;
+                        });
+                    }
+                }
+            }
+        }
+        return *uses;
+    }
+
+    // Whether nothing else is written in the measure while `held` sounds, but the rest of its
+    // `chord`. A note tied over from the measure before is written here too.
+    [[nodiscard]] bool alone(const SoundingNote& held, bool chord) const {
+        const Note& note = noteAt(held);
         const Fraction start = held.start - from_;
         const Fraction end = start + held.length;
         const auto& voices = voicesAt(held);
@@ -1027,10 +1064,10 @@ private:
             for (const Beat& beat : voices[v].beats) {
                 const Fraction until = at + beat.duration.length();
                 for (const Note& other : beat.notes) {
-                    const bool own =
-                        &other == &note ||
-                        (v == held.voice && at > start && other.effects.tiedFromPrevious &&
-                         other.position && other.position->string == note.position->string);
+                    const bool own = &other == &note || (chord && v == held.voice && at == start) ||
+                                     (v == held.voice && at > start &&
+                                      other.effects.tiedFromPrevious && other.position &&
+                                      (chord || other.position->string == note.position->string));
                     if (other.effects.letRing || (!own && at < end && until > start)) {
                         return false;
                     }
@@ -1058,6 +1095,7 @@ private:
     double since_ = 0.0; // sinceLast()
     // repeatSources() of each staff, by track, once it is read.
     std::vector<std::vector<std::vector<std::size_t>>> sources_;
+    std::vector<std::optional<bool>> usesBar_; // by track, once it is asked
     // The line of a hand: its highest key now, and those of the measure.
     struct Hand {
         std::optional<int> top{};
@@ -1115,7 +1153,8 @@ Rendition Performer::of(std::size_t i, std::size_t pass, double time, double fro
         return {};
     }
     const Stroke& stroke = strokes_[i];
-    Rendition made{.place = stroke.place, .vibrato = stroke.vibrato};
+    Rendition made{
+        .place = stroke.place, .vibrato = stroke.vibrato, .barVibrato = stroke.barVibrato};
     if (stroke.gesture == kNone) {
         return made;
     }

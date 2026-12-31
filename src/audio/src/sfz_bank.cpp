@@ -238,6 +238,7 @@ struct SfzData {
     int slideIn = -1, slideOut = -1, pinch = -1, accent = -1;
     int slideInUp = -1, slideInDown = -1;   // the whole slide into a note, from below or above
     int slideOutUp = -1, slideOutDown = -1; // the whole slide off one, up the neck or down
+    int rattle = -1, barReturn = -1; // a slack string on the frets, and the springs of the bar
     int sustain = -1;
     int scrape = -1; ///< the key named PickScrape
     /// Whether region `r` is a pluck whose sample opens with the rub of the
@@ -304,8 +305,14 @@ constexpr double kDryRub = 8.0;    // dB
 constexpr double kRubFall = 0.040; // seconds a note takes to end under the next one's rub
 constexpr double kBrushed = 0.016; // seconds a brush touches the strings before its note
 constexpr double kLeadIn = 0.005;  // the least of a joined take that is not heard
-constexpr double kMatched = 0.025; // seconds of a note a whole slide off it is matched to
-constexpr double kSlideOff = 0.35; // seconds a note takes to end as the finger slides off
+// A string under the whammy bar.
+constexpr double kMostLate = 0.030;  // seconds its sample, read slower, stays behind it at most
+constexpr double kSkipTakes = 0.015; // ...and those it takes to catch up
+constexpr double kSlack = -600.0;    // cents down from which it meets the frets: half its tension
+constexpr double kBarRests = -150.0; // ...and those a bar comes back from with a noise
+constexpr double kUnheard = 300.0;   // dB
+constexpr double kMatched = 0.025;   // seconds of a note a whole slide off it is matched to
+constexpr double kSlideOff = 0.35;   // seconds a note takes to end as the finger slides off
 constexpr double kMinRelease = 0.001;
 constexpr double kMinPlaybackStep = 1.0 / 65536.0;
 constexpr double kMaxPlaybackStep = 65536.0;
@@ -477,6 +484,17 @@ struct Voice {
     float lowPass = 1.0f; ///< 1: open
     float filtered = 0.0f;
     float filteredRight = 0.0f;
+    // The whammy bar has slackened its string: it is read slower, but dies at its own pace
+    // through a pickup that stays as it was.
+    bool barred = false;
+    double behind = 0.0;    ///< frames of its sample it is late by
+    double skip = 0.0;      ///< ...of which it is making up for these...
+    double skipped = 0.0;   ///< ...and how much of the way it is there, 0 to 1
+    double resonance = 0.0; ///< of its pickup, in radians a second; 0 for none
+    double resonanceQ = 1.0;
+    int steady = 0; ///< frames its filter stays as it is
+    std::array<float, 5> filter{};
+    std::array<std::array<float, 2>, 2> memory{}; ///< by side
 };
 
 // The take of `takes` a drum plays on its stroke number `turn`, both from 0.
@@ -803,13 +821,19 @@ public:
         lead_ = frames;
         // What its string was playing ends here: its release, still to come,
         // starts nothing.
-        notes_.takeString(note, frame_ + lead_, [this](NoteRef ended) { fall(ended); });
+        notes_.takeString(note, frame_ + lead_, [this](const auto& ended) {
+            fall(ended.note);
+            endBar(ended.note, ended.value);
+        });
         takeString(note);
         noteOn(note);
         lead_ = 0;
     }
 
     void noteOffAhead(NoteRef note) noexcept override {
+        if (const auto* const entry = notes_.find(note)) {
+            endBar(note, entry->value);
+        }
         notes_.drop(note);
         fall(note);
     }
@@ -850,8 +874,11 @@ public:
         const int velocity = entry->value.velocity;
         const int lastKey = entry->value.lastKey;
         const Played played = entry->value.played.pedalUp();
+        endBar(note, entry->value);
         notes_.drop(note);
-        startReleases(note, lastKey, velocity, played, held, dies ? kDryRub * dry : 0.0);
+        // An unheard one still takes its turn, so the notes after it keep their takes.
+        startReleases(note, lastKey, velocity, played, held,
+                      note.hushed ? kUnheard : (dies ? kDryRub * dry : 0.0));
     }
 
     // A string sounds one note: what it goes on with of those let go before, however
@@ -886,6 +913,7 @@ public:
             // A joined note sounds above the key: the glide is from its own.
             const double target = std::clamp(clampedCents - voice.offset, -12700.0, 12700.0);
             voice.centsTarget = target;
+            voice.barred = voice.barred || note.barred;
             if (frames < 1.0) {
                 voice.glide = 0;
                 voice.step = clampStep(voice.baseStep * std::exp2(target / 1200.0));
@@ -903,6 +931,9 @@ public:
                     voice.glide = static_cast<std::int64_t>(frames);
                 }
             }
+        }
+        if (note.barred && fretted_) {
+            barNoises(note, clampedCents, static_cast<std::int64_t>(frames));
         }
         // A slide off adds one unpitched scrape over the departing string, which falls.
         if (fretted_ && data_->slideOut >= 0 && frames > 0) {
@@ -1246,6 +1277,9 @@ private:
         int velocity = 0;
         int lastKey = 0;
         bool dragged = false; ///< the finger was dragged to lastKey, ahead of the note there
+        bool rattled = false; ///< its string has met the frets, slackened by the bar
+        double bar = 0.0;     ///< where the bar has it, in cents
+        double barLow = 0.0;  ///< the furthest down the bar has taken it
         Played played{};
     };
 
@@ -1362,7 +1396,9 @@ private:
         if (entry == nullptr) {
             return;
         }
-        const auto [velocity, key, dragged, picked] = entry->value;
+        const int velocity = entry->value.velocity;
+        const int key = entry->value.lastKey;
+        const Played picked = entry->value.played;
         const bool up = cents > 100.0 * (key - note.key);
         const Played played = joinedBy(up ? data_->slideOutUp : data_->slideOutDown, picked);
         std::array<std::uint32_t, kVoices> regions{};
@@ -1721,6 +1757,7 @@ private:
               std::span<const std::uint32_t> regions, bool directional = false) noexcept {
         const auto group = directional ? data_->program.regions[regions.front()].group : 0;
         bool bridge = false;
+        Voice ringing; // the loudest of its voices
         for (Voice& voice : voices_) {
             if (voice.stage != Stage::Off && follows(voice, note)) {
                 voice.held = false;
@@ -1728,7 +1765,11 @@ private:
                     if (voice.joinPhase < 1.0) {
                         voice.gain *= joinGain(voice);
                     }
-                    beginJoin(voice, true);
+                    if (!bridge || static_cast<double>(voice.gain) * voice.level >
+                                       static_cast<double>(ringing.gain) * ringing.level) {
+                        ringing = voice;
+                    }
+                    beginJoin(voice, true, true, 0.0);
                     bridge = true;
                     continue;
                 }
@@ -1751,8 +1792,83 @@ private:
                     play(*voice, std::span(unheard).first(
                                      static_cast<std::size_t>(std::min<std::int64_t>(left, 64))));
                 }
-                beginJoin(*voice, false);
+                voice->position += inStep(ringing, *voice, keyFrequency(target));
+                beginJoin(*voice, false, true, 0.0);
             }
+        }
+    }
+
+    // Starts what the bank has of `label`, a noise of the bar under `note`; `made(voice, region)`
+    // says how loud each is and does the rest.
+    template <typename Made>
+    void barNoise(int label, NoteRef note, const Held& held, bool rings, Made&& made) noexcept {
+        const Played played = joinedBy(label, held.played);
+        for (const std::uint32_t r : data_->offKey[static_cast<std::size_t>(held.lastKey)]) {
+            if (matches(r, data_->program.regions[r], held.velocity, played)) {
+                if (Voice* const voice =
+                        start(r, note, held.lastKey, held.velocity, played, 1.0, rings)) {
+                    voice->gain *= static_cast<float>(made(*voice, r));
+                }
+            }
+        }
+    }
+
+    // What the bar adds to `note` as it takes it to `cents` in `frames`: a string gone slack on
+    // the frets, under what it rings by then, and the springs once it is back.
+    void barNoises(NoteRef note, double cents, std::int64_t frames) noexcept {
+        auto* const entry = notes_.find(note);
+        if (entry == nullptr) {
+            return;
+        }
+        Held& held = entry->value;
+        if (cents > kSlack / 2.0) {
+            held.rattled = false;
+        } else if (cents <= kSlack && !held.rattled && data_->rattle >= 0) {
+            held.rattled = true;
+            double power = 0.0;
+            for (const Voice& voice : voices_) {
+                if (voice.stage != Stage::Off && follows(voice, note)) {
+                    power += powerOf(voice);
+                }
+            }
+            const double since = static_cast<double>(frame_ - entry->frame) / rate_;
+            barNoise(data_->rattle, note, held, true, [&](Voice& voice, std::uint32_t r) {
+                voice.offset = 100.0 * (held.lastKey - note.key);
+                voice.centsTarget = cents - voice.offset;
+                voice.step = clampStep(voice.baseStep * std::exp2(voice.centsTarget / 1200.0));
+                const double opening = openingOf(data_->heardOf(r));
+                return opening > 0.0 ? std::sqrt(power / opening) / static_cast<double>(level_) *
+                                           decibels(-data_->program.regions[r].rtDecay * since)
+                                     : 0.0;
+            });
+        }
+        held.bar = cents;
+        held.barLow = std::min(held.barLow, cents);
+        barLow_ = std::min(barLow_, cents);
+        if (cents > kBarRests / 10.0) {
+            springs(note, held, frames);
+        }
+    }
+
+    // The springs of the bridge in `frames`, once the bar is back from well down: one bar for
+    // all the strings of a chord.
+    void springs(NoteRef note, const Held& held, std::int64_t frames) noexcept {
+        const double low = std::exchange(barLow_, 0.0);
+        if (low < kBarRests && data_->barReturn >= 0) {
+            barNoise(data_->barReturn, note, held, false, [&](Voice& voice, std::uint32_t) {
+                voice.wait += frames;
+                return std::min(low / kSlack, 1.0);
+            });
+        }
+    }
+
+    // A note ends with the bar on its way back: it gets there, unheard but for the springs.
+    void endBar(NoteRef note, const Held& held) noexcept {
+        if (held.barLow < 0.0 && held.bar > held.barLow / 2.0) {
+            springs(note, held, 0);
+        }
+        if (held.barLow < 0.0) {
+            barLow_ = 0.0;
         }
     }
 
@@ -1803,11 +1919,12 @@ private:
     }
 
     // Has `voice` give way to another, or take over, at equal power; one whose wave goes in
-    // step with the other's, after a moment of the other alone.
-    void beginJoin(Voice& voice, bool outgoing, bool inStep = false) const noexcept {
+    // step with the other's, after `alone` seconds of the other.
+    void beginJoin(Voice& voice, bool outgoing, bool inStep = false,
+                   double alone = kLeadIn) const noexcept {
         voice.outgoing = outgoing;
         voice.inStep = inStep;
-        voice.joinPhase = inStep ? -kLeadIn / 0.015 : 0.0;
+        voice.joinPhase = inStep ? -alone / 0.015 : 0.0;
         voice.joinStep = 1.0 / (0.015 * rate_);
     }
 
@@ -1976,6 +2093,8 @@ private:
                 offset += std::floor(random() * static_cast<double>(region.offsetRandom + 1));
             }
             voice.position = std::clamp(offset, 0.0, voice.end);
+            voice.resonance = 2.0 * std::numbers::pi * region.pickupResonance;
+            voice.resonanceQ = region.pickupResonanceQ;
             const bool looping = region.loopMode == SfzLoopMode::Continuous ||
                                  region.loopMode == SfzLoopMode::Sustain;
             voice.loopStart =
@@ -2300,12 +2419,98 @@ private:
         return finite(value) ? value : 0.0f;
     }
 
+    // What `voice` sounds now of `frames`, its side `side`, before its gain.
+    [[nodiscard]] static float unshaped(const Voice& voice, const Frames& frames,
+                                        bool looping) noexcept {
+        const float value = at(voice, frames, voice.position, looping);
+        if (voice.skip == 0.0) {
+            return value;
+        }
+        const double t = voice.skipped;
+        return std::lerp(value, at(voice, frames, voice.position + voice.skip, looping),
+                         static_cast<float>(t * t * (3.0 - (2.0 * t))));
+    }
+
+    [[nodiscard]] float sounded(Voice& voice, const Frames& frames, std::size_t side,
+                                bool looping) const noexcept {
+        if (!voice.barred) [[likely]] {
+            return at(voice, frames, voice.position, looping);
+        }
+        const float in = unshaped(voice, frames, looping);
+        if (voice.resonance <= 0.0) {
+            return in;
+        }
+        if (side == 0 && --voice.steady <= 0) {
+            holdPickup(voice);
+        }
+        const auto& [b0, b1, b2, a1, a2] = voice.filter;
+        std::array<float, 2>& memory = voice.memory[side];
+        const float out = (b0 * in) + memory[0];
+        memory[0] = (b1 * in) - (a1 * out) + memory[1];
+        memory[1] = (b2 * in) - (a2 * out);
+        return out;
+    }
+
+    // The resonance of the pickup went down with the sample, read slower: takes it off where it
+    // is by now and puts it back where it was. The string is as much slower under it, too.
+    void holdPickup(Voice& voice) const noexcept {
+        constexpr int kSteady = 64;
+        voice.steady = kSteady;
+        const double moved = std::clamp(voice.step / voice.baseStep, 0.1, 4.0);
+        const double k = 2.0 * rate_;
+        const auto side = [&](double w) { // s-plane: 1 + s / (Q w) + (s / w) squared
+            const double second = k * k / (w * w);
+            const double first = k / (voice.resonanceQ * w);
+            return std::array{1.0 + first + second, 2.0 - (2.0 * second), 1.0 - first + second};
+        };
+        const auto over = side(voice.resonance * moved);
+        const auto under = side(voice.resonance);
+        const double gain = std::sqrt(moved) / under[0];
+        voice.filter = {static_cast<float>(over[0] * gain), static_cast<float>(over[1] * gain),
+                        static_cast<float>(over[2] * gain), static_cast<float>(under[1] / under[0]),
+                        static_cast<float>(under[2] / under[0])};
+    }
+
+    // A string under the bar dies and darkens at the pace it had: its sample, read slower,
+    // goes on from further into it each time it is late, a whole number of periods on. Read
+    // faster, from further back.
+    void keepUp(Voice& voice, bool looping) const noexcept {
+        voice.behind += voice.baseStep - voice.step;
+        if (voice.skip != 0.0) {
+            voice.skipped += 1.0 / (kSkipTakes * rate_);
+            if (voice.skipped >= 1.0) {
+                voice.position += voice.skip;
+                voice.behind -= voice.skip;
+                voice.skip = 0.0;
+            }
+            return;
+        }
+        if (std::abs(voice.behind) < kMostLate * rate_ * voice.baseStep) {
+            return;
+        }
+        const double hz = keyFrequency(voice.key) * std::exp2(voice.offset / 1200.0);
+        const double period = voice.baseStep * rate_ / hz;
+        Voice there = voice;
+        there.position += voice.behind - (period / 2.0);
+        const double needs = (kMatched + kSkipTakes) * rate_ * voice.baseStep;
+        const double last = there.position + period + needs;
+        if (there.position < 0.0 ||
+            voice.position + needs > (looping ? voice.loopStart : voice.end) ||
+            last > (looping ? voice.loopStart : voice.end)) {
+            voice.behind = 0.0; // its loop is one moment held: its envelope alone goes on
+            return;
+        }
+        voice.skip = there.position + inStep(voice, there, hz * voice.step / voice.baseStep) -
+                     voice.position;
+        voice.skipped = 0.0;
+    }
+
     // Whether only the position and the level of a voice move from here, as in
     // most of any note.
     static bool settled(const Voice& voice) noexcept {
         return voice.stage > Stage::Attack && voice.glide <= 0 && !(voice.lowPass < 1.0f) &&
                voice.dampCoefficient == 1.0 && voice.fadeStep == 0.0f && voice.joinPhase >= 1.0 &&
-               voice.fallStep == 0.0 && voice.gainFrames == 0;
+               voice.fallStep == 0.0 && voice.gainFrames == 0 && !voice.barred;
     }
 
     // The microphones a fader moved: what is struck from now on is as loud as
@@ -2551,11 +2756,11 @@ private:
             if (voice.gainFrames > 0) [[unlikely]] {
                 voice.gain = --voice.gainFrames == 0 ? voice.gainTo : voice.gain + voice.gainStep;
             }
-            float value = at(voice, voice.left, voice.position, looping) * voice.gain *
+            float value = sounded(voice, voice.left, 0, looping) * voice.gain *
                           static_cast<float>(level * voice.damp);
             float other = 0.0f;
             if constexpr (Sides) {
-                other = at(voice, voice.right, voice.position, looping) * voice.gain *
+                other = sounded(voice, voice.right, 1, looping) * voice.gain *
                         static_cast<float>(level * voice.damp);
                 if constexpr (!Stereo) {
                     value = 0.5f * (value + other);
@@ -2585,6 +2790,9 @@ private:
                 }
             }
             voice.position += voice.step;
+            if (voice.barred) [[unlikely]] {
+                keepUp(voice, looping);
+            }
             if (looping && voice.position >= voice.loopEnd) {
                 const double wrapped =
                     wrapLoopPosition(voice.position, voice.loopStart, voice.loopEnd);
@@ -2628,6 +2836,7 @@ private:
     std::uint64_t order_ = 0;
     std::uint64_t random_ = 0x9E3779B97F4A7C15ULL;
     double chance_ = 0.0; ///< the last note's own number, of draw()
+    double barLow_ = 0.0; ///< the furthest down the bar has been since it last was back, in cents
 };
 
 // Makes `audio` the `sample` a bank keeps: with two sides when it has two
@@ -3180,6 +3389,8 @@ finishBank(std::shared_ptr<SfzData> data, SfzProgram kept,
             select("SlideOutUp", data->slideOutUp);
             select("SlideOutDown", data->slideOutDown);
             select("Pinch", data->pinch);
+            select("BarRattle", data->rattle);
+            select("BarReturn", data->barReturn);
             select("Accent", data->accent);
         }
         if (data->defaultSwitch < 0 && region.swDefault >= 0) {

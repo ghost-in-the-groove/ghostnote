@@ -4,6 +4,7 @@
 #include <ghostnote/core/effects.hpp>
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 namespace ghostnote::core {
@@ -25,12 +26,22 @@ struct PitchTouch {
     double cents = 0.0;     ///< the whole note, off its key
     bool pushed = false;    ///< its string is pushed across the neck, which only raises it
     bool vibrates = false;  ///< a slight vibrato where none is written (ADR-0514)
+    bool barShakes = false; ///< ...with the whammy bar
+    /// How far the whammy bar takes its string, of the one it takes furthest (barShare()). It
+    /// is then moved as a hand does: it sets off a little late, and little by little. 0 moves
+    /// it in the straight lines written.
+    double bar = 0.0;
 };
 
 /// The cents a note's slide out goes over its end (ADR-0023): down or up off
 /// the string, or to `nextKey`, the next note on its string, for a shift or
 /// legato slide (none when `nextKey` is negative); 0 without a slide.
 [[nodiscard]] double slideOutCents(SlideOut slide, int key, int nextKey) noexcept;
+
+/// How far the whammy bar takes string `string`, 1 the highest, in the time it takes the one of
+/// `strings` that moves most all the way. It slackens all of them by the same length, and the
+/// thicker the steel the more tension that is.
+[[nodiscard]] double barShare(int string, std::span<const int> strings) noexcept;
 
 /// How a note's pitch moves over its `length` seconds (ADR-0023), as
 /// playback sounds it and MIDI export writes it as pitch bend (ADR-0258): its

@@ -1423,7 +1423,7 @@ NotesLaneGeometry notesLaneGeometry(const PlayedTime& played, std::size_t caretT
                          slide == core::SlideOut::Downwards || slide == core::SlideOut::Upwards;
         }
         if (!caretPercussion && written.note != nullptr &&
-            (note.vibrates ||
+            (note.vibrates || note.barShakes ||
              hasPitchMovement(written.note->effects, *written.beatEffects, slide))) {
             const core::NoteEffects& effects = written.note->effects;
             int nextKey = -1;

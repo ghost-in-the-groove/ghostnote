@@ -235,7 +235,8 @@ Five targets with different rules:
   ADR-0486), and what follows it names it by a `NoteRef`, so one key on two
   strings is two notes. A bank makes each sound inside one of two adapters:
   `soundByString()`, where striking a string ends what that string was playing
-  and, within 50 ms, what it still sounds of the notes let go before,
+  and, within 50 ms, what it still sounds of the notes let go before (a ghost
+  note also has the finger leave it in silence, `NoteStrike::hushed`),
   or `soundByKey()`, for sounds that know a note by its key alone (SoundFonts,
   pianos, percussion). Whoever holds notes holds them in a `NoteTable`.
   A track whose program changes during the song (ADR-0208) plays a set of
@@ -305,8 +306,13 @@ Five targets with different rules:
   the others play plain. Fretted banks can give a keyswitch the exact
   `sw_label` of `HammerOn`, `PullOff`, `SlideUp` or `SlideDown`. The sampler
   chooses by the direction from the last fret of the same strike, starts the
-  sample past its lead-in, so that the note comes on time, and uses the
-  destination key for release. A slide in can use `SlideIn`, or be a whole
+  sample past its lead-in, so that the note comes on time, and in step with the
+  wave of the note before, and uses the destination key for release. A string
+  the whammy bar moves (`NoteStrike::barred`) dies at its own pace, its sample
+  read from further in as it falls behind, under a pickup whose resonance
+  (`pickup_resonance`, Hz, and `pickup_resonance_q`) stays put; `BarRattle` and
+  `BarReturn` (`trigger=release`) are its string on the frets, from 600 cents
+  down, and the springs as the bar comes back. A slide in can use `SlideIn`, or be a whole
   sample of `SlideInUp` (from below) or `SlideInDown`, whose pitch stays as
   recorded, in a note of 0.16 s or more struck by the pick, or by a finger where
   their regions name its strokes; a `DragUp` or `DragDown` region with `drag_follow`

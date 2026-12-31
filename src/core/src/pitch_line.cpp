@@ -26,6 +26,8 @@ constexpr double kSlideOut = 0.2;     // seconds a slide out of a note takes at 
 constexpr std::array kPushed{30.0, 80.0}; // cents up, a string pushed across the neck
 constexpr std::array kRolled{15.0, 40.0}; // cents either side, a finger rolled along it
 constexpr double kFretRate = 5.0;         // Hz, of a hand on a neck
+constexpr double kBarLate = 6.0;          // hundredths of the note before a hand moves the bar
+constexpr int kBarPoints = 8;             // of its line, on the way from one point to the next
 constexpr double kSlideStrays = 0.15;     // of the time a slide takes, from one to the next
 
 // A number of `seed` that strays by `share` of it.
@@ -49,6 +51,11 @@ double missed(const std::vector<BendPoint>& points, std::size_t i, std::uint64_t
     }
     const std::uint64_t target = mixed(seed, i);
     return i == 0 ? 4.0 * strayed(target, 2.0) : -1.5 + (3.0 * strayed(target, 1.5));
+}
+
+// How late the hand sets off from the point before `b`, in hundredths of the note.
+double lateBy(const std::vector<BendPoint>& points, std::size_t b) {
+    return std::min(kBarLate, (points[b].position - points[b - 1].position) / 2.0);
 }
 
 // A bend curve at `fraction` of the note (0 to 1), interpolated; with a seed, by hand.
@@ -76,6 +83,48 @@ double curveAt(const BendCurve& curve, double fraction, std::uint64_t seed) {
         }
     }
     return points.back().cents + missed(points, points.size() - 1, seed);
+}
+
+// The whammy bar at `fraction` of the note as a hand moves it: from rest it sets off a little
+// late, it slows down where it stops or turns back and goes through what lies on its way.
+double barAt(const BendCurve& curve, double fraction, std::uint64_t seed) {
+    const std::vector<BendPoint>& points = curve.points();
+    const double position = fraction * 100.0;
+    const auto next = std::ranges::find_if(
+        points, [&](const BendPoint& point) { return position < point.position; });
+    if (next == points.begin() || next == points.end()) {
+        return curveAt(curve, fraction, seed);
+    }
+    const auto b = static_cast<std::size_t>(next - points.begin());
+    const auto at = [&](std::size_t i) {
+        return points[i].cents + missed(points, i, seed);
+    };
+    const auto slope = [&](std::size_t i) { // into point `i`, in cents a hundredth
+        return (at(i) - at(i - 1)) / (points[i].position - points[i - 1].position);
+    };
+    const auto through = [&](std::size_t i) { // the pace at point `i`
+        if (i == 0 || i + 1 == points.size()) {
+            return 0.0;
+        }
+        const double in = slope(i);
+        const double out = slope(i + 1);
+        return in * out > 0.0 ? 2.0 * in * out / (in + out) : 0.0;
+    };
+    const double off = through(b - 1);
+    const double start = points[b - 1].position + (off == 0.0 ? lateBy(points, b) : 0.0);
+    const double over = points[b].position - start;
+    const double t = std::max(0.0, (position - start) / over);
+    return std::lerp(at(b - 1), at(b), t * t * (3.0 - (2.0 * t))) +
+           (over * t * (1.0 - t) * ((off * (1.0 - t)) - (through(b) * t)));
+}
+
+// `cents` of the string the bar takes furthest, for one that goes `share` of the way.
+double slackened(double cents, double share) {
+    if (share == 1.0 || cents == 0.0) {
+        return cents;
+    }
+    // The pitch goes with the root of the tension, which hardly leaves a string.
+    return 600.0 * std::log2(std::max(1.0 - (share * (1.0 - std::exp2(cents / 600.0))), 0.02));
 }
 
 // A triangle wave of `depth` cents either side at kVibratoRate, rising first.
@@ -140,6 +189,20 @@ double vibratoStart(const BendCurve& bend, double length, double wait) {
 
 } // namespace
 
+double barShare(int string, std::span<const int> strings) noexcept {
+    // Steel over tension of a set of 10 to 46.
+    // shortcut: in standard tuning, whatever the track's; for others, by the square of the pitch
+    constexpr std::array kStiff{134.0, 238.0, 377.0, 231.0, 284.0, 401.0};
+    const auto stiff = [&](int s) {
+        return kStiff[static_cast<std::size_t>(std::clamp(s, 1, 6) - 1)];
+    };
+    double most = stiff(string);
+    for (const int each : strings) {
+        most = std::max(most, stiff(each));
+    }
+    return stiff(string) / most;
+}
+
 double slideOutCents(SlideOut slide, int key, int nextKey) noexcept {
     switch (slide) {
     case SlideOut::Downwards:
@@ -166,6 +229,9 @@ void pitchLine(const NoteEffects& effects, const BendCurve& whammy, Vibrato bar,
     const auto seedOf = [&](std::uint64_t what) {
         return byHand ? mixed(touch.seed, what) : 0;
     };
+    if (touch.barShakes) {
+        bar = std::max(bar, Vibrato::Slight);
+    }
     const Vibrato vibrato =
         std::max({effects.vibrato, bar, touch.vibrates ? Vibrato::Slight : Vibrato::None});
     const bool byBar = bar > effects.vibrato;
@@ -196,6 +262,20 @@ void pitchLine(const NoteEffects& effects, const BendCurve& whammy, Vibrato bar,
     const double opens = std::min(kVibratoOpens, (length - shakes) / 2.0);
 
     times.assign({0.0, length});
+    const bool handled = touch.bar > 0.0; // the bar, by a hand
+    if (handled) {
+        const std::vector<BendPoint>& points = whammy.points();
+        for (std::size_t i = 1; i < points.size(); ++i) {
+            const double from = points[i - 1].position + lateBy(points, i);
+            for (int part = 0; points[i].cents != points[i - 1].cents && part < kBarPoints;
+                 ++part) {
+                times.push_back(length *
+                                std::lerp(from, static_cast<double>(points[i].position),
+                                          static_cast<double>(part) / kBarPoints) /
+                                100.0);
+            }
+        }
+    }
     for (const BendCurve* curve : {&effects.bend, &whammy}) {
         const std::vector<BendPoint>& points = curve->points();
         for (std::size_t i = 0; i < points.size(); ++i) {
@@ -216,6 +296,7 @@ void pitchLine(const NoteEffects& effects, const BendCurve& whammy, Vibrato bar,
         times.push_back(out0);
     }
     Cycles cycle(seedOf(4), shakes, about(fretted ? kFretRate : kVibratoRate, 0.04, seedOf(5)));
+    const bool rounded = byHand || (byBar && handled); // not a triangle
     if (depth != 0.0 && byHand) {
         for (Cycles each = cycle; each.time(0.0) < length; each.next()) {
             for (int point = 0; point < kCyclePoints; ++point) {
@@ -226,9 +307,9 @@ void pitchLine(const NoteEffects& effects, const BendCurve& whammy, Vibrato bar,
             }
         }
     } else if (depth != 0.0) {
-        const double quarter = 1.0 / (4.0 * kVibratoRate);
+        const double step = 1.0 / ((rounded ? kCyclePoints : 4) * kVibratoRate);
         times.push_back(shakes);
-        for (double t = shakes + quarter; t < length; t += quarter) {
+        for (double t = shakes + step; t < length; t += step) {
             times.push_back(t);
         }
     }
@@ -239,9 +320,12 @@ void pitchLine(const NoteEffects& effects, const BendCurve& whammy, Vibrato bar,
     bool moves = false;
     for (const double t : times) {
         const double bent = curveAt(effects.bend, t / length, seedOf(6));
-        double cents = bent + curveAt(whammy, t / length, seedOf(7)) + touch.cents;
+        double barred =
+            handled ? barAt(whammy, t / length, seedOf(7)) : curveAt(whammy, t / length, seedOf(7));
+        double cents = bent + touch.cents;
         if (t > shakes && depth != 0.0) {
             const double open = late ? std::min((t - shakes) / opens, 1.0) : 1.0;
+            double& shaken = byBar ? barred : cents;
             if (byHand) {
                 while (t >= cycle.end()) {
                     cycle.next();
@@ -250,13 +334,17 @@ void pitchLine(const NoteEffects& effects, const BendCurve& whammy, Vibrato bar,
                 const double goes = depth * cycle.depth();
                 // A pushed string goes up from its fret, or is let go from where it is bent
                 // and pushed up again.
-                cents += eased(open) * (pushed ? (goes * (0.5 - (0.5 * std::cos(turn)))) -
-                                                     std::clamp(bent, 0.0, goes)
-                                               : goes * std::sin(turn));
+                shaken += eased(open) * (pushed ? (goes * (0.5 - (0.5 * std::cos(turn)))) -
+                                                      std::clamp(bent, 0.0, goes)
+                                                : goes * std::sin(turn));
+            } else if (rounded) {
+                shaken += depth * eased(open) *
+                          std::sin(2.0 * std::numbers::pi * kVibratoRate * (t - shakes));
             } else {
-                cents += vibratoAt(depth * open, t - shakes);
+                shaken += vibratoAt(depth * open, t - shakes);
             }
         }
+        cents += handled ? slackened(barred, touch.bar) : barred;
         if (t < in) {
             cents += slideIn * (1.0 - (t / in));
         }

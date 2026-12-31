@@ -332,7 +332,7 @@ public:
             return;
         }
         if (event.kind == EventKind::NoteOn) {
-            held_.takeString(event.note, event.frame, [](NoteRef) {});
+            held_.takeString(event.note, event.frame, [](const auto&) {});
             NoteStrike again = event.note;
             again.slideJoin = false; // struck again, it is not slid into again
             held_.add(again, event.frame, {.cents = 0, .program = program_});

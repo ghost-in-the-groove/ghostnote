@@ -212,7 +212,7 @@ public:
     }
     // The note its string was playing sounds on under the rub: the sound ends it.
     void noteOnAhead(NoteStrike note, std::int64_t frames) noexcept override {
-        held_.takeString(note, frame_, [](NoteRef) {});
+        held_.takeString(note, frame_, [](const auto&) {});
         held_.add(note, frame_);
         inner().noteOnAhead(note, frames);
     }
@@ -221,7 +221,7 @@ public:
         inner().noteOffAhead(note);
     }
     void takeString(NoteStrike next) noexcept override {
-        held_.takeString(next, frame_, [this](NoteRef ended) { inner().noteOff(ended); });
+        held_.takeString(next, frame_, [this](const auto& ended) { inner().noteOff(ended.note); });
         inner().takeString(next); // and what it goes on with of those let go before
     }
     void noteOff(NoteRef note) noexcept override {

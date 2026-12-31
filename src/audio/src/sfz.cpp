@@ -51,6 +51,8 @@ constexpr SfzRange kRtDecayRange{0.0, 200.0, 0.0};
 constexpr SfzRange kReleaseTailRange{0.0, 100.0, 0.0};
 constexpr SfzRange kReleaseTailTimeRange{0.0, 100.0, 0.0};
 constexpr SfzRange kDragFollowRange{-1.0, 144.0, -1.0};
+constexpr SfzRange kPickupResonanceRange{0.0, 20000.0, 0.0};
+constexpr SfzRange kPickupResonanceQRange{0.1, 20.0, 1.0};
 constexpr SfzRange kAmpRandomRange{0.0, 24.0, 0.0};
 constexpr SfzRange kPitchRandomRange{0.0, 9600.0, 0.0};
 
@@ -925,6 +927,10 @@ private:
             setClampedReal(region.releaseTailTime, kReleaseTailTimeRange);
         } else if (name == "drag_follow") {
             setClampedReal(region.dragFollow, kDragFollowRange);
+        } else if (name == "pickup_resonance") {
+            setClampedReal(region.pickupResonance, kPickupResonanceRange);
+        } else if (name == "pickup_resonance_q") {
+            setClampedReal(region.pickupResonanceQ, kPickupResonanceQRange);
         } else if (name == "seq_length") {
             setClampedInt(region.seqLength, kSeqRange);
         } else if (name == "seq_position") {
@@ -1099,6 +1105,8 @@ void clampRegionBounds(SfzRegion& region) {
     region.releaseTail = clampSfzValue(region.releaseTail, kReleaseTailRange);
     region.releaseTailTime = clampSfzValue(region.releaseTailTime, kReleaseTailTimeRange);
     region.dragFollow = clampSfzValue(region.dragFollow, kDragFollowRange);
+    region.pickupResonance = clampSfzValue(region.pickupResonance, kPickupResonanceRange);
+    region.pickupResonanceQ = clampSfzValue(region.pickupResonanceQ, kPickupResonanceQRange);
     region.seqLength = clampWholeToInt(region.seqLength, kSeqRange);
     region.seqPosition = clampWholeToInt(region.seqPosition, kSeqRange);
     region.loRand = clampSfzValue(region.loRand, kLoRandRange);

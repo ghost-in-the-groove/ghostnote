@@ -52,8 +52,9 @@ struct Rendition {
     std::uint64_t seed = 0;
     std::uint64_t together = 0; ///< ...and one for all the hand plays at once
     DrumPlace place = DrumPlace::Own;
-    bool strummed = false; ///< the hand goes over its chord: `seconds` holds when it gets here
-    bool vibrato = false;  ///< a slight one, with none written
+    bool strummed = false;   ///< the hand goes over its chord: `seconds` holds when it gets here
+    bool vibrato = false;    ///< a slight one, with none written
+    bool barVibrato = false; ///< ...with the whammy bar
 
     friend bool operator==(const Rendition&, const Rendition&) = default;
 };
@@ -124,6 +125,7 @@ private:
         bool ownForce : 1 = false; // its velocity is written: it stays
         bool ownTime : 1 = false;  // and so does its time
         bool vibrato : 1 = false;
+        bool barVibrato : 1 = false;
     };
     std::vector<std::uint8_t> touched_; // by track; empty without a human touch
     bool wanders_ = false; // the pulse does: not where a part keeps to the grid, nor the rest then

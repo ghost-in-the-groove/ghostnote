@@ -120,6 +120,10 @@ struct NoteStrike {
     /// How the hand lets go of its string, of a release: from 1, lifted with care, to 15, cut
     /// dry; 8 is as the sound has it and 0 does not say.
     std::uint8_t leaves : 4 = 0;
+    /// Of a release: a ghost note takes its string, and the finger is not heard leaving it.
+    bool hushed : 1 = false;
+    /// Of a pitch change: the whammy bar makes it, which slackens the string.
+    bool barred : 1 = false;
 
     /// Where the pedal of the hi-hat struck is (core::HatPedal), -1 when it does not say.
     [[nodiscard]] constexpr int hatPedal() const noexcept { return pedalled ? staff : -1; }
@@ -139,11 +143,14 @@ struct NoteRef {
     constexpr NoteRef(int struckKey, std::uint16_t strikeId = 0) noexcept
         : key(struckKey), id(strikeId) {}
     constexpr NoteRef(const NoteStrike& note) noexcept
-        : key(note.key), id(note.id), leaves(note.leaves) {}
+        : key(note.key), id(note.id), leaves(note.leaves), hushed(note.hushed),
+          barred(note.barred) {}
 
     int key;
     std::uint16_t id;
-    std::uint8_t leaves = 0; ///< NoteStrike's: no part of which note it is
+    std::uint8_t leaves = 0; ///< NoteStrike's, as `hushed`: no part of which note it is
+    bool hushed = false;
+    bool barred = false;
 
     friend bool operator==(const NoteRef& a, const NoteRef& b) noexcept {
         return a.key == b.key && a.id == b.id;

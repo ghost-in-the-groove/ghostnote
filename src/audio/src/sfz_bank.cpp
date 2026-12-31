@@ -239,6 +239,7 @@ struct SfzData {
     int slideInUp = -1, slideInDown = -1;   // the whole slide into a note, from below or above
     int slideOutUp = -1, slideOutDown = -1; // the whole slide off one, up the neck or down
     int rattle = -1, barReturn = -1; // a slack string on the frets, and the springs of the bar
+    int handDown = -1;               // the palm as it lands: "palm" in a label names its mutes
     int sustain = -1;
     int scrape = -1; ///< the key named PickScrape
     /// Whether region `r` is a pluck whose sample opens with the rub of the
@@ -302,11 +303,15 @@ constexpr double kHatHeard = 0.02;          // ...and over which its level is ta
 // How far a hand goes from the end a sound has, cutting it dry or, the other way, with care: how
 // much faster the string falls, by doublings, and how much softer its tail and its rub are.
 constexpr double kDryFall = 0.7;
-constexpr double kDryTail = 6.0;   // dB
-constexpr double kDryRub = 8.0;    // dB
-constexpr double kRubFall = 0.040; // seconds a note takes to end under the next one's rub
-constexpr double kBrushed = 0.016; // seconds a brush touches the strings before its note
-constexpr double kLeadIn = 0.005;  // the least of a joined take that is not heard
+constexpr double kDryTail = 6.0; // dB
+constexpr double kDryRub = 8.0;  // dB
+// dB a second that a palm laid on a string to stop it takes from all of it, over what the palm of
+// a mute does: one leaves its body to ring, the other does not.
+constexpr double kPalmStop = 600.0;
+constexpr double kRubFall = 0.040;     // seconds a note takes to end under the next one's rub
+constexpr double kStruckEarly = 0.030; // ...and a stroke may come before the end of the one before
+constexpr double kBrushed = 0.016;     // seconds a brush touches the strings before its note
+constexpr double kLeadIn = 0.005;      // the least of a joined take that is not heard
 // A string under the whammy bar.
 constexpr double kMostLate = 0.030;  // seconds its sample, read slower, stays behind it at most
 constexpr double kSkipTakes = 0.015; // ...and those it takes to catch up
@@ -461,6 +466,8 @@ struct Voice {
     std::int8_t string =
         0; ///< the one it was let go on, which its next stroke takes; 0 for none...
     std::uint8_t staff = 0; ///< ...and the staff of that string
+    bool leaves = false;    ///< a slide off its note, which rings on...
+    bool over = false;      ///< ...past its end, until the staff's next stroke
     // The envelope.
     double level = 0.0;
     std::int64_t stageLeft = 0;
@@ -632,6 +639,11 @@ public:
             return;
         }
         followMicrophones(); // one raised from nothing is in this stroke
+        for (Voice& voice : voices_) {
+            if (voice.over && voice.staff == note.staff) {
+                fall(voice);
+            }
+        }
         // A key of the kit's own, when this is a kit that has it.
         const bool own = drums_ && note.string > 0 && !data_->program.percussion &&
                          (core::drumKitKey(note.string) || data_->hatController >= 0) &&
@@ -854,12 +866,31 @@ public:
             return;
         }
         const auto* const entry = notes_.find(note);
+        // The next stroke may come a little before its time.
+        const bool struck =
+            entry != nullptr && std::ranges::any_of(notes_, [&](const auto& other) {
+                return other.note.staff == entry->note.staff &&
+                       static_cast<double>(frame_ - other.frame) < kStruckEarly * rate_;
+            });
+        for (Voice& voice : voices_) {
+            if (voice.leaves && voice.key == note.key && voice.id == note.id) {
+                voice.over = true;
+                if (struck) {
+                    fall(voice);
+                }
+            }
+        }
         const double dry = note.leaves != 0 ? (note.leaves - 8) / 7.0 : 0.0;
-        bool dies = false; // the string itself, not cut under a recorded end
+        bool dies = false;   // the string itself, not cut under a recorded end
+        bool palmed = false; // ...by the palm of the picking hand: no finger is heard
         for (Voice& voice : voices_) {
             if (voice.stage != Stage::Off && follows(voice, note)) {
                 voice.held = false;
-                if (voice.tail > 0.0 && voice.stage != Stage::Release && dry != 0.0) {
+                const SfzRegion& region = data_->program.regions[voice.region];
+                if (note.palmed && region.palmed() && !voice.oneShot) {
+                    palmStops(voice, region);
+                    palmed = true;
+                } else if (voice.tail > 0.0 && voice.stage != Stage::Release && dry != 0.0) {
                     const double faster = std::exp2(kDryFall * dry);
                     voice.releaseCoefficient = std::pow(voice.releaseCoefficient, faster);
                     voice.tailCoefficient = std::pow(voice.tailCoefficient, faster);
@@ -885,10 +916,16 @@ public:
         const int lastKey = entry->value.lastKey;
         const Played played = entry->value.played.pedalUp();
         endBar(note, entry->value);
+        // A mute has the palm there already, and one hand lands on the whole chord.
+        if (palmed && played.palm == 0 && data_->handDown >= 0 &&
+            std::exchange(handLanded_, frame_) != frame_) {
+            handNoise(data_->handDown, note, entry->value, false,
+                      [](const Voice&, std::uint32_t) { return 1.0; });
+        }
         notes_.drop(note);
         // An unheard one still takes its turn, so the notes after it keep their takes.
         startReleases(note, lastKey, velocity, played, held,
-                      note.hushed ? kUnheard : (dies ? kDryRub * dry : 0.0));
+                      note.hushed || palmed ? kUnheard : (dies ? kDryRub * dry : 0.0));
     }
 
     // A string sounds one note: what it goes on with of those let go before, however
@@ -1167,9 +1204,9 @@ public:
         }
         if (entry != nullptr && core::isMidi(target) && target != entry->value.lastKey) {
             entry->value.played.layer = note.written;
-            const Played played =
-                joinedBy(target > entry->value.lastKey ? data_->dragUp : data_->dragDown,
-                         entry->value.played);
+            const int from = entry->value.lastKey;
+            const int selector = target > from ? data_->dragUp : data_->dragDown;
+            const Played played = joinedBy(selector, entry->value.played);
             std::array<std::uint32_t, kVoices> regions{};
             const std::size_t count =
                 played.keyswitch < 0 ? 0
@@ -1178,12 +1215,18 @@ public:
                 dragOn(note, target, played, std::span(regions).first(count));
             } else if (count > 0) {
                 // Whole and at full level from its first frame, which rings on
-                // with the note left, over the end of that note's own sound.
+                // with the note left, over the end of that note's own sound: in
+                // step with it where the library has the finger's noise apart.
+                const Voice left = takes(selector, note, target, true) ? loudest(note) : Voice{};
                 fall(note);
                 for (const std::uint32_t r : std::span(regions).first(count)) {
                     if (Voice* const voice =
                             start(r, note, target, note.velocity, played, 1.0, true)) {
                         voice->offset = 100.0 * (target - note.key);
+                        if (left.stage != Stage::Off) {
+                            voice->position +=
+                                inStep(left, *voice, keyFrequency(std::min(from, target)));
+                        }
                     }
                 }
             }
@@ -1401,7 +1444,7 @@ private:
     }
 
     // The library's whole slide off `note` takes its place, as loud as it is
-    // now, and rings to its own end: later glides and the release are not its.
+    // now, and rings on until the next stroke: later glides and the release are not its.
     void leave(NoteRef note, double cents) noexcept {
         auto* const entry = notes_.find(note);
         if (entry == nullptr) {
@@ -1431,6 +1474,8 @@ private:
                     start(r, note, key, velocity, played,
                           std::sqrt(power / opening) / static_cast<double>(level_), false)) {
                 voice->position += inStep(left, *voice, keyFrequency(key));
+                voice->leaves = true;
+                voice->staff = entry->note.staff;
                 beginJoin(*voice, false, true);
             }
         }
@@ -1488,6 +1533,21 @@ private:
             }
         }
         return {left, power};
+    }
+
+    // The loudest of the voices of `note` as it is now, one that is off for none.
+    [[nodiscard]] Voice loudest(NoteRef note) const noexcept {
+        Voice left;
+        double most = 0.0;
+        for (const Voice& voice : voices_) {
+            if (voice.stage != Stage::Off && follows(voice, note)) {
+                if (const double own = powerOf(voice); own > most) {
+                    most = own;
+                    left = voice;
+                }
+            }
+        }
+        return left;
     }
 
     // How far into its first period, `hz` long, `next` has to start for its
@@ -1829,10 +1889,10 @@ private:
         }
     }
 
-    // Starts what the bank has of `label`, a noise of the bar under `note`; `made(voice, region)`
-    // says how loud each is and does the rest.
+    // Starts what the bank has of `label`, a noise of the bar or of a hand under `note`;
+    // `made(voice, region)` says how loud each is and does the rest.
     template <typename Made>
-    void barNoise(int label, NoteRef note, const Held& held, bool rings, Made&& made) noexcept {
+    void handNoise(int label, NoteRef note, const Held& held, bool rings, Made&& made) noexcept {
         const Played played = joinedBy(label, held.played);
         for (const std::uint32_t r : data_->offKey[static_cast<std::size_t>(held.lastKey)]) {
             if (matches(r, data_->program.regions[r], held.velocity, played)) {
@@ -1863,7 +1923,7 @@ private:
                 }
             }
             const double since = static_cast<double>(frame_ - entry->frame) / rate_;
-            barNoise(data_->rattle, note, held, true, [&](Voice& voice, std::uint32_t r) {
+            handNoise(data_->rattle, note, held, true, [&](Voice& voice, std::uint32_t r) {
                 voice.offset = 100.0 * (held.lastKey - note.key);
                 voice.centsTarget = cents - voice.offset;
                 voice.step = clampStep(voice.baseStep * std::exp2(voice.centsTarget / 1200.0));
@@ -1886,7 +1946,7 @@ private:
     void springs(NoteRef note, const Held& held, std::int64_t frames) noexcept {
         const double low = std::exchange(barLow_, 0.0);
         if (low < kBarRests && data_->barReturn >= 0) {
-            barNoise(data_->barReturn, note, held, false, [&](Voice& voice, std::uint32_t) {
+            handNoise(data_->barReturn, note, held, false, [&](Voice& voice, std::uint32_t) {
                 voice.wait += frames;
                 return std::min(low / kSlack, 1.0);
             });
@@ -2274,8 +2334,7 @@ private:
                 -region.palmDamp * part / static_cast<double>(voice.palmed[0].size());
             voice.dampCoefficient = decibels(loss / rate_);
             voice.palmStep = decibels(damp / rate_);
-            voice.palmPole = static_cast<float>(
-                1.0 - std::exp(-2.0 * std::numbers::pi * region.palmDampFrequency / rate_));
+            voice.palmPole = palmPole(region);
         }
 
         // The envelope, in frames.
@@ -2357,6 +2416,21 @@ private:
             voice.stage = Stage::Release;
             voice.tail *= voice.level;
         }
+    }
+
+    // The palm of the picking hand comes down on a string that rings: it dies as its mute does,
+    // the highs first, only faster.
+    void palmStops(Voice& voice, const SfzRegion& region) const noexcept {
+        voice.releaseCoefficient = decibels(-(region.palmLoss + kPalmStop) / rate_);
+        voice.tail = 0.0;
+        voice.palmStep =
+            decibels(-region.palmDamp / static_cast<double>(voice.palmed[0].size()) / rate_);
+        voice.palmPole = palmPole(region);
+    }
+
+    [[nodiscard]] float palmPole(const SfzRegion& region) const noexcept {
+        return static_cast<float>(
+            1.0 - std::exp(-2.0 * std::numbers::pi * region.palmDampFrequency / rate_));
     }
 
     // Ends a voice in `seconds`, whatever its release is.
@@ -2902,6 +2976,7 @@ private:
     std::uint64_t random_ = 0x9E3779B97F4A7C15ULL;
     double chance_ = 0.0; ///< the last note's own number, of draw()
     double barLow_ = 0.0; ///< the furthest down the bar has been since it last was back, in cents
+    std::int64_t handLanded_ = -1; ///< the frame the palm last came down at
 };
 
 // Makes `audio` the `sample` a bank keeps: with two sides when it has two
@@ -3456,6 +3531,7 @@ finishBank(std::shared_ptr<SfzData> data, SfzProgram kept,
             select("Pinch", data->pinch);
             select("BarRattle", data->rattle);
             select("BarReturn", data->barReturn);
+            select("HandDown", data->handDown);
             select("Accent", data->accent);
         }
         if (data->defaultSwitch < 0 && region.swDefault >= 0) {

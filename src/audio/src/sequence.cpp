@@ -216,6 +216,7 @@ std::vector<NoteEvent> noteEventsOf(const std::vector<PlayedNote>& notes,
              .kind = EventKind::NoteOff});
         events.back().note.leaves = note.leaves;
         events.back().note.hushed = note.hushed;
+        events.back().note.palm = note.palmed ? core::PalmMute::kWhole : 0;
         strikes.giveBack(id);
     };
     const auto release = [&](const Release& edge) {
@@ -441,6 +442,7 @@ struct Articulation {
     bool tenuto = false;        // with staccato, portato (ADR-0088)
     bool letRing = false;
     bool moves = false; // a bend, whammy bar, slide, hammer-on or vibrato (ADR-0023)
+    bool open = false;  // no finger holds its string down as it sounds: open, or a harmonic
     int string = 0;     // 0 when the note has no fret position
     int strum = 0;      // place in the order its chord is strummed (ADR-0025)
     int strummed = 0;   // how many notes that chord has, 0 without a strum
@@ -458,6 +460,61 @@ struct Articulation {
     core::BassTechnique bass = core::BassTechnique::None; // of its beat, graces included
     core::EndMarks end{}; // of the last note tied on, not of `effects` or `beat`
 };
+
+// One string as it sounds from a stroke until it is let go.
+struct Ringing {
+    double start = 0.0;
+    double end = 0.0;
+    std::size_t note = 0; // the note struck...
+    std::size_t last = 0; // ...and the last one joined to it
+    std::uint64_t beat = 0;
+    bool open = false; // as it ends
+    bool palm = false; // the picking hand's palm is on it already
+};
+
+// When the palm of the picking hand comes down on `it`, on string `own` of `strings`, or none
+// where the fretting finger that leaves it stops it. A finger can only leave a string it holds
+// down: an open one, or a harmonic, needs a hand laid on it. Before a rest that hand takes the
+// whole chord at once, unless other strings go on. As the music moves to other strings, the edge
+// of the hand rests on those thicker than them, and the fretting fingers touch the thinner ones.
+std::optional<double> palmComes(const std::map<int, std::vector<Ringing>>& strings, int own,
+                                const Ringing& it) {
+    constexpr double kSoon = 0.03; // seconds
+    constexpr double kRest = 0.08; // less than this between two notes is no rest
+    constexpr double kAlike = 0.1; // how much the lengths of the notes of a chord may stray
+    if (it.palm) {
+        return it.end;
+    }
+    bool open = it.open;
+    bool others = false; // that go on
+    int next = 0;        // the thickest string struck next
+    double chord = it.end;
+    for (const auto& [string, rung] : strings) {
+        const auto after = std::ranges::upper_bound(rung, it.end - kSoon, {}, &Ringing::start);
+        if (after != rung.end() && after->start < it.end + kRest) {
+            next = std::max(next, string);
+        }
+        if (string == own || after == rung.begin()) {
+            continue;
+        }
+        const Ringing& before = *std::prev(after);
+        // Strummed, the strings of a chord end one after another.
+        const bool mates = before.beat == it.beat;
+        const double longer =
+            mates ? (before.end - before.start) - (it.end - it.start) : before.end - it.end;
+        const double alike = mates ? kAlike : kSoon;
+        if (longer > alike) {
+            others = true;
+        } else if (longer >= -alike) { // sooner, it was stopped by itself
+            open = open || before.open;
+            chord = std::min(chord, before.end);
+        }
+    }
+    if (next > 0) {
+        return it.open && own > next ? std::optional(it.end) : std::nullopt;
+    }
+    return open && !others ? std::optional(chord) : std::nullopt;
+}
 
 // How long a note of written length `length` sounds: a quarter of it
 // staccatissimo (ADR-0094), half of it staccato, three quarters portato
@@ -918,25 +975,27 @@ Articulation articulationOf(const core::Song& song, const core::PlayedStrokes& s
     const core::NoteEffects& effects = note.effects;
     // Most notes have none tied on: no chain to walk for what ends them.
     const bool tiedOn = !beat.graces.empty() || sounding.length > beat.duration.length();
-    Articulation result{.key = sounding.key,
-                        .velocity = sounding.velocity,
-                        .staccato = effects.staccato,
-                        .staccatissimo = effects.staccatissimo,
-                        .tenuto = effects.tenuto,
-                        .letRing = effects.letRing && !effects.timing.hasPlayedLength(),
-                        .string = note.position ? note.position->string : 0,
-                        .effects = &effects,
-                        .beat = &beatEffects,
-                        .measure =
-                            core::repeatSource(song, track.staff(sounding.staff), sounding.measure),
-                        .velocityOverride = effects.velocity,
-                        .timingOverride = effects.timing,
-                        .pick = Attack::Auto,
-                        .bass = beat.effects.bassTechnique,
-                        .end = tiedOn ? core::endMarksOf(song, sounding)
-                                      : core::EndMarks{.slideOut = effects.slideOut,
-                                                       .breath = beatEffects.breath,
-                                                       .slurred = beatEffects.slur}};
+    Articulation result{
+        .key = sounding.key,
+        .velocity = sounding.velocity,
+        .staccato = effects.staccato,
+        .staccatissimo = effects.staccatissimo,
+        .tenuto = effects.tenuto,
+        .letRing = effects.letRing && !effects.timing.hasPlayedLength(),
+        .open = note.position &&
+                (note.position->fret == 0 || effects.harmonic.kind == core::HarmonicKind::Natural),
+        .string = note.position ? note.position->string : 0,
+        .effects = &effects,
+        .beat = &beatEffects,
+        .measure = core::repeatSource(song, track.staff(sounding.staff), sounding.measure),
+        .velocityOverride = effects.velocity,
+        .timingOverride = effects.timing,
+        .pick = Attack::Auto,
+        .bass = beat.effects.bassTechnique,
+        .end = tiedOn ? core::endMarksOf(song, sounding)
+                      : core::EndMarks{.slideOut = effects.slideOut,
+                                       .breath = beatEffects.breath,
+                                       .slurred = beatEffects.slur}};
     result.pick = attackOf(
         core::strokeOf(beatEffects, effects, strokes.of(sounding, result.measure, result.string)));
     if (effects.accent == core::Accent::Accent) {
@@ -2053,6 +2112,47 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
                 ends[head[p]] = notes_[p].end;
                 notes_[head[p]].leaves = notes_[p].leaves;
                 notes_[head[p]].hushed = notes_[p].hushed;
+            }
+        }
+    }
+
+    // Which hand stops each string.
+    std::map<std::pair<std::uint32_t, std::uint32_t>, std::map<int, std::vector<Ringing>>> necks;
+    for (std::size_t p = 0; p < notes_.size(); ++p) {
+        const Articulation& articulation = articulations[writtenAs[p]];
+        if (articulation.string == 0) {
+            continue;
+        }
+        const PlayedNote& note = notes_[p];
+        std::vector<Ringing>& rung = necks[{note.track, note.staff}][articulation.string];
+        const Ringing now{.start = note.start,
+                          .end = note.end,
+                          .note = p,
+                          .last = p,
+                          .beat = (static_cast<std::uint64_t>(note.pass) << 40U) |
+                                  (static_cast<std::uint64_t>(note.voice) << 32U) | note.beat,
+                          .open = articulation.open,
+                          .palm = articulation.touch == Touch::PalmMute};
+        if (moves && head[p] != p && !rung.empty() && rung.back().note == head[p]) {
+            rung.back().end = std::max(rung.back().end, now.end); // joined: one stroke goes on
+            rung.back().open = now.open;
+            rung.back().last = p;
+        } else {
+            rung.push_back(now);
+        }
+    }
+    for (const auto& [place, strings] : necks) {
+        for (const auto& [string, rung] : strings) {
+            for (const Ringing& it : rung) {
+                const std::optional<double> palm = palmComes(strings, string, it);
+                if (!palm) {
+                    continue;
+                }
+                notes_[it.note].palmed = true;
+                notes_[it.last].end = *palm;
+                if (moves) {
+                    ends[it.note] = *palm;
+                }
             }
         }
     }

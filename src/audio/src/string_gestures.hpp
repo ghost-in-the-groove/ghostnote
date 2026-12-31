@@ -80,8 +80,8 @@ inline std::vector<std::int64_t> dragStarts(int frets, int velocity, std::int64_
     return starts;
 }
 
-// How the note that rings slides by itself, where the library has the noise of
-// the finger: `kFret` on each fret, the last one too before a note struck again.
+// How the note that rings slides by itself to one struck again, where the library
+// has the noise of the finger: `kFret` on each fret, the last one too.
 struct Passing {
     static constexpr double kFret = 0.045;
     static constexpr double kStep = 0.008;  // from one fret to the next
@@ -101,8 +101,8 @@ inline core::SoundingNote writtenAs(const PlayedNote& note) {
 
 // Plays the shift and legato slides of track `t` as the finger dragging along
 // the string where `sound` has it: a Pitch event with slideJoin at each fret,
-// in place of the glide. Where `sound` has the finger passing each, its own
-// string goes there fret by fret. Not from a note bent or moved by the bar,
+// in place of the glide. To a note struck again, where `sound` has the finger
+// passing each, its own string goes there. Not from a note bent or moved by the bar,
 // whose pitch is not its fret's.
 inline void dragSlides(const core::Song& song, const Sequence& sequence, std::size_t t,
                        std::vector<FrameEvent>& events, const TrackSound& sound, double rate) {
@@ -195,7 +195,7 @@ inline void dragSlides(const core::Song& song, const Sequence& sequence, std::si
         passing.slideOut = false;
         passing.slideJoin = true;
         const std::int64_t arrival = event.frame - (struckAgain ? sound.leadOf(event.note) : 0);
-        bool passes = arrival > left.frame;
+        bool passes = struckAgain && arrival > left.frame;
         for (int k = 1; passes && k <= frets; ++k) {
             passes = sound.drags(passing, from + (step * k), step > 0);
         }
@@ -209,8 +209,7 @@ inline void dragSlides(const core::Song& song, const Sequence& sequence, std::si
                 return std::max(arrival - std::llround(seconds * rate), left.frame);
             };
             for (int k = 1; k <= frets; ++k) {
-                // On the last one a fret before its stroke, or just as its time comes.
-                const double at = (fret * (frets - k)) + (struckAgain ? fret : moving / 2.0);
+                const double at = fret * (frets - k + 1);
                 const auto cents =
                     static_cast<std::int16_t>(100 * (from + (step * k) - left.note.key));
                 dragged.push_back({.frame = before(at + Passing::kHeard),
@@ -223,8 +222,7 @@ inline void dragSlides(const core::Song& song, const Sequence& sequence, std::si
                                    .note = rings,
                                    .kind = EventKind::Pitch});
             }
-            replace(before((fret * (frets - 1)) + (struckAgain ? fret : moving / 2.0) +
-                           Passing::kHeard));
+            replace(before((fret * frets) + Passing::kHeard));
             continue;
         }
         const std::vector<std::int64_t> starts = dragStarts(

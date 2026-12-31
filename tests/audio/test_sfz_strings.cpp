@@ -932,6 +932,129 @@ core::Song slideSong(int from, int to, core::SlideOut slide) {
     return song;
 }
 
+TEST_CASE("The palm stops the strings no finger can leave", "[audio][sfz]") {
+    using Place = std::pair<int, int>; // string and fret
+    const auto song = [](const std::vector<std::vector<Place>>& chords) {
+        core::Song out = slideSong(5, 5, core::SlideOut::None);
+        auto& staff = out.track(0).staff(0);
+        auto& beats = staff.measure(0).voices.at(0).beats;
+        beats.clear();
+        for (const auto& chord : chords) {
+            beats.push_back({.duration = core::Duration(core::NoteValue::Eighth), .notes = {}});
+            for (const auto& [string, fret] : chord) {
+                beats.back().notes.push_back(staff.frettedNote(string, fret));
+            }
+        }
+        return out;
+    };
+    // Of each note, in the order they end: whether the palm stops it.
+    const auto stopped = [](const core::Song& played) {
+        const audio::Sequence sequence(played);
+        std::vector<bool> out;
+        for (const auto& event : sequence.events()) {
+            if (event.kind == audio::EventKind::NoteOff) {
+                out.push_back(event.note.palm > 0);
+            }
+        }
+        return out;
+    };
+    using Told = std::vector<bool>;
+    CHECK(stopped(song({{{2, 5}}, {}})) == Told{false});
+    CHECK(stopped(song({{{2, 0}}, {}})) == Told{true});
+    // One hand for the whole chord.
+    CHECK(stopped(song({{{6, 3}, {5, 5}}, {}})) == Told{false, false});
+    CHECK(stopped(song({{{6, 0}, {5, 2}}, {}})) == Told{true, true});
+    core::Song strummed = song({{{6, 0}, {5, 2}}, {}});
+    strummed.track(0)
+        .staff(0)
+        .measure(0)
+        .voices.at(0)
+        .beats[0]
+        .notes[1]
+        .effects.timing.startOffset = 160; // 0.17 s
+    CHECK(stopped(strummed) == Told{true, true});
+    const audio::Sequence down(strummed); // on all of it at once
+    CHECK(down.notes()[0].end == down.notes()[1].end);
+    // On to other strings: the hand rests on the thick ones, and struck again needs neither.
+    CHECK(stopped(song({{{2, 0}}, {{1, 5}}, {}})) == Told{true, false});
+    CHECK(stopped(song({{{1, 0}}, {{2, 5}}, {}})) == Told{false, false});
+    CHECK(stopped(song({{{2, 0}}, {{2, 5}}, {}})) == Told{false, false});
+    CHECK(stopped(song({{{6, 3}}, {{5, 5}}, {}})) == Told{false, false});
+
+    // What a note pulled off to an open string ends as.
+    core::Song pulled = song({{{1, 5}}, {{1, 0}}, {}});
+    auto& notes = pulled.track(0).staff(0).measure(0).voices.at(0).beats;
+    notes[1].notes[0].effects.legatoFromPrevious = true;
+    CHECK(std::ranges::count(stopped(pulled), true) == 1);
+    // The palm of a mute is there already.
+    core::Song muted = song({{{2, 5}}, {}});
+    muted.track(0).staff(0).measure(0).voices.at(0).beats[0].notes[0].effects.palmMute = true;
+    CHECK(stopped(muted) == Told{true});
+    // It would stop the string that goes on, too.
+    core::Song held = song({{{5, 3}}, {{1, 0}}, {}, {}});
+    held.track(0).staff(0).measure(0).voices.at(0).beats[0].notes[0].effects.letRing = true;
+    CHECK(stopped(held) == Told{false, false});
+}
+
+TEST_CASE("SFZ: a palm stops a string highs first, and no finger is heard", "[audio][sfz]") {
+    const auto bankWith = [](const std::string& palm, double hz) {
+        return barBank(
+            "<global> pitch_keycenter=69 ampeg_release=0.3\n<region> sample=string" + palm +
+                "\n<region> sample=finger trigger=release\n",
+            {{"string", sineOf(hz, 2.0, false)}, {"finger", sineOf(4000.0, 0.5, false)}});
+    };
+    const std::string numbers = " palm_loss=20 palm_damp=400 palm_damp_freq=400";
+    const auto after = [](const audio::SfzBank& bank, std::uint8_t palm,
+                          std::uint8_t mute = 0) { // 50 to 60 ms on
+        const auto sound = bank.sound(kBarGuitar, 48000);
+        audio::NoteStrike note(69, 127, mute > 0 ? audio::Touch::PalmMute : audio::Touch::Normal, 1,
+                               audio::Attack::Auto, 0, 7);
+        note.palm = mute;
+        std::vector<float> out(9600);
+        sound->noteOn(note);
+        sound->render(out);
+        const double before = levelOf(std::span(out).subspan(4800));
+        note.palm = palm;
+        sound->noteOff(note);
+        out.assign(2880, 0.0f);
+        sound->render(out);
+        return 20.0 * std::log10(levelOf(std::span(out).subspan(2400)) / before);
+    };
+    const double low = after(*bankWith(numbers, 100.0), 100);
+    const double high = after(*bankWith(numbers, 4000.0), 100);
+    CHECK_THAT(low, Catch::Matchers::WithinAbs(-34.0, 5.0)); // 620 dB a second
+    CHECK(high < low - 15.0);
+    CHECK(after(*bankWith(numbers, 100.0), 0) > -8.0); // the finger, over it
+    // It is heard as it lands, unless it was there since the stroke.
+    const std::string lands = "\n<global>\n<region> sample=finger trigger=release sw_lokey=10 "
+                              "sw_hikey=24 sw_last=10 sw_label=HandDown sw_default=24";
+    CHECK(after(*bankWith(numbers + lands, 100.0), 100) > low + 15.0);
+    CHECK(after(*bankWith(numbers + lands, 100.0), 100, 50) < low + 1.0);
+    CHECK_THAT(after(*bankWith(numbers + lands, 100.0), 0),
+               Catch::Matchers::WithinAbs(after(*bankWith(numbers, 100.0), 0), 0.1));
+    CHECK_FALSE(
+        bankWith(numbers + lands, 100.0)->techniques().of(core::Technique::PalmMute).found());
+    // One hand lands on a whole chord.
+    const auto chord = [&](std::vector<int> strings) {
+        const auto sound =
+            bankWith(" volume=-140" + numbers + lands, 100.0)->sound(kBarGuitar, 48000);
+        for (const bool stop : {false, true}) {
+            for (const int string : strings) {
+                auto note = struckOn(string, string, false);
+                note.palm = stop ? 100 : 0;
+                stop ? sound->noteOff(note) : sound->noteOn(note);
+            }
+        }
+        std::vector<float> out(2400);
+        sound->render(out);
+        return levelOf(out);
+    };
+    CHECK(chord({5}) > 0.01);
+    CHECK_THAT(chord({5, 6}), Catch::Matchers::WithinRel(chord({5}), 0.01));
+    // A bank that does not say what a palm takes ends its notes as it did.
+    CHECK(after(*bankWith("", 100.0), 100) == after(*bankWith("", 100.0), 0));
+}
+
 TEST_CASE("SFZ: the finger is not heard as a ghost note takes its string", "[audio][sfz]") {
     const auto hushed = [](const core::Song& song) {
         const audio::Sequence sequence(song);
@@ -1167,10 +1290,9 @@ TEST_CASE("SFZ: a note slides by itself to the next, under the finger's own nois
     const auto quick = told(slideSong(9, 2, kShift));
     REQUIRE(quick.size() == 14);
     CHECK(std::get<0>(quick.front()) == 238);
-    // To one that is not picked again it is on the last fret just as that one's time comes.
+    // To one that is not picked again it drags, with no noise.
     constexpr auto kLegato = core::SlideOut::Legato;
-    CHECK(told(slideSong(9, 7, kLegato)) ==
-          Told{{439, -100, true}, {447, -100, false}, {484, -200, true}, {492, -200, false}});
+    CHECK(told(slideSong(9, 7, kLegato)) == Told{{460, -200, false}});
     // Over a fret without its noise it drags as ever.
     CHECK(told(slideSong(10, 11, kShift)) == Told{{460, 100, false}});
     CHECK(told(slideSong(10, 11, kLegato)) == Told{{460, 100, false}});
@@ -1188,17 +1310,65 @@ TEST_CASE("SFZ: a note slides by itself to the next, under the finger's own nois
     CHECK(near(447, 1.0 + (0.14 * std::pow(10.0, -6.0 * 0.443 / 20.0))));
     CHECK(near(490, 1.0));
     CHECK(near(700, 1.0));
+}
 
-    // Not picked again, the same string goes on past the slide, with nothing struck on it.
-    const auto tied = levels(slideSong(9, 7, kLegato), bank);
-    const auto same = [&](std::size_t at, double wanted) {
-        return std::abs((tied.at(at) / full) - wanted) < 0.004;
+TEST_CASE("SFZ: a drag goes on in step with the string where the finger's noise is apart",
+          "[audio][sfz]") {
+    const auto wave = [](double phase) {
+        audio::MonoRecording made{.frames = std::vector<float>(48000), .rate = 48000};
+        for (std::size_t i = 0; i < made.frames.size(); ++i) {
+            made.frames[i] = static_cast<float>(std::sin(
+                (2.0 * std::numbers::pi * 440.0 * static_cast<double>(i) / 48000.0) + phase));
+        }
+        return made;
     };
-    CHECK(same(437, 1.0));
-    CHECK(same(488, 1.0 + (0.14 * std::pow(10.0, -6.0 * 0.484 / 20.0))));
-    CHECK(same(498, 1.0));
-    CHECK(same(502, 1.0));
-    CHECK(same(700, 1.0));
+    // The lowest level of the 40 ms in which the note left falls under the drag, of the note's.
+    const auto lowest = [&](double phase, std::string_view noise) {
+        auto program = audio::parseSfz(
+            std::format("<control> label_cc20=StringNumber\n"
+                        "<global> sw_lokey=17 sw_hikey=31 sw_default=24 locc20=1 hicc20=1 "
+                        "group=1 off_by=1 off_mode=fast\n"
+                        "<region> sample=picked sw_last=24 sw_label=Sustain pitch_keycenter=69\n"
+                        "<region> sample=dragged key=70 sw_last=18 sw_label=DragUp\n{}",
+                        noise),
+            [](std::string_view) -> std::expected<std::string, std::string> {
+                return std::unexpected(std::string("no includes"));
+            });
+        REQUIRE(program);
+        const auto bank = audio::SfzBank::fromSamples(
+            *std::move(program), {{"picked", wave(0.0)}, {"dragged", wave(phase)}}, "one string");
+        REQUIRE(bank);
+        const core::Instrument guitar{.kind = core::InstrumentKind::Fretted, .midiProgram = 27};
+        const auto sound = (*bank)->sound(guitar, 48000);
+        audio::NoteStrike note(69, 127, audio::Touch::Normal, 1, audio::Attack::Auto, 0, 7);
+        const auto level = [](std::span<const float> frames) {
+            double power = 0.0;
+            for (const float value : frames) {
+                power += static_cast<double>(value) * static_cast<double>(value);
+            }
+            return std::sqrt(power);
+        };
+        std::vector<float> out(4800);
+        sound->noteOn(note);
+        sound->render(out);
+        const double before = level(std::span(out).last(218)); // two periods
+        std::ranges::fill(out, 0.0f);
+        note.slideJoin = true;
+        sound->drag(note, 100.0);
+        sound->render(out);
+        double least = 10.0;
+        for (std::size_t from = 0; from + 218 <= out.size(); from += 109) {
+            least = std::min(least, level(std::span(out).subspan(from, 218)) / before);
+        }
+        return least;
+    };
+    constexpr std::string_view kNoise =
+        "<region> sample=picked key=70 sw_last=18 sw_label=DragUp trigger=release amplitude=1\n";
+    for (const double phase : {0.0, 1.0, std::numbers::pi, 5.0}) {
+        CAPTURE(phase);
+        CHECK(lowest(phase, kNoise) > 0.97);
+    }
+    CHECK(lowest(std::numbers::pi, "") < 0.2); // as ever where there is none
 }
 
 TEST_CASE("Fretted playback drags only where the library has every fret of the way",
@@ -1592,6 +1762,20 @@ TEST_CASE("SFZ: a library with the whole slide off a note goes on with it", "[au
             CHECK(near(heard.at(490) / heard.at(300), 1.0f));
             CHECK(near(heard.at(560) / heard.at(240), 1.0f)); // the next note ends it
         }
+    }
+
+    // It rings on over a rest; the next stroke on another string (without samples here) ends it.
+    for (const bool struck : {false, true}) {
+        core::Song other = slideSong(5, 7, core::SlideOut::Downwards);
+        auto& beats = other.track(0).staff(0).measure(0).voices[0].beats;
+        if (struck) {
+            beats[1].notes = {other.track(0).staff(0).frettedNote(4, 2)};
+        } else {
+            beats[1].notes.clear();
+        }
+        const auto heard = levels(other, bank);
+        CHECK(near(heard.at(490) / heard.at(300), 1.0f));
+        CHECK(near(heard.at(560) / heard.at(240), struck ? 0.0f : 0.4f));
     }
 
     // As loud as a softer note is, and off one slid into.

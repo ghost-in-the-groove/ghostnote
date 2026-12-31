@@ -954,7 +954,10 @@ writes songs.
 - With `drag_follow`, an SFZ instrument's slide goes on as loud as its string is by then,
   fret after fret. One with slides into a note recorded with the fingers plays them.
 - An SFZ instrument with the finger's own noise on each fret (`DragUp`, `DragDown` with
-  `trigger=release`) slides from note to note on the string that rings, without a break.
+  `trigger=release`) slides to a note struck again on the string that rings, and in a slide
+  to one that is not, each sample goes on in step with the wave of the one before.
+- A slide off a note that an SFZ instrument has in one sample no longer rings on under the next
+  note when that is on another string.
 - An SFZ instrument recorded in stereo is heard in stereo, as a drum kit's drums where
   they stand. One too large for the memory with both sides plays in the middle, as before.
 - An SFZ drum kit can play the drums: choose it in the Soundbank menu, in Settings or

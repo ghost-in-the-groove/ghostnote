@@ -306,7 +306,10 @@ Five targets with different rules:
   the others play plain. A palm mute with part of the palm on (`NoteStrike::palm`)
   plays the open string and the finger that leaves it, damped as their regions say
   with `palm_loss`, `palm_damp` and `palm_damp_freq`, or the mute where none does
-  (ADR-0523). Fretted banks can give a keyswitch the exact
+  (ADR-0523). The same numbers stop a string the palm comes down on as its note ends
+  (`PlayedNote::palmed`: an open one before a rest, with its chord), and a `HandDown`
+  keyswitch (`trigger=release`) is that palm as it lands (ADR-0524). Fretted banks can give a
+  keyswitch the exact
   `sw_label` of `HammerOn`, `PullOff`, `SlideUp` or `SlideDown`. The sampler
   chooses by the direction from the last fret of the same strike, starts the
   sample past its lead-in, so that the note comes on time, and in step with the
@@ -321,10 +324,11 @@ Five targets with different rules:
   their regions name its strokes; a `DragUp` or `DragDown` region with `drag_follow`
   starts as loud as the string is by then (ADR-0473), and where these have the finger's
   noise alone on every fret of the way (`trigger=release`), the note that rings slides
-  by itself under it, whether the next is struck again or not; a slide
+  by itself under it to one struck again, and to one that is not each drag starts in
+  step with the wave of the one before; a slide
   off can add one `SlideOut` sample during the glide, or be a whole sample of
-  `SlideOutUp` or `SlideOutDown`, which starts as loud as the note is and goes
-  on to its own end; and artificial, tapped
+  `SlideOutUp` or `SlideOutDown`, which starts as loud as the note is and rings
+  on past it until the staff's next stroke, or to its own end; and artificial, tapped
   and pinch harmonics can use `Pinch`. A plain attack at velocity 127 can
   use `Accent`. When a directional join has no matching region, joined notes
   try a keyswitch named for legato or the `trigger=legato` regions, and

@@ -296,8 +296,8 @@ TEST_CASE("Samples as played: a guitar has those of what its hands do between no
             {.duration = core::Duration(core::NoteValue::Quarter), .notes = {std::move(made)}});
         return beats.back();
     };
-    // Fret 9 has no noise of the finger: this one drags, and the last goes by itself.
-    add(first, note(5)).notes[0].effects.slideOut = core::SlideOut::Shift;
+    // Not struck again, this one drags; the last goes by itself. Fret 9 has no noise of the finger.
+    add(first, note(5)).notes[0].effects.slideOut = core::SlideOut::Legato;
     add(first, note(9));
     add(first, note(7)).notes[0].effects.slideIn = core::SlideIn::FromBelow;
     add(first, note(9)).notes[0].effects.slideOut = core::SlideOut::Downwards;
@@ -308,7 +308,7 @@ TEST_CASE("Samples as played: a guitar has those of what its hands do between no
     chord.effects.strum = core::Strum::Down;
     add(second, note(5)).notes[0].effects.trill = {.semitones = 2,
                                                    .speed = core::NoteValue::Sixteenth};
-    add(second, note(5)).notes[0].effects.slideOut = core::SlideOut::Legato;
+    add(second, note(5)).notes[0].effects.slideOut = core::SlideOut::Shift;
     add(second, note(8));
 
     const auto whole = folder.open(false);

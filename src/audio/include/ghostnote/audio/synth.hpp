@@ -125,7 +125,8 @@ struct NoteStrike {
     /// Of a pitch change: the whammy bar makes it, which slackens the string.
     bool barred : 1 = false;
     /// Of a palm mute, how much of the palm is on the string, in percent (core::PalmMute,
-    /// ADR-0523); 0 where it does not say, which is all of it.
+    /// ADR-0523); 0 where it does not say, which is all of it. Of a release, over 0 where that
+    /// palm stops the string, and not the finger that leaves it.
     std::uint8_t palm = 0;
 
     /// Where the pedal of the hi-hat struck is (core::HatPedal), -1 when it does not say.
@@ -146,14 +147,15 @@ struct NoteRef {
     constexpr NoteRef(int struckKey, std::uint16_t strikeId = 0) noexcept
         : key(struckKey), id(strikeId) {}
     constexpr NoteRef(const NoteStrike& note) noexcept
-        : key(note.key), id(note.id), leaves(note.leaves), hushed(note.hushed),
-          barred(note.barred) {}
+        : key(note.key), id(note.id), leaves(note.leaves), hushed(note.hushed), barred(note.barred),
+          palmed(note.palm > 0) {}
 
     int key;
     std::uint16_t id;
     std::uint8_t leaves = 0; ///< NoteStrike's, as `hushed`: no part of which note it is
     bool hushed = false;
     bool barred = false;
+    bool palmed = false; ///< of a release: the palm of the picking hand stops it
 
     friend bool operator==(const NoteRef& a, const NoteRef& b) noexcept {
         return a.key == b.key && a.id == b.id;

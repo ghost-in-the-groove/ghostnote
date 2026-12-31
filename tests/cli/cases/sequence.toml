@@ -11,7 +11,7 @@ stdout = '"measures":\[{"measure":0,"start":0,[^}]*},{"measure":1,[^}]*},{"measu
 [[case]]
 name = 'sequence_endings'
 run = 'sequence {corpus}/gp/techniques.gp5'
-stdout = 'played measures: 1 2 3 2 4\n5 measures, 23 notes, 61 events in 13\.950 s'
+stdout = 'played measures: 1 2 3 2 4\n5 measures, 23 notes, 75 events in 13\.950 s'
 
 # Signs and jumps read from Guitar Pro (ADR-0049): D.S. al Coda from a Guitar
 # Pro 5 file, D.S.S. al Double Coda from GPIF.

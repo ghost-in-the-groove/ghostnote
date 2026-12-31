@@ -34,8 +34,30 @@ score writes none, down and up go by turns, or the two fingers when `set_ccN`
 is 3 or more. `amp_random`, `pitch_random` and `offset_random` make two takes
 of a note differ. See [ADR-0493](../../docs/adr/0493-sfz-strokes-and-chance.md).
 
+On a percussion track a stroke plays the key the kit names after it, as
+`label_key91=Rimshot` under `<control>` (the names of `core::drumSound()`), or
+else its General MIDI key. A note on a key General MIDI has no drum for, under 27
+or over 87, plays that key (`PlayedNote::kitKey()`), and `SoundChoice::kit` lists
+the keys of the kit with what `label_key116=High crash: bell` says of each:
+the stroke, and which take of it. The kit's own groups say what a choke or a closed
+hi-hat stops. See
+[ADR-0507](../../docs/adr/0507-stereo-samples-and-sampled-kits.md).
+
+A controller labelled `HiHatPedal`, as `label_cc4=HiHatPedal`, is the hi-hat's
+pedal, 0 up and 127 pressed shut. Each hi-hat plays with it at its own value
+(`PlayedNote::hatPedal`), or at the one its sign stands for, and
+`KitKey::pedal` tells the keys it opens. When the pedal moves while the hat rings
+(`TrackSound::pedal()`), the sample of the opening it comes to takes over from the one that
+rings, no louder than it. See
+[ADR-0508](../../docs/adr/0508-how-far-open-a-hi-hat-is.md) and
+[ADR-0511](../../docs/adr/0511-a-hi-hat-that-moves-while-it-rings.md).
+
 The sequence tells every note its stroke, as written or as the track's playing
-style has it, and whether repeated notes vary (`NoteStrike::varied`, ADR-0495).
+style has it, and whether repeated notes vary (`NoteStrike::varied`, ADR-0495). On a
+track with a human touch the times, the velocities, the ends and the pitch are already
+its player's (`core::Performer`, ADR-0513), and `dueAt()` says from when a start of
+playback has still to strike a note that came early. Where a drummer chose to strike a
+drum goes with the strike as an `Attack`, which a kit with a key for it plays (ADR-0514).
 
 ## FreePats dynamics
 
@@ -197,7 +219,8 @@ Five targets with different rules:
   with; the mix takes each at twice its side's level, so that the track's pan
   balances them and the middle is as loud as a mono sound's (ADR-0207).
   A note goes to its sound as one value, a `NoteStrike`: its key, velocity,
-  touch, string and attack, which the sequence's events, the notes held over a
+  touch, string and attack, and the velocity written where a player strays from
+  it (ADR-0513), which the sequence's events, the notes held over a
   jump and every sound carry whole. `TrackSound` (`track_sound.hpp`) answers
   none of its calls itself, so a sound made of others cannot forget one: a
   sampler or a synthesizer starts from `InstrumentSound`, a sound heard through
@@ -232,26 +255,37 @@ Five targets with different rules:
   that refuses absolute/rooted/drive/UNC paths and NUL bytes, resolves symlinks
   inside the instrument's folder or its immediate parent, and reads only regular
   files within per-file byte limits (16 MiB for SFZ text, 128 MiB for samples);
-  sample paths deduplicate after `lexically_normal()` and canonical resolution
-  within bank-wide sample limits (16384 files, 1 GiB decoded mono floats); WAV
-  and FLAC samples read into memory on every core, each averaged to one channel
-  in place by the task that read it (`WavAudio::intoMono()`), so that loading
-  holds the final samples and only the files in flight, regions picked by
-  key, velocity,
-  controllers, keyswitch and round robin (in turn, or at random with
-  `lorand`/`hirand` from a generator of each sound's own, the same sequence
-  every time), the amplitude envelope, loops (wrapped in O(1) with `std::fmod`
+  sample paths, resolved on every core, deduplicate after `lexically_normal()`
+  and canonical resolution within bank-wide sample limits (16384 files, 1 GiB of
+  samples as they are held); WAV
+  and FLAC samples read into memory on every core, those of two channels that
+  differ kept as two sides (ADR-0507), the others averaged to one in place by
+  the task that read them (`WavAudio::intoMono()`), as are all of a bank that
+  would not fit otherwise; each side held in 16 bits when they lose nothing, as
+  those of a file of 16 bits, or in floats, so that loading
+  holds the final samples and only the files in flight, or, with
+  `LoadLimits::asPlayed`, one for each stroke, and the others with the song that
+  strikes them (`detail::rehearse()`, ADR-0512), regions picked by
+  key, velocity (`NoteStrike::written` when it has one),
+  controllers, keyswitch and round robin (in turn, shuffled on a percussion
+  track, or at random with `lorand`/`hirand` from a generator of each sound's own,
+  the same sequence every time), the amplitude envelope, loops (wrapped in O(1) with `std::fmod`
   and bounded playback step),
   release samples and exclusive groups, 64 voices per track, each note glided
-  on its own.
+  on its own. While only the position and the level of a voice move, as in most
+  of a note, its frames are made four at a time (`steady()`), bit for bit those
+  made one by one.
   An `SfzBank` plays every track it is asked for; `sound_bank_chain.hpp`
   (`stackSoundBanks()`, `openSoundBankChain()`) puts instruments over a base
-  bank, each for every pitched track or only the guitars or the basses
-  (`SfzTracks`; a drum kit for the percussion), by one rule for both the CLI
+  bank, each for every pitched track or only the guitars, the basses or the
+  percussion (`SfzTracks`; a kit read from a bank of recordings always for the
+  percussion), by one rule for both the CLI
   and the app: duplicate paths read once, the last layer that claims a track
   plays it. A program opens them through one `BankLoader` (`bank_loader.hpp`,
-  ADR-0481): each file read once while anyone plays it, a reading no one waits
-  for stopped, all of them within one budget of memory, in which `keep()` holds
+  ADR-0481): each file read once while anyone plays it, the samples of two
+  instruments of one library included (`SharedSamples`, ADR-0509), a reading no
+  one waits for stopped, all of them within one budget of memory, in which
+  `keep()` holds
   those an open song may play again until one asked for needs the room, and
   `held()` tells whose going may make room for one refused. Palm
   mutes, dead notes, harmonics, taps, slaps and pops (`techniqueOf()` a note's
@@ -260,9 +294,14 @@ Five targets with different rules:
   (`techniques()`, ADR-0068); without one the first three are imitated and
   the others play plain. Fretted banks can give a keyswitch the exact
   `sw_label` of `HammerOn`, `PullOff`, `SlideUp` or `SlideDown`. The sampler
-  chooses by the direction from the last fret of the same strike and uses
-  the destination key for release. A slide in can use `SlideIn`, a slide
-  off can add one `SlideOut` sample during the glide, and artificial, tapped
+  chooses by the direction from the last fret of the same strike, starts the
+  sample past its lead-in, so that the note comes on time, and uses the
+  destination key for release. A slide in can use `SlideIn`, or be a whole
+  sample of `SlideInUp` (from below) or `SlideInDown`, whose pitch stays as
+  recorded, in a picked note of 0.16 s or more; a slide
+  off can add one `SlideOut` sample during the glide, or be a whole sample of
+  `SlideOutUp` or `SlideOutDown`, which starts as loud as the note is and goes
+  on to its own end; and artificial, tapped
   and pinch harmonics can use `Pinch`. A plain attack at velocity 127 can
   use `Accent`. When a directional join has no matching region, joined notes
   try a keyswitch named for legato or the `trigger=legato` regions, and

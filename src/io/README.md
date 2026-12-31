@@ -88,8 +88,10 @@ writes them back. Sections (ADR-0062) come from Guitar Pro's markers and
 section marks, MusicXML's rehearsal marks and MIDI markers; both exports write
 them back. Track colours (ADR-0419) come from Guitar Pro 3-8 when two
 tracks' differ (`src/read_colours.hpp`); the native format keeps each track's
-`"colour"`, and its `"playingStyle"` and `"steadyTakes"` when they are not the
-default (ADR-0495). MusicXML's `part-abbreviation` is a track's short name (ADR-0460).
+`"colour"`, and its `"playingStyle"`, `"steadyTakes"` (ADR-0495), `"humanTouch"`
+(ADR-0513) and `"smartArticulations"` (ADR-0514) when they are not the default.
+A `"playingStyle"` of `"drummer"`, which trial builds wrote, reads as `auto` with
+the human touch. MusicXML's `part-abbreviation` is a track's short name (ADR-0460).
 Double barlines (ADR-0103) come from Guitar Pro 3-8 and from
 MusicXML's `light-light` barlines, and MusicXML export writes back those that
 show; the native format keeps a header's `"doubleBar"`. The triplet feel
@@ -143,4 +145,4 @@ Public headers live in `include/ghostnote/io/`, sources in `src/`, tests in
 `tests/io/`.
 ## Percussion (ADR-0458)
 
-Guitar Pro 6 element and variation pairs resolve to strokes. Guitar Pro instrument sets retain the first 255 source entries. Optional native fields `instrument.drumKit`, `note.drumSource` and `note.drumArticulation` keep those identities separate from the pitch. MusicXML writes a drum stroke by its General MIDI key where it has one (`core::drumExchangeKey()`) and its staff place and head from core's row for the stroke, and reads a key back as the stroke it names (`core::drumNoteOfKey()`) or, with no key, the stroke written at the staff position (`core::drumIdAt()`; ADR-0470).
+Guitar Pro 6 element and variation pairs resolve to strokes. Guitar Pro instrument sets retain the first 255 source entries. Optional native fields `instrument.drumKit`, `note.drumSource` and `note.drumArticulation` keep those identities separate from the pitch. `effects.hatPedal`, 0 to 127, is how far open a hi-hat is (ADR-0508), controller 4 in MIDI both ways, and `hatPedalTo` where its pedal goes by the end of the note (ADR-0511). MusicXML writes a drum stroke by its General MIDI key where it has one (`core::drumExchangeKey()`) and its staff place and head from core's row for the stroke, and reads a key back as the stroke it names (`core::drumNoteOfKey()`) or, with no key, the stroke written at the staff position (`core::drumIdAt()`; ADR-0470).

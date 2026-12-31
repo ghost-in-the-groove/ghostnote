@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -37,6 +38,15 @@ enum class SoundReason : std::uint8_t {
 /// "own", "nearest" or "unavailable", as `ghostnote-cli` writes them.
 [[nodiscard]] std::string_view soundReasonName(SoundReason reason) noexcept;
 
+/// A key of a sampled kit, as the kit presents it (ADR-0507).
+struct KitKey {
+    int key = 0;
+    int stroke = 0;     ///< the stroke it is a take of (core::drumSound()); 0 for none known
+    std::string name{}; ///< what the kit says of it besides the stroke: "tip 2"
+    bool pedal = false; ///< a place of the hi-hat, whose pedal opens it (ADR-0508)
+    friend bool operator==(const KitKey&, const KitKey&) = default;
+};
+
 /// Which sound plays an instrument, and why: all that a bank says of it.
 struct SoundChoice {
     /// The sound's name: the timbre's for the built-in synthesizer ("guitar"),
@@ -52,8 +62,14 @@ struct SoundChoice {
     std::optional<DriveKind> drive{};
     /// What it answers to for each technique (ADR-0445).
     core::TrackTechniques techniques{};
+    /// The keys a sampled kit has, for a percussion track; empty for any other
+    /// sound. Of the bank that gives them: valid while it is.
+    std::span<const KitKey> kit{};
     /// Its library's samples that could not be read.
     std::size_t missingSamples = 0;
+    /// Whether a sample may still have to be read as a song plays it
+    /// (LoadLimits::asPlayed): see TrackSound::goLive().
+    bool asPlayed = false;
     /// What makes the sound: two choices with the same sources sound the same,
     /// so that a player keeps a track's sound when its bank changes only for
     /// other tracks (ADR-0120). Compared only while the bank that gave them is

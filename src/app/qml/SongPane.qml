@@ -441,10 +441,11 @@ Rectangle {
                     /// which of them do (ADR-0193).
                     readonly property var lanes: info.mixLane ?? ({})
                     readonly property var changing: ["volume", "pan"].filter(p => lanes[p] !== undefined)
+                    readonly property bool drums: info.kind === "percussion"
                     readonly property bool plucked: (info.playingStyles ?? []).length > 0
                     /// What plays its sound: a library, or the synthesizer.
-                    readonly property var source: root.playback && info.program >= 0
-                        ? sourceWith([root.playback.soundFont, root.playback.guitarSfz, root.playback.bassSfz,
+                    readonly property var source: root.playback && info.kind !== undefined
+                        ? sourceWith([root.playback.soundFont, root.playback.guitarSfz, root.playback.bassSfz, root.playback.drumSfz,
                                       root.playback.loadingSoundFont]) : ({})
 
                     // Asked again when any of the `banks` changes.
@@ -538,11 +539,22 @@ Rectangle {
                     }
 
                     // How it sounds: the General MIDI program it plays
-                    // (ADR-0206); a drum track plays the kit.
+                    // (ADR-0206); a drum track plays the kit, which is named when
+                    // it is a library (ADR-0507).
                     Section {
                         objectName: "trackSoundSection"
                         text: qsTr("Sound")
-                        visible: trackPanel.info.program >= 0
+                        visible: trackPanel.info.program >= 0 || trackPanel.source.takes === true
+
+                        PlainLabel {
+                            objectName: "trackKitSource"
+                            Layout.maximumWidth: Theme.scaled(180)
+                            visible: trackPanel.info.program < 0
+                            text: trackPanel.source.sourceName ?? ""
+                            font.pixelSize: Theme.fontBody
+                            color: Theme.ink
+                            elide: Text.ElideRight
+                        }
                     }
                     RowLayout {
                         Layout.fillWidth: true
@@ -636,6 +648,31 @@ Rectangle {
                                       : qsTr("The same note always sounds the same.")
                         on: trackPanel.info.variedTakes !== false
                         onTurned: on => root.document.setVariedTakes(trackPanel.index, on)
+                    }
+
+                    // Time and force as a person gives them (ADR-0513).
+                    SwitchRow {
+                        objectName: "trackHumanTouch"
+                        Layout.fillWidth: true
+                        visible: trackPanel.info.hasPlayer === true
+                        text: qsTr("Human touch")
+                        explained: on ? qsTr("Time, force and vibrato vary a little, as when a person plays. What the score marks stays.")
+                                      : qsTr("Every note sounds just as it is written.")
+                        on: trackPanel.info.humanTouch === true
+                        onTurned: on => root.document.setHumanTouch(trackPanel.index, on)
+                    }
+
+                    // The articulations the score leaves to the player (ADR-0514).
+                    SwitchRow {
+                        objectName: "trackSmartArticulations"
+                        Layout.fillWidth: true
+                        visible: trackPanel.info.choosesArticulations === true
+                        text: qsTr("Smart articulations")
+                        explained: !on ? qsTr("Only what the score says.")
+                                   : trackPanel.drums ? qsTr("Chooses where each drum is struck, as a drummer does: the hi-hat on its edge on the beat and with the tip between.")
+                                   : qsTr("Shakes the long notes left plain, as a guitarist does.")
+                        on: trackPanel.info.smartArticulations === true
+                        onTurned: on => root.document.setSmartArticulations(trackPanel.index, on)
                     }
 
                     // How its strings are plucked where nothing is written, and

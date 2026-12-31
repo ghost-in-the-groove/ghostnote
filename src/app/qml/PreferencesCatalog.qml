@@ -1434,6 +1434,20 @@ QtObject {
             keywords: "sfz bass samples timbre bajo muestras"
         },
         {
+            prefId: "drumSfz",
+            categoryId: "audio",
+            section: qsTr("Instruments"),
+            title: qsTr("Drum sound"),
+            description: qsTr("A kit for the drums alone."),
+            kind: "pick",
+            scope: "app",
+            choices: [
+                { value: "none", name: qsTr("The general one"), about: qsTr("Drums use the general sound.") },
+                { value: "file", name: qsTr("Choose a file…"), about: qsTr("An instrument of yours (.sfz).") }
+            ],
+            keywords: "sfz drums kit percussion samples timbre batería percusión muestras"
+        },
+        {
             prefId: "autoGp",
             categoryId: "audio",
             section: qsTr("Instruments"),

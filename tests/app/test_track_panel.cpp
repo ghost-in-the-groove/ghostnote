@@ -3,8 +3,11 @@
 // switches change the song shown, and undoing shows them back.
 #include <ghostnote/core/playing_style.hpp>
 
+#include "audio_controller.hpp"
 #include "meter_hub.hpp"
 #include "songs_to_edit.hpp"
+#include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QMetaObject>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -114,10 +117,107 @@ SongPane { onPlayedStrokesRequested: shown => document.playedStrokes = shown })"
     score.undo();
     CHECK(varies->property("on").toBool());
 
+    // A guitar has articulations to choose, whatever plays it (ADR-0514).
+    QQuickItem* smart = item("trackSmartArticulations");
+    CHECK(smart->isVisible());
+    CHECK_FALSE(smart->property("on").toBool());
+    press(smart);
+    CHECK(score.song()->track(0).smartArticulations());
+    CHECK(smart->property("on").toBool());
+    score.undo();
+    REQUIRE(edited.laidOut());
+    CHECK_FALSE(smart->property("on").toBool());
+
     // The eye is the reader's own: it never changes the song.
     press(item("playedStrokesButton"));
     CHECK(score.playedStrokes());
     press(item("playedStrokesButton"));
     CHECK_FALSE(score.playedStrokes());
     CHECK(edited.unchanged());
+}
+
+TEST_CASE("Track panel: a drum track names the kit it plays, and offers its takes",
+          "[app][track-panel]") {
+    ghostnote::app::testing::SongToEdit edited("band.gp");
+    ghostnote::app::ScoreDocument& score = edited.score;
+    score.setTrack(2);
+    ghostnote::app::MeterHub meters;
+    AudioController audio;
+    audio.setDocument(&score);
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.resize(400, 900);
+    QQmlComponent component(&engine);
+    component.setData("import Ghostnote.App\nSongPane {}", QUrl());
+    INFO(component.errorString().toStdString());
+    REQUIRE(component.isReady());
+    const std::unique_ptr<QObject> made(component.createWithInitialProperties(
+        {{QStringLiteral("document"), QVariant::fromValue(&score)},
+         {QStringLiteral("meters"), QVariant::fromValue(&meters)},
+         {QStringLiteral("playback"), QVariant::fromValue(&audio)},
+         {QStringLiteral("tab"), 1},
+         {QStringLiteral("width"), 320.0},
+         {QStringLiteral("height"), 880.0}}));
+    auto* pane = qobject_cast<QQuickItem*>(made.get());
+    REQUIRE(pane != nullptr);
+    pane->setParentItem(window.contentItem());
+    window.show();
+    QCoreApplication::processEvents();
+
+    QQuickItem* kit = itemUnder(pane, QStringLiteral("trackKitSource"));
+    QQuickItem* varies = itemUnder(pane, QStringLiteral("trackVariedTakes"));
+    REQUIRE(kit != nullptr);
+    REQUIRE(varies != nullptr);
+    CHECK_FALSE(kit->isVisible());
+    CHECK_FALSE(varies->isVisible());
+
+    audio.setSfz(QStringLiteral("percussion"), QString::fromUtf8(GHOSTNOTE_TEST_SFZ));
+    QElapsedTimer clock;
+    clock.start();
+    while (audio.loadingSoundFont() && clock.elapsed() < 10000) {
+        QCoreApplication::processEvents();
+    }
+    REQUIRE_FALSE(audio.loadingSoundFont());
+    CHECK(kit->isVisible());
+    CHECK(kit->property("text").toString() == QStringLiteral("test-guitar"));
+    CHECK(varies->isVisible());
+
+    // The player's two switches, each undone in one step (ADR-0513, ADR-0514).
+    QQuickItem* human = itemUnder(pane, QStringLiteral("trackHumanTouch"));
+    QQuickItem* smart = itemUnder(pane, QStringLiteral("trackSmartArticulations"));
+    REQUIRE(human != nullptr);
+    REQUIRE(smart != nullptr);
+    CHECK_FALSE(itemUnder(pane, QStringLiteral("trackStyleSection"))->isVisible());
+    for (QQuickItem* row : {human, smart}) {
+        CHECK(row->isVisible());
+        CHECK_FALSE(row->property("on").toBool());
+        REQUIRE(QMetaObject::invokeMethod(row, "click"));
+        REQUIRE(edited.laidOut());
+        CHECK(row->property("on").toBool());
+        CHECK((row == human ? score.song()->track(2).humanTouch()
+                            : score.song()->track(2).smartArticulations()));
+        score.undo();
+        REQUIRE(edited.laidOut());
+        CHECK_FALSE(row->property("on").toBool());
+    }
+
+    // A piano has no articulations to choose. A pitched track names its own
+    // sound, in its button.
+    score.setTrack(1);
+    CHECK(human->isVisible());
+    CHECK_FALSE(smart->isVisible());
+    CHECK_FALSE(kit->isVisible());
+    // Nobody plays a helicopter.
+    score.setTrackProgram(1, 125);
+    REQUIRE(edited.laidOut());
+    CHECK_FALSE(human->isVisible());
+    score.undo();
+    REQUIRE(edited.laidOut());
+    CHECK(human->isVisible());
+    score.setTrack(2);
+    CHECK(kit->isVisible());
+
+    audio.clearSfz(QStringLiteral("percussion"));
+    CHECK_FALSE(kit->isVisible());
+    CHECK_FALSE(varies->isVisible());
 }

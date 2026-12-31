@@ -5,13 +5,16 @@
 #include <ghostnote/audio/wav_writer.hpp>
 
 #include "../temporary_path.hpp"
+#include "audio_budgets.hpp"
 #include <catch2/catch_test_macros.hpp>
 
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <memory>
 #include <string>
@@ -25,9 +28,12 @@ using ghostnote::audio::BankLoader;
 using ghostnote::audio::fileKey;
 using ghostnote::audio::LoadLimits;
 using ghostnote::audio::OpenedBank;
+using ghostnote::audio::SampleBudget;
 using ghostnote::audio::SfzBank;
+using ghostnote::audio::SharedSamples;
+using ghostnote::audio::detail::openSfzBankBounded;
 
-constexpr std::size_t kSampleBytes = std::size_t{4800} * sizeof(float);
+constexpr std::size_t kSampleBytes = std::size_t{4800} * sizeof(std::int16_t);
 
 struct Folder {
     std::filesystem::path path;
@@ -43,8 +49,8 @@ struct Folder {
     Folder(const Folder&) = delete;
     Folder& operator=(const Folder&) = delete;
 
-    void sample(const std::string& name) const {
-        const std::vector<float> frames(4800, 0.25f);
+    void sample(const std::string& name, std::size_t length = 4800) const {
+        const std::vector<float> frames(length, 0.25f);
         REQUIRE(ghostnote::audio::writeWavPcm16(path / name, frames, {.sampleRate = 48000})
                     .has_value());
     }
@@ -96,11 +102,14 @@ TEST_CASE("Bank loader: an instrument two parts play is read once", "[audio][sfz
         CHECK(loader.openSfz(file).has_value());
     }
     SECTION("asked to forget it, it is read again and what plays stays") {
+        folder.sample("a.wav", 2400); // written again since
         loader.forget(*guitars);
         const auto again = loader.openSfz(file);
         REQUIRE(again.has_value());
         CHECK(*again != *guitars);
-        CHECK(loader.memory().used() == 2 * kSampleBytes);
+        CHECK((*again)->sampleBytes() == kSampleBytes / 2);
+        CHECK((*guitars)->sampleBytes() == kSampleBytes);
+        CHECK(loader.memory().used() == kSampleBytes + kSampleBytes / 2);
 
         // The other part that plays the one before asks anew too: it shares
         // what was read since, and no more is read.
@@ -108,16 +117,27 @@ TEST_CASE("Bank loader: an instrument two parts play is read once", "[audio][sfz
         const auto shared = loader.openSfz(file);
         REQUIRE(shared.has_value());
         CHECK(*shared == *again);
-        CHECK(loader.memory().used() == 2 * kSampleBytes);
+        CHECK(loader.memory().used() == kSampleBytes + kSampleBytes / 2);
         guitars = std::unexpected(std::string());
         basses = std::unexpected(std::string());
-        CHECK(loader.memory().used() == kSampleBytes);
+        CHECK(loader.memory().used() == kSampleBytes / 2);
 
-        // The one read last is forgotten as the first was.
+        // The one read last is forgotten as the first was, and its sample, the
+        // same as it was, is not read again.
         loader.forget(*again);
         const auto third = loader.openSfz(file);
         REQUIRE(third.has_value());
         CHECK(*third != *again);
+        CHECK(loader.memory().used() == kSampleBytes / 2);
+
+        // One written again with the same length is.
+        const auto sample = folder.path / "a.wav";
+        std::filesystem::last_write_time(sample, std::filesystem::last_write_time(sample) +
+                                                     std::chrono::seconds(5));
+        loader.forget(*third);
+        const auto fourth = loader.openSfz(file);
+        REQUIRE(fourth.has_value());
+        CHECK(loader.memory().used() == kSampleBytes);
     }
     SECTION("a file written again is another instrument") {
         const std::string before = fileKey(file);
@@ -228,6 +248,113 @@ TEST_CASE("Bank loader: all the instruments share one budget of memory", "[audio
 
     two = std::unexpected(std::string());
     CHECK(loader.openSfz(more).has_value());
+}
+
+TEST_CASE("Bank loader: without room for both sides a stereo sample is averaged", "[audio][sfz]") {
+    const Folder folder("ghostnote-loader-sides");
+    folder.sample("a.wav");
+    std::vector<float> frames(std::size_t{2} * 4800, 0.25f);
+    for (std::size_t i = 1; i < frames.size(); i += 2) {
+        frames[i] = -0.5f;
+    }
+    REQUIRE(ghostnote::audio::writeWavPcm16(folder.path / "wide.wav", frames,
+                                            {.sampleRate = 48000, .channels = 2})
+                .has_value());
+    const auto wide = folder.instrument("wide", {"wide.wav"});
+    BankLoader loader(2 * kSampleBytes);
+    auto one = loader.openSfz(folder.instrument("one", {"a.wav"}));
+    REQUIRE(one.has_value());
+    auto averaged = loader.openSfz(wide);
+    REQUIRE(averaged.has_value());
+    CHECK((*averaged)->sampleBytes() == kSampleBytes);
+
+    // What is only kept goes before a side does.
+    averaged = std::unexpected(std::string());
+    const int song = 0;
+    loader.keep(&song, {*one});
+    one = std::unexpected(std::string());
+    const auto both = loader.openSfz(wide);
+    REQUIRE(both.has_value());
+    CHECK((*both)->sampleBytes() == 2 * kSampleBytes);
+}
+
+TEST_CASE("Bank loader: a sample several instruments play is in memory once", "[audio][sfz]") {
+    const Folder folder("ghostnote-loader-samples");
+    for (const char* name : {"a.wav", "b.wav", "c.wav"}) {
+        folder.sample(name);
+    }
+    const auto pick = folder.instrument("pick", {"a.wav", "b.wav"});
+    const auto fingers = folder.instrument("fingers", {"./b.wav", "a.wav"});
+    BankLoader loader(2 * kSampleBytes);
+    auto first = loader.openSfz(pick);
+    REQUIRE(first.has_value());
+
+    // There is no room for a sample more, and it needs none.
+    auto second = loader.openSfz(fingers);
+    REQUIRE(second.has_value());
+    CHECK(*second != *first);
+    CHECK(loader.memory().used() == 2 * kSampleBytes);
+    for (const auto& bank : {*first, *second}) {
+        CHECK(bank->sampleCount() == 2);
+        CHECK(bank->sampleBytes() == 2 * kSampleBytes); // what it would take alone
+    }
+
+    SECTION("it stays while one of them plays it") {
+        first = std::unexpected(std::string());
+        CHECK(loader.memory().used() == 2 * kSampleBytes);
+        second = std::unexpected(std::string());
+        CHECK(loader.memory().used() == 0);
+    }
+    SECTION("one that does not fit beside it gives back only its own") {
+        CHECK_FALSE(loader.openSfz(folder.instrument("more", {"a.wav", "c.wav"})).has_value());
+        CHECK(loader.memory().used() == 2 * kSampleBytes);
+        second = std::unexpected(std::string());
+        CHECK(loader.memory().used() == 2 * kSampleBytes);
+    }
+    SECTION("the limit of each instrument counts it whole") {
+        const LoadLimits limits{.memory = std::make_shared<SampleBudget>(4 * kSampleBytes),
+                                .samples = std::make_shared<SharedSamples>()};
+        const auto small = folder.instrument("small", {"a.wav"});
+        const auto open = [&](const std::filesystem::path& file) {
+            return openSfzBankBounded(file, {.maxBytes = kSampleBytes}, limits);
+        };
+        const auto fits = open(small);
+        REQUIRE(fits.has_value());
+        const auto over = open(pick);
+        REQUIRE_FALSE(over.has_value());
+        CHECK(over.error().contains("byte sample limit"));
+        CHECK(limits.memory->used() == kSampleBytes);
+    }
+}
+
+TEST_CASE("Bank loader: instruments read at the same time share their samples", "[audio][sfz]") {
+    const Folder folder("ghostnote-loader-samples-together");
+    std::vector<std::string> names;
+    for (int i = 0; i < 24; ++i) {
+        folder.sample(names.emplace_back(std::format("{}.wav", i)));
+    }
+    std::vector<std::filesystem::path> files;
+    for (int i = 0; i < 4; ++i) {
+        files.push_back(folder.instrument(std::format("instrument-{}", i), names));
+    }
+    // Room for each sample once: any counted twice would leave one out.
+    BankLoader loader(names.size() * kSampleBytes);
+    for (int round = 0; round < 10; ++round) {
+        std::vector<OpenedBank> opened(files.size());
+        std::vector<std::thread> threads;
+        for (std::size_t i = 0; i < files.size(); ++i) {
+            threads.emplace_back([&, i] { opened[i] = loader.openSfz(files[i]); });
+        }
+        for (std::thread& thread : threads) {
+            thread.join();
+        }
+        for (const OpenedBank& bank : opened) {
+            CHECK(bank.has_value());
+        }
+        CHECK(loader.memory().used() == names.size() * kSampleBytes);
+        opened.clear();
+        CHECK(loader.memory().used() == 0);
+    }
 }
 
 TEST_CASE("Bank loader: what is kept for a song is not read again when the song comes back",

@@ -62,8 +62,8 @@ struct Context {
 /// The SMuFL metadata of the music font shipped next to ghostnote-cli.
 [[nodiscard]] std::filesystem::path defaultFontMetadata();
 
-/// The values of --sfz, each "[pitched=|guitars=|basses=]FILE", as the layers
-/// to stack; what is wrong with one otherwise.
+/// The values of --sfz, each "[pitched=|guitars=|basses=|percussion=]FILE", as
+/// the layers to stack; what is wrong with one otherwise.
 [[nodiscard]] std::expected<std::vector<audio::SfzLayerSpec>, std::string>
 sfzLayers(const std::vector<std::string>& values);
 

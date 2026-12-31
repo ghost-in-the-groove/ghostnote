@@ -107,6 +107,12 @@ void writeTracks(JsonWriter& json, const core::Song& song) {
         if (!track.variedTakes()) {
             json.field("variedTakes", false); // ADR-0495
         }
+        if (track.humanTouch()) {
+            json.field("humanTouch", true); // ADR-0513
+        }
+        if (track.smartArticulations()) {
+            json.field("smartArticulations", true); // ADR-0514
+        }
         json.key("tuning");
         if (first.tuning()) {
             json.string(first.tuning()->toString());

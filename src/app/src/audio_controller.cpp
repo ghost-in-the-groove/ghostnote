@@ -21,6 +21,7 @@
 #include <ghostnote/core/heard_effects.hpp>
 #include <ghostnote/core/midi.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/song_with_rig.hpp>
 #include <ghostnote/core/song_without_effects.hpp>
 #include <ghostnote/core/tuning.hpp>
@@ -954,6 +955,12 @@ void AudioController::publishSequence(
         emit positionChanged();
     }
     player_->updateMix(*document_->song());
+    // Reading what the song now strikes may have found samples it cannot read.
+    if (const auto kit = drums_.sampled.lock(); kit && kit->unreadSamples() > drums_.unread) {
+        drums_.unread = kit->unreadSamples();
+        setErrorMessage(tr("%n sample(s) of the SFZ instrument could not be read", "",
+                           static_cast<int>(drums_.unread)));
+    }
     const bool effectsTaken = takeEffects(*player_, true);
     if (activeRecordingStream_ && recordingController_) {
         if (!player_->hasRecording()) {
@@ -1484,14 +1491,14 @@ std::optional<Passage> listenPassage(const ghostnote::audio::Sequence& sequence,
         return std::nullopt;
     }
     Passage passage{.from = span->first, .to = span->second, .notes = false, .last = last};
-    const auto events = sequence.trackEvents(track);
-    auto at =
-        std::ranges::lower_bound(events, passage.from, {}, &ghostnote::audio::NoteEvent::time);
-    for (; at != events.end() && at->time < passage.to; ++at) {
-        if (at->kind == ghostnote::audio::EventKind::NoteOn) {
-            passage.notes = true;
-            break;
-        }
+    // By where they are due: a hand may strike the first of them before its bar line.
+    const auto& notes = sequence.notes();
+    for (std::size_t i = 0; i < notes.size() && notes[i].start < passage.to && !passage.notes;
+         ++i) {
+        const auto& note = notes[i];
+        const double due = std::max(note.start, sequence.dueAt(i));
+        passage.notes =
+            note.track == track && note.struck && due >= passage.from && due < passage.to;
     }
     return passage;
 }
@@ -1910,6 +1917,7 @@ namespace {
 const QString kSoundFontKey = QStringLiteral("audio/soundFont");
 const QString kGuitarSfzKey = QStringLiteral("audio/guitarSfz");
 const QString kBassSfzKey = QStringLiteral("audio/bassSfz");
+const QString kDrumSfzKey = QStringLiteral("audio/drumSfz");
 const QString kOutputTypeKey = QStringLiteral("audio/outputDeviceType");
 const QString kOutputNameKey = QStringLiteral("audio/outputDeviceName");
 const QString kBufferKey = QStringLiteral("audio/bufferFrames");
@@ -1947,9 +1955,13 @@ QString AudioController::bassSfzName() const {
     return baseName(basses_.file);
 }
 
+QString AudioController::drumSfzName() const {
+    return baseName(drums_.file);
+}
+
 void AudioController::tellLoading() {
     const bool loading = soundFont_.opening.busy() || guitars_.opening.busy() ||
-                         basses_.opening.busy() || gpLane_.busy();
+                         basses_.opening.busy() || drums_.opening.busy() || gpLane_.busy();
     if (loading_ != loading) {
         loading_ = loading;
         emit loadingSoundFontChanged();
@@ -1999,18 +2011,20 @@ void AudioController::openSoundPart(SoundPart<Bank>& part, const QString& file) 
         played = part.sampled;
     }
     part.opening.request(
-        [path, played, loader = loader_](const ghostnote::audio::StopFlag& stop) ->
-        typename SoundPart<Bank>::Opened {
+        // A kit reads the samples each song plays with it (ADR-0512).
+        [path, played, loader = loader_, asPlayed = static_cast<const void*>(&part) == &drums_](
+            const ghostnote::audio::StopFlag& stop) -> typename SoundPart<Bank>::Opened {
             const std::filesystem::path local = QFileInfo(path).filesystemFilePath();
             loader->forget(played);
             if constexpr (std::is_same_v<Bank, ghostnote::audio::SoundBank>) {
+                static_cast<void>(asPlayed); // a SoundFont is read whole
                 auto opened = openSoundFontPart(local, *loader, stop);
                 // The first font tried is the one a start restores, stamped
                 // here, where it is ready, not when the interface hears of it.
                 ghostnote::app::stampStart(ghostnote::app::StartPoint::SoundRestored);
                 return opened;
             } else {
-                return ghostnote::audio::openSampleBank(local, *loader, stop)
+                return ghostnote::audio::openSampleBank(local, *loader, stop, asPlayed)
                     .transform([](const auto& bank) {
                         return ghostnote::app::OpenedSound<Bank>{.bank = bank, .sampled = bank};
                     });
@@ -2031,6 +2045,9 @@ void AudioController::openSoundPart(SoundPart<Bank>& part, const QString& file) 
             }
             setErrorMessage(message);
             part.sampled = opened->sampled;
+            if constexpr (std::is_same_v<Bank, ghostnote::audio::SfzBank>) {
+                part.unread = opened->bank->unreadSamples();
+            }
             useSoundPart(part, opened->bank, path);
         },
         [failed](const std::exception_ptr& failure) {
@@ -2048,6 +2065,9 @@ AudioController::SfzPart* AudioController::sfzPart(const QString& tracks) {
     }
     if (tracks == QStringLiteral("basses")) {
         return &basses_;
+    }
+    if (tracks == QStringLiteral("percussion")) {
+        return &drums_;
     }
     return nullptr;
 }
@@ -2069,12 +2089,17 @@ void AudioController::useBuiltinSound() {
     setAutoGp(false);
     const auto clear = [this](auto& part) {
         part.opening.drop(); // a sound still opening is no longer wanted
-        setSoundPart(part, nullptr, {});
+        return setSoundPart(part, nullptr, {});
     };
-    clear(soundFont_);
-    clear(guitars_);
-    clear(basses_);
-    useSoundBank(); // once, for the three parts
+    const bool font = clear(soundFont_);
+    const int sfz = clear(guitars_) + clear(basses_) + clear(drums_);
+    useSoundBank(); // once, for all the parts
+    if (font) {
+        emit soundFontChanged();
+    }
+    if (sfz > 0) {
+        emit sfzChanged();
+    }
 }
 
 void AudioController::setSoundBank(std::shared_ptr<const ghostnote::audio::SoundBank> bank) {
@@ -2228,6 +2253,9 @@ void AudioController::restoreSound() {
     }
     if (const QString file = saved(kBassSfzKey); !file.isEmpty()) {
         setSfz(QStringLiteral("basses"), file);
+    }
+    if (const QString file = saved(kDrumSfzKey); !file.isEmpty()) {
+        setSfz(QStringLiteral("percussion"), file);
     }
     // Not looked for now: a device that is gone says so on the first play.
     setOutputDevice(settings.value(kOutputTypeKey).toString(),
@@ -2383,55 +2411,76 @@ template <typename Bank>
 void AudioController::useSoundPart(SoundPart<Bank>& part,
                                    std::type_identity_t<std::shared_ptr<const Bank>> bank,
                                    const QString& file) {
-    setSoundPart(part, std::move(bank), file);
+    const bool changed = setSoundPart(part, std::move(bank), file);
     if (autoGp_) {
         refreshGpSounds();
     }
     useSoundBank();
-}
-
-// `part` is `bank`, from `file`, which is remembered when rememberSound is
-// on; useSoundBank() makes the tracks play through it.
-template <typename Bank>
-void AudioController::setSoundPart(SoundPart<Bank>& part,
-                                   std::type_identity_t<std::shared_ptr<const Bank>> bank,
-                                   const QString& file) {
-    constexpr bool font = std::is_same_v<Bank, ghostnote::audio::SoundBank>;
-    part.bank = std::move(bank);
-    if (part.file != file) {
-        part.file = file;
-        if constexpr (font) {
+    // Told once the tracks play it: who hears asks what each track plays.
+    if (changed) {
+        if constexpr (std::is_same_v<Bank, ghostnote::audio::SoundBank>) {
             emit soundFontChanged();
         } else {
             emit sfzChanged();
         }
     }
+}
+
+// `part` is `bank`, from `file`, which is remembered when rememberSound is
+// on; useSoundBank() makes the tracks play through it. Whether the file is
+// another one, which is to be told after that.
+template <typename Bank>
+bool AudioController::setSoundPart(SoundPart<Bank>& part,
+                                   std::type_identity_t<std::shared_ptr<const Bank>> bank,
+                                   const QString& file) {
+    constexpr bool font = std::is_same_v<Bank, ghostnote::audio::SoundBank>;
+    part.bank = std::move(bank);
+    const bool changed = part.file != file;
+    part.file = file;
     if (rememberSound_) {
         if constexpr (font) {
             QSettings().setValue(kSoundFontKey, file);
         } else {
-            QSettings().setValue(&part == &guitars_ ? kGuitarSfzKey : kBassSfzKey, file);
+            QSettings().setValue(&part == &guitars_  ? kGuitarSfzKey
+                                 : &part == &basses_ ? kBassSfzKey
+                                                     : kDrumSfzKey,
+                                 file);
         }
     }
+    return changed;
 }
 
-// The SoundFont's bank with the guitars' and the basses' instruments over it;
-// null when none is chosen.
+// The SoundFont's bank with the guitars', the basses' and the drums'
+// instruments over it; null when none is chosen.
 std::shared_ptr<const ghostnote::audio::SoundBank> AudioController::chosenBank() const {
     using ghostnote::audio::SfzLayer;
     using ghostnote::audio::SfzTracks;
     const SfzLayer layers[] = {{basses_.bank, SfzTracks::Basses},
-                               {guitars_.bank, SfzTracks::Guitars}};
+                               {guitars_.bank, SfzTracks::Guitars},
+                               {drums_.bank, SfzTracks::Percussion}};
     return ghostnote::audio::stackSoundBanks(soundFont_.bank, layers);
 }
 
 // The tracks play through the SoundFont, or the built-in synthesizer, and
-// the guitars and basses through their SFZ instruments, from now on, playing
-// or not, at the same place: the player makes again, as it loads the
+// the guitars, basses and drums through their SFZ instruments, from now on,
+// playing or not, at the same place: the player makes again, as it loads the
 // sequence, the sounds of the tracks whose part changed. The instruments
 // share their samples with the banks they had.
 void AudioController::useSoundBank() {
     bank_ = ghostnote::audio::levelledBank(gpBank_ ? gpBank_ : chosenBank());
+    QVariantList keys;
+    const ghostnote::audio::SoundChoice drums =
+        bank_->choose({.kind = ghostnote::core::InstrumentKind::Percussion});
+    for (const ghostnote::audio::KitKey& key : drums.kit) {
+        keys.append(QVariantMap{{QStringLiteral("key"), key.key},
+                                {QStringLiteral("stroke"), key.stroke},
+                                {QStringLiteral("name"), QString::fromStdString(key.name)},
+                                {QStringLiteral("pedal"), key.pedal}});
+    }
+    if (keys != drumKeys_) {
+        drumKeys_ = std::move(keys);
+        emit drumKeysChanged();
+    }
     if (player_) {
         player_->setSoundBank(bank_);
         if (document_ && document_->song() && document_->sequence()) {
@@ -2453,7 +2502,7 @@ void AudioController::playTestTone(double frequencyHz, double seconds) {
     }
 }
 
-void AudioController::auditionDrum(int id) {
+void AudioController::auditionDrum(int id, bool ofKit) {
     if (playingSong_ || id < 0 || id > 127 || !document_ || !document_->editedSong()) {
         return;
     }
@@ -2464,6 +2513,13 @@ void AudioController::auditionDrum(int id) {
     }
     const auto& instrument = song.track(track).instrument();
     if (instrument.kind != ghostnote::core::InstrumentKind::Percussion) {
+        return;
+    }
+    if (!soundBank()->choose(instrument).kit.empty()) {
+        // As the kit plays it.
+        playPhrase(
+            ghostnote::app::drumPhrase(song.track(track), ofKit ? ghostnote::core::drumNoteOfKey(id)
+                                                                : ghostnote::core::drumNote(id)));
         return;
     }
     const bool brushes = instrument.kit && instrument.kit->brushes;

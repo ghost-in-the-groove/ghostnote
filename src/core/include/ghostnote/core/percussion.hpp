@@ -10,6 +10,7 @@ namespace ghostnote::core {
 
 struct Instrument;
 struct Note;
+struct HatPedal;
 class Track;
 
 enum class DrumGroup : std::uint8_t {
@@ -83,6 +84,47 @@ struct DrumSound {
 [[nodiscard]] DrumSound drumSound(int id) noexcept;
 /// Whether `id` has a row of its own (else it is "Unmapped").
 [[nodiscard]] bool drumKnown(int id) noexcept;
+/// The stroke `drumSound()` names `name`; 0 when there is none.
+[[nodiscard]] int drumNamed(std::string_view name) noexcept;
+/// Whether `key` is outside General MIDI's percussion (27 to 87), where each kit has what it
+/// likes: a drum note of that pitch is that key of its kit (ADR-0507), and its articulation, if
+/// any, how it is written and what plays it on a kit without the key.
+[[nodiscard]] constexpr bool drumKitKey(int key) noexcept {
+    return key < 27 || key > 87;
+}
+/// Whether the pedal opens and closes stroke `id`: a hi-hat struck with a stick, closed (42),
+/// half-open (92) or open (46).
+[[nodiscard]] constexpr bool drumOnPedal(int id) noexcept {
+    return id == 42 || id == 92 || id == 46;
+}
+/// Where the pedal (HatPedal) is under a hi-hat that says no more than its stroke.
+[[nodiscard]] constexpr int hatPedalOf(int stroke) noexcept {
+    return stroke == 42 ? 96 : stroke == 92 ? 48 : 32;
+}
+/// From where on the pedal the score writes a hi-hat closed, and half-open. Some electronic
+/// kits go no further than 90 with the pedal down.
+inline constexpr int kHatClosed = 88;
+inline constexpr int kHatHalfOpen = 44;
+/// The stroke a hi-hat struck with its pedal at `pedal` is written as.
+[[nodiscard]] constexpr int hatStrokeAt(int pedal) noexcept {
+    return pedal >= kHatClosed ? 42 : pedal >= kHatHalfOpen ? 92 : 46;
+}
+/// Where the pedal is under `note`, as it says or as its stroke puts it; -1 when it is no
+/// hi-hat struck with a stick.
+[[nodiscard]] int hatPedalOf(const Note& note) noexcept;
+/// Puts the pedal of the hi-hat `note` at `pedal` (ADR-0508). Its stroke follows, and its pitch
+/// stays: the place of the hat it is struck on (42 the tip, 46 the edge, any key of the kit's
+/// own). Without a value it is the plain note of its stroke again. Nothing for any other drum.
+void setHatPedal(Note& note, HatPedal pedal);
+/// Whether a hi-hat of `track`, a drum track, says where its pedal is.
+[[nodiscard]] bool tellsHatPedal(const Track& track);
+/// The stroke each key of a kit is written as; 0 for a key that is only itself, `kDrumByPedal`
+/// for a place of the hi-hat, whose pedal says the stroke.
+using DrumKeys = std::array<std::uint8_t, 128>;
+inline constexpr std::uint8_t kDrumByPedal = 128;
+/// Strikes `note` on another key of its kit, written as `stroke` there (DrumKeys). From one place
+/// of the hi-hat to another it keeps how far open it is; elsewhere it forgets it.
+void strikeDrumKey(Note& note, int key, int stroke);
 /// The note of stroke `id`: the key it sounds as its pitch and, when that key alone does not say
 /// the stroke (a rimshot sounds key 40, a shaker key 70), `id` as its articulation. Every
 /// reader and every entry makes a drum note this way, so one stroke is one note whichever file

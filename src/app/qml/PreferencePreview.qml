@@ -114,6 +114,7 @@ Loader {
             soundFont: route,
             guitarSfz: route,
             bassSfz: route,
+            drumSfz: route,
             autoGp: route,
             soundLibraries: libraries,
             audioFormat: formats,
@@ -2508,13 +2509,16 @@ Loader {
             }
             readonly property string general: nameOf("soundFont")
             readonly property string matched: root.look.now("autoGp") ? qsTr("Guitar Pro's sound") : ""
+            function ownOf(prefId: string): string {
+                return root.look.now(prefId) === "none" ? general : nameOf(prefId);
+            }
             function soundOf(prefId: string): string {
-                return matched || (root.look.now(prefId) === "none" ? general : nameOf(prefId));
+                return matched || ownOf(prefId);
             }
 
             Repeater {
                 model: [[root.tracks[0], heard.soundOf("guitarSfz")], [root.tracks[1], heard.soundOf("bassSfz")],
-                        [[qsTr("Piano"), "#b58be8"], heard.matched || heard.general], [root.tracks[2], heard.general]]
+                        [[qsTr("Piano"), "#b58be8"], heard.matched || heard.general], [root.tracks[2], heard.ownOf("drumSfz")]]
                 Item {
                     id: heardTrack
 

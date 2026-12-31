@@ -48,7 +48,8 @@ NoteEffects fullNote() {
             .ornament = Ornament::Turn,
             .fingering = Finger::Ring,
             .pluck = Finger::Thumb,
-            .sticking = Sticking::Left};
+            .sticking = Sticking::Left,
+            .hatPedal = {90}};
 }
 
 BeatEffects fullEffects() {

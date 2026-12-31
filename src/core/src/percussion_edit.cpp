@@ -112,6 +112,7 @@ std::unique_ptr<Command> assignDrumSource(const Song& song, std::size_t track, s
                 if (n.drumSource == source) {
                     n.drumArticulation =
                         static_cast<std::uint8_t>(id == n.pitch.midiNumber() ? 0 : id);
+                    n.effects.hatPedal = {};
                 }
             });
             commands.push_back(std::make_unique<ReplaceMeasure>(track, s, m, std::move(after)));

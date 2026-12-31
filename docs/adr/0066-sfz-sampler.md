@@ -78,7 +78,8 @@ dependency or guard rule.
 - Ghostnote owns a sampler: a feature a library needs and the sampler lacks is
   ours to add, test first, as the voice and envelope tests do now.
 - Samples are held whole in memory as floats: a 500 MB library of 24-bit
-  stereo WAV takes about 330 MB. Streaming from disk, FLAC and Ogg samples
+  stereo WAV takes about 330 MB (since 2026-12-29 those that 16 bits hold
+  exactly take half, ADR-0473). Streaming from disk, FLAC and Ogg samples
   and a choice of SFZ in the app are later tasks.
 - Controllers are fixed at their `set_ccN` values; the score does not drive
   them yet (techniques could map to keyswitches and controllers per library).

@@ -388,6 +388,21 @@ TEST_CASE("Room is written in staff spaces and checked as it is read", "[io][nat
     CHECK(error(R"("wide")").starts_with(path));
 }
 
+TEST_CASE("The drummer style of trial builds reads as the human touch", "[io][native]") {
+    core::Song song;
+    song.addTrack(preset("drum-kit"));
+    song.appendMeasures(1);
+    song.track(0).setHumanTouch(true);
+    std::string json = songToJson(song);
+    const std::string_view written = R"("humanTouch":true)";
+    const auto at = json.find(written);
+    REQUIRE(at != std::string::npos);
+    json.replace(at, written.size(), R"("playingStyle":"drummer")");
+    const auto loaded = songFromJson(json);
+    REQUIRE(loaded.has_value());
+    CHECK(*loaded == song);
+}
+
 TEST_CASE("Unknown keys are ignored for forward compatibility", "[io][native]") {
     const auto loaded = songFromJson(
         R"({"format":"ghostnote","formatVersion":1,"futureFeature":{"x":1},"info":{"title":"T","mood":"calm"}})");

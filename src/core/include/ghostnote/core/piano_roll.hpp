@@ -8,6 +8,7 @@
 #include <ghostnote/core/edit_names.hpp>
 #include <ghostnote/core/entry.hpp>
 #include <ghostnote/core/fraction.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/refusal.hpp>
 #include <ghostnote/core/song.hpp>
 
@@ -62,10 +63,12 @@ struct RollPlace {
 /// sounded beat's chord when landing at its exact start and duration. Refuses
 /// cleanly when `midiKey` is outside MIDI `0..127`, when landing inside an
 /// incompatible sounded beat, or when no reachable free string can play it on a
-/// fretted staff.
+/// fretted staff. `stroke` is how a drum on that key of its kit is written
+/// (DrumKeys); 0 for the key itself.
 [[nodiscard]] Entry addRollNote(const Song& song, const RollPlace& place, int midiKey,
                                 Duration duration,
-                                std::optional<int> preferredString = std::nullopt);
+                                std::optional<int> preferredString = std::nullopt,
+                                std::uint8_t stroke = 0);
 
 /// A note after an edit of several: where it is, the string or drum lane it is
 /// on, as Caret::string counts them, and the key it is written with.
@@ -189,9 +192,11 @@ struct NoteClip {
 /// all the notes or none: refused Occupied when another note is on it,
 /// OffTheNeck when it does not play the pitch, NoString when there is none and
 /// NeedsStrings on a staff without them. With 0 `semitones` a natural harmonic
-/// keeps the key it sounds, as shiftNoteString() does.
+/// keeps the key it sounds, as shiftNoteString() does. A drum that goes to
+/// another key is written as `strokes` says of it.
 [[nodiscard]] NoteGroupEdit moveNotesAcross(const Song& song, std::span<const RollNoteRef> notes,
-                                            const Fraction& by, int semitones, int strings);
+                                            const Fraction& by, int semitones, int strings,
+                                            const DrumKeys& strokes = {});
 
 /// removeNotes() of one note. Throws std::out_of_range for a measure or voice
 /// the song has not.
@@ -237,6 +242,13 @@ setRollNoteVelocities(const Song& song, std::span<const std::pair<RollNoteRef, N
 [[nodiscard]] Entry setRollNoteTimings(const Song& song,
                                        std::span<const std::pair<RollNoteRef, NoteTiming>> notes,
                                        std::string_view name = edit_names::kChangeNoteTiming);
+
+/// Puts the hi-hat's pedal under each note (ADR-0508), its stroke with it
+/// (setHatPedal()), by the rules of setRollNoteVelocities(). A note that is no
+/// hi-hat struck with a stick is passed over.
+[[nodiscard]] Entry setRollHatPedals(const Song& song,
+                                     std::span<const std::pair<RollNoteRef, HatPedal>> notes,
+                                     std::string_view name = edit_names::kChangeHatPedal);
 
 /// Sets the per-note velocity of the note at `ref` (and any tied chain it
 /// belongs to) to `velocity` in one undo step ("Change note velocity",

@@ -69,7 +69,7 @@ TEST_CASE("Playing style: the instrument says the usual one and those it is play
     CHECK(usual("mandolin") == PlayingStyle::Pick);
     CHECK(usual("midi-34") == PlayingStyle::Pick);
     CHECK(usual("midi-36") == PlayingStyle::Slap);
-    for (const std::string_view none : {"piano", "violin", "drum-kit", "flute"}) {
+    for (const std::string_view none : {"piano", "violin", "flute", "drum-kit"}) {
         CAPTURE(none);
         CHECK(playingStyles(trackOf(none)).empty());
         CHECK(usual(none) == PlayingStyle::Auto);

@@ -611,6 +611,7 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
             } else {
                 std::unique_ptr<TrackSound> sound = detail::layeredSoundFor(
                     *bank, instrument, programs, sampleRate, driven, layers);
+                sound->goLive();
                 auto* layered = dynamic_cast<detail::LayeredSound*>(sound.get());
                 kept[t] = {.instrument = instrument,
                            .sound = std::move(sound),
@@ -678,6 +679,13 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
         });
     for (const detail::EngineTrack& engine : made.tracks) {
         if (!engine.metronome) {
+            // The samples of what is new come with it, never as it plays.
+            if (const Player::KeptSound& plays = kept[engine.index];
+                detail::readAsPlayed(*bank, plays.instrument, plays.programs)) {
+                detail::rehearse(*detail::layeredSoundFor(*bank, plays.instrument, plays.programs,
+                                                          sampleRate, plays.driven, plays.layers),
+                                 engine.events);
+            }
             kept[engine.index].rigs.clear();
             if (engine.rigs) {
                 const std::span<const detail::PlayedRig> rigs = engine.rigs->rigs();

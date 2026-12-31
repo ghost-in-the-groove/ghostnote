@@ -36,7 +36,11 @@ counted them together. Sampled libraries (ADR-0473) are larger and more.
 - An instrument chosen again by hand is read again (`forget()`): its samples or
   the files it includes may have changed while the `.sfz` file did not. Only the
   reading the part plays is forgotten: when another part has had the file read
-  again since, both share that one.
+  again since, both share that one. (Amended 2026-12-29: a sample whose size and
+  time are the same is not read again. Instruments share the samples they both
+  play: those count once in the budget, and go back to it with the last of them,
+  so that one takes the place of another of its library with no more room,
+  ADR-0509.)
 - Samples missing from an instrument travel with the answer of which sound plays
   a track (`SoundChoice::missingSamples`), for the app and the CLI alike.
 

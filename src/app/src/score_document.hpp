@@ -804,6 +804,15 @@ public:
     /// Whether a track's repeated notes vary, its row's "variedTakes", as one
     /// undo step ("Change repeated notes").
     Q_INVOKABLE void setVariedTakes(int track, bool varied);
+    /// Whether a track is played as a person plays it, its row's "humanTouch",
+    /// as one undo step ("Change human touch"). Its row's "hasPlayer" says
+    /// whether a person plays its instrument.
+    Q_INVOKABLE void setHumanTouch(int track, bool on);
+    /// Whether the player chooses the articulations the score leaves open, its
+    /// row's "smartArticulations", as one undo step ("Change smart
+    /// articulations"). Its row's "choosesArticulations" says whether there are
+    /// any to choose.
+    Q_INVOKABLE void setSmartArticulations(int track, bool on);
     /// Gives a track `colour`, one undo step; an invalid colour changes nothing.
     Q_INVOKABLE void setTrackColour(int track, const QColor& colour);
     [[nodiscard]] QList<QColor> trackColours() const;
@@ -1261,7 +1270,7 @@ public:
     [[nodiscard]] core::Duration rollLastDuration() const noexcept { return rollLastDuration_; }
     Q_INVOKABLE void addRollNoteAt(int track, int staff, int measure, int voice, int offsetNum,
                                    int offsetDen, int midiKey, int gridDenominator = 0,
-                                   int string = 0);
+                                   int string = 0, int stroke = 0);
     /// How long addRollNoteAt() makes a note on a grid of `gridDenominator`: the
     /// last length used without one, and a triplet of eighths or sixteenths on
     /// a grid of 12 or 24.
@@ -1277,7 +1286,8 @@ public:
     void playAcross(const core::RollNoteRef& ref, int strings);
     Q_INVOKABLE void moveRollNote(int track, int staff, int measure, int voice, int beat,
                                   int noteIndex, int toMeasure, int toOffsetNum, int toOffsetDen,
-                                  int toMidiKey, int strings = 0);
+                                  int toMidiKey, int strings = 0,
+                                  const ghostnote::core::DrumKeys& strokes = {});
     Q_INVOKABLE void resizeRollNote(int track, int staff, int measure, int voice, int beat,
                                     int noteIndex, int lengthNum, int lengthDen);
     Q_INVOKABLE void removeRollSelection();
@@ -1293,6 +1303,17 @@ public:
     Q_INVOKABLE void offsetSelectedVelocities(int delta);
     void applyRollVelocities(std::span<const std::pair<core::RollNoteRef, int>> updates,
                              const QString& editName);
+    /// How far open each hi-hat is struck (ADR-0508), from 1, shut, to 127
+    /// (hatOpeningFrom()); below 0, as its stroke has it.
+    void setRollHatOpenings(std::span<const std::pair<core::RollNoteRef, int>> updates,
+                            bool sayRefusal = false);
+    /// The hi-hat `ref` opened to `opening`, and those edited with it by as much.
+    void moveHatOpening(const core::RollNoteRef& ref, int opening);
+    /// The pedal of `ref`, and of the hi-hats chosen with it, goes to `pedal`
+    /// while they ring (ADR-0511); below 0, it stays.
+    void moveHatWhileItRings(const core::RollNoteRef& ref, int pedal);
+    /// The hi-hats chosen, or the caret's, opened `by` more or less.
+    void nudgeHatOpenings(int by);
     /// applyRollVelocities() of a line drawn over notes, given as they play,
     /// that goes up by `rise`: the score gets its hairpin in the same undo
     /// step, or loses those there when the line is level (ADR-0487).

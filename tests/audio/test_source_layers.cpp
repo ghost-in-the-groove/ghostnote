@@ -159,13 +159,14 @@ struct Call {
     int key = 0;
     double cents = 0.0;
     double seconds = 0.0;
+    int written = 0;
 };
 
 class Recording final : public ghostnote::audio::InstrumentSound {
 public:
     explicit Recording(std::vector<Call>& calls) : calls_(&calls) {}
     void noteOn(ghostnote::audio::NoteStrike note) noexcept override {
-        calls_->push_back({.what = 'n', .key = note.key});
+        calls_->push_back({.what = 'n', .key = note.key, .written = note.written});
         ++voices_;
     }
     void noteOff(ghostnote::audio::NoteRef note) noexcept override {
@@ -603,6 +604,9 @@ TEST_CASE("source layers: a later rig's octaver layers the notes from the change
     LayeredSound sound(recordings(calls), layers, kRate);
     sound.position(0);
     sound.noteOn({69, 100});
+    ghostnote::audio::NoteStrike joined(69, 90);
+    joined.written = 80;
+    sound.legato(joined, 0.0);
     run(sound, 47000);
     CHECK(sound.awakeLayers() == 1);
     CHECK(count(calls[1], 'n') == 0);
@@ -610,6 +614,7 @@ TEST_CASE("source layers: a later rig's octaver layers the notes from the change
     CHECK(sound.awakeLayers() == 2);
     REQUIRE(count(calls[1], 'n') == 1);
     CHECK(std::ranges::find(calls[1], 'n', &Call::what)->key == 57);
+    CHECK(std::ranges::find(calls[1], 'n', &Call::what)->written == 80);
     CHECK(count(calls[0], 'n') == 1);
 }
 

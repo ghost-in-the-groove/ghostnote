@@ -207,6 +207,16 @@ public:
     [[nodiscard]] bool variedTakes() const noexcept { return variedTakes_; }
     void setVariedTakes(bool varied) noexcept { variedTakes_ = varied; }
 
+    /// Whether it is played as a person plays it, no two notes quite alike in
+    /// time and force (ADR-0513).
+    [[nodiscard]] bool humanTouch() const noexcept { return humanTouch_; }
+    void setHumanTouch(bool on) noexcept { humanTouch_ = on; }
+
+    /// Whether the player chooses the articulations the score leaves open, as
+    /// where a hi-hat is struck or a vibrato on a long note (ADR-0514).
+    [[nodiscard]] bool smartArticulations() const noexcept { return smartArticulations_; }
+    void setSmartArticulations(bool on) noexcept { smartArticulations_ = on; }
+
     /// The colour it shows in, in the window's lists, lanes and panels
     /// (ADR-0419). A track in a song always has one: Song::insertTrack()
     /// gives one without nextTrackColour(). Until then a track may have none
@@ -285,6 +295,8 @@ private:
     std::optional<Colour> colour_;
     PlayingStyle playingStyle_ = PlayingStyle::Auto;
     bool variedTakes_ = true;
+    bool humanTouch_ = false;
+    bool smartArticulations_ = false;
     Instrument instrument_;
     std::vector<Staff> staves_;
     TrackMix mix_;

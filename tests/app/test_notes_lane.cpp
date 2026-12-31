@@ -15,6 +15,7 @@
 #include <ghostnote/core/song.hpp>
 #include <ghostnote/core/tuning.hpp>
 
+#include "dynamics_lane.hpp"
 #include "lower_panel.hpp"
 #include "notes_lane.hpp"
 #include "notes_lane_item.hpp"
@@ -1060,6 +1061,32 @@ TEST_CASE("Notes lane techniques: pitch lines, tremolo/trill, legato joins, and 
         }
     }
 
+    SECTION("the strokes of a tremolo that opens its measure, by a hand that comes early") {
+        Song song;
+        song.addTrack(Track("Guitar", Instrument{.name = "Guitar", .kind = InstrumentKind::Fretted},
+                            {Staff(Clef::Treble8vb, Tuning::preset("guitar"))}));
+        song.appendMeasures(16);
+        song.track(0).setHumanTouch(true);
+        Beat picked = makeBeat(NoteValue::Quarter, {song.track(0).staff(0).frettedNote(2, 5)});
+        picked.effects.tremoloPicking = NoteValue::Sixteenth;
+        for (std::size_t m = 0; m < 16; ++m) {
+            song.track(0).staff(0).measure(m).voices[0].beats = {picked};
+        }
+        const Sequence seq(song);
+        const TimeWindow all{.start = 0.0, .pixelsPerSecond = 40.0, .width = 1300.0};
+        const std::vector<PitchRow> rows = notesLaneRows(seq, song, 0, KeySignature{}, false);
+        const NotesLaneGeometry geom =
+            notesLaneGeometry(PlayedTime(seq, song, all), 0, Caret{}, std::nullopt, rows, kRowH,
+                              0.0, static_cast<double>(rows.size()) * kRowH, maxNoteDuration(seq));
+        REQUIRE(geom.bars.size() == 64);
+        CHECK(std::ranges::any_of(seq.notes(), [](const auto& note) {
+            return note.start < 2.0 * static_cast<double>(note.pass);
+        }));
+        for (std::size_t i = 0; i < geom.bars.size(); ++i) {
+            CHECK(geom.bars[i].firstStroke == (i % 4 == 0));
+        }
+    }
+
     SECTION("hammer-on, pull-off, palm mute, dead note, and harmonic flags") {
         Song song;
         song.addTrack(Track("Guitar", Instrument{.name = "Guitar", .kind = InstrumentKind::Fretted},
@@ -2036,6 +2063,88 @@ TEST_CASE("Notes lane played timing: writtenX/width, PlayedStart/Length preview,
               .notes[0]
               .effects.timing.playedLength == 450);
 
+    // A note its player strikes is not drawn where it is written; it is left where it is
+    // dropped, and what the hand sets is where it is from then on (ADR-0513).
+    doc.undo();
+    doc.undo();
+    doc.setHumanTouch(0, true);
+    REQUIRE(loaded.laidOut());
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    repaintLane();
+    const NoteBar byHand = lane.bars()[1];
+    REQUIRE(byHand.beat == 1);
+    REQUIRE_FALSE(byHand.hasCustomTiming());
+    CHECK(byHand.x != byHand.writtenX);
+    const QPointF grabbed(static_cast<double>(byHand.x) + 20.0, bar1Y);
+    const QPointF dropped = grabbed + QPointF(18.0, 0.0);
+    sendMouse(QEvent::MouseButtonPress, grabbed, Qt::LeftButton, Qt::LeftButton);
+    sendMouse(QEvent::MouseMove, dropped, Qt::NoButton, Qt::LeftButton);
+    sendMouse(QEvent::MouseButtonRelease, dropped, Qt::LeftButton, Qt::NoButton);
+    REQUIRE(loaded.laidOut());
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    repaintLane();
+    CHECK(static_cast<double>(lane.bars()[1].x) ==
+          Approx(static_cast<double>(byHand.x) + 18.0).margin(0.2));
+
+    // Its length counts from where it is struck too.
+    doc.undo();
+    REQUIRE(loaded.laidOut());
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    repaintLane();
+    const NoteBar whole = lane.bars()[1];
+    const QPointF edge(static_cast<double>(whole.x) + static_cast<double>(whole.width) - 1.5,
+                       bar1Y);
+    sendMouse(QEvent::MouseButtonPress, edge, Qt::LeftButton, Qt::LeftButton);
+    sendMouse(QEvent::MouseMove, edge + QPointF(-20.0, 0.0), Qt::NoButton, Qt::LeftButton);
+    sendMouse(QEvent::MouseButtonRelease, edge + QPointF(-20.0, 0.0), Qt::LeftButton, Qt::NoButton);
+    REQUIRE(loaded.laidOut());
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    repaintLane();
+    REQUIRE(lane.bars()[1].timingOverride.hasPlayedLength());
+    CHECK(static_cast<double>(lane.bars()[1].width) ==
+          Approx(static_cast<double>(whole.width) - 20.0).margin(0.2));
+    doc.undo();
+
+    // So is a string of a chord that is rolled, or strummed, over it.
+    doc.addRollNoteAt(0, 0, 1, 0, 0, 1, 57);
+    doc.addRollNoteAt(0, 0, 1, 0, 0, 1, 60);
+    doc.caretToNote(0, 0, 1, 0, 0, 2);
+    for (const int ticks : {240, 0}) {
+        CAPTURE(ticks);
+        if (ticks > 0) {
+            putSymbol(doc, "arpeggio", "up");
+            ghostnote::app::SymbolPanel panel;
+            panel.setDocument(&doc);
+            panel.setSpread(QStringLiteral("arpeggio"), ticks, 0);
+        } else {
+            putSymbol(doc, "strum", "down");
+        }
+        REQUIRE(loaded.laidOut());
+        axis.setSequence(doc.sequence(), doc.sequenceSong());
+        repaintLane();
+        const auto last = [&lane] { // the highest note, which comes last
+            return *std::ranges::max_element(lane.bars(), {}, &NoteBar::key);
+        };
+        const NoteBar rolled = last();
+        REQUIRE(rolled.key == 60);
+        const QPointF held(static_cast<double>(rolled.x) + 4.0, // not by its end
+                           (static_cast<double>(rolled.row) + 0.5) * lane.rowHeight() -
+                               lane.scrollY());
+        sendMouse(QEvent::MouseButtonPress, held, Qt::LeftButton, Qt::LeftButton);
+        sendMouse(QEvent::MouseMove, held + QPointF(18.0, 0.0), Qt::NoButton, Qt::LeftButton);
+        sendMouse(QEvent::MouseButtonRelease, held + QPointF(18.0, 0.0), Qt::LeftButton,
+                  Qt::NoButton);
+        REQUIRE(loaded.laidOut());
+        axis.setSequence(doc.sequence(), doc.sequenceSong());
+        repaintLane();
+        CHECK(last().timingOverride.hasStartOffset());
+        CHECK(static_cast<double>(last().x) ==
+              Approx(static_cast<double>(rolled.x) + 18.0).margin(0.2));
+        for (int step = ticks > 0 ? 3 : 2; step > 0; --step) {
+            doc.undo();
+        }
+    }
+
     // Switching back to Written mode restores Written-mode moveSelectionByGrid behavior.
     lane.setPlayedMode(false);
     CHECK_FALSE(lane.playedMode());
@@ -2857,4 +2966,194 @@ TEST_CASE("Notes lane: Ctrl+C and Ctrl+V copy the notes selected right after the
     CHECK(pasted.front().notes.front().position == view.note().position);
     other.score.copy();
     CHECK_FALSE(view.doc.canPasteNotes());
+}
+
+TEST_CASE("Notes lane: a drum track has a row for each key of the kit it plays", "[app][lower]") {
+    const auto key = [](int number, int stroke, const char* name) {
+        return QVariant(QVariantMap{{QStringLiteral("key"), number},
+                                    {QStringLiteral("stroke"), stroke},
+                                    {QStringLiteral("name"), QString::fromLatin1(name)}});
+    };
+    const QVariantList kit{key(17, 42, "edge"), key(36, 36, ""),      key(38, 38, ""),
+                           key(42, 42, ""),     key(46, 46, ""),      key(88, 0, "Bucket"),
+                           key(92, 92, ""),     key(99, 92, "tip 2"), key(116, 49, "bell"),
+                           key(49, 49, "")};
+    SongToEdit loaded{"new"};
+    ScoreDocument& doc = loaded.score;
+    doc.newSong(QStringLiteral("drum-kit"));
+    REQUIRE(loaded.laidOut());
+    TimeAxis axis;
+    axis.setSequence(doc.sequence(), doc.sequenceSong());
+    axis.setWidth(960.0);
+    NotesLaneView lane;
+    lane.setSize(QSizeF(960.0, 240.0));
+    lane.setAxis(&axis);
+    lane.setDocument(&doc);
+    const auto keysOf = [&lane] {
+        std::vector<int> keys;
+        for (const PitchRow& row : lane.rows()) {
+            keys.push_back(row.key);
+        }
+        return keys;
+    };
+    const auto follow = [&] {
+        REQUIRE(loaded.laidOut());
+        axis.setSequence(doc.sequence(), doc.sequenceSong());
+        QImage image(960, 240, QImage::Format_ARGB32_Premultiplied);
+        QPainter painter(&image);
+        lane.paint(&painter);
+    };
+    follow();
+    CHECK(lane.rows().size() == ghostnote::core::drumPieces().size());
+    lane.setDrumKeys(kit);
+    follow();
+    // From the cymbals down, the takes of a stroke after the plain one.
+    CHECK(keysOf() == std::vector{49, 116, 42, 17, 92, 99, 46, 38, 36, 88});
+    CHECK(lane.rows()[5].label == QStringLiteral("Half-open hi-hat: tip 2"));
+    CHECK(lane.rows()[5].cymbal);
+    CHECK(lane.rows().back().label == QStringLiteral("Bucket"));
+    // The names have the room they need, folded or not.
+    PitchHeaderView header;
+    header.setNotesLane(&lane);
+    const double names = header.namesWidth();
+    CHECK(names > 112.0);
+
+    const auto mouse = [&lane](QEvent::Type type, const QPointF& at) {
+        const bool press = type == QEvent::MouseButtonPress;
+        const bool release = type == QEvent::MouseButtonRelease;
+        QMouseEvent event(type, at, at, press || release ? Qt::LeftButton : Qt::NoButton,
+                          release ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(&lane, &event);
+    };
+    const auto middle = [&lane](int row) {
+        return (row + 0.5) * lane.rowHeight() - lane.scrollY();
+    };
+    const auto note = [&doc] {
+        const auto& beats = doc.song()->track(0).staff(0).measure(0).voices[0].beats;
+        return beats.empty() || beats.front().notes.empty() ? Note{} : beats.front().notes.front();
+    };
+    const QPointF hat(4.0, middle(5));
+    mouse(QEvent::MouseButtonPress, hat);
+    mouse(QEvent::MouseButtonRelease, hat);
+    follow();
+    CHECK(note().pitch.midiNumber() == 99);
+    CHECK(note().drumArticulation == 92);
+    REQUIRE(lane.bars().size() == 1);
+    CHECK(lane.bars().front().row == 5);
+
+    // Down to the crash's bell, and up to a stroke every kit has.
+    mouse(QEvent::MouseButtonPress, hat);
+    mouse(QEvent::MouseMove, QPointF(4.0, middle(1)));
+    mouse(QEvent::MouseButtonRelease, QPointF(4.0, middle(1)));
+    follow();
+    CHECK(note().pitch.midiNumber() == 116);
+    CHECK(note().drumArticulation == 49);
+    mouse(QEvent::MouseButtonPress, QPointF(4.0, middle(1)));
+    mouse(QEvent::MouseMove, QPointF(4.0, middle(7)));
+    mouse(QEvent::MouseButtonRelease, QPointF(4.0, middle(7)));
+    follow();
+    CHECK(note().pitch.midiNumber() == 38);
+    CHECK(note().drumArticulation == 0);
+
+    // Folded, the rows it plays; and back to every kit's pieces without one.
+    lane.setFolded(true);
+    follow();
+    CHECK(keysOf() == std::vector{38});
+    CHECK(header.namesWidth() == names);
+    lane.setFolded(false);
+    lane.setDrumKeys({});
+    follow();
+    CHECK(header.namesWidth() == 0.0);
+    CHECK(lane.rows().size() == ghostnote::core::drumPieces().size());
+}
+
+TEST_CASE("Notes lane: the pedal opens the hi-hats of a kit that has it, a row for each place",
+          "[app][lower]") {
+    const auto key = [](int number, int stroke, const char* name, bool pedal) {
+        return QVariant(QVariantMap{{QStringLiteral("key"), number},
+                                    {QStringLiteral("stroke"), stroke},
+                                    {QStringLiteral("name"), QString::fromLatin1(name)},
+                                    {QStringLiteral("pedal"), pedal}});
+    };
+    const QVariantList kit{key(18, 42, "bell", true), key(23, 44, "open", false),
+                           key(38, 38, "", false),    key(42, 42, "tip", true),
+                           key(44, 44, "", false),    key(46, 46, "edge", true)};
+    SongToEdit loaded{"new"};
+    ScoreDocument& doc = loaded.score;
+    doc.newSong(QStringLiteral("drum-kit"));
+    REQUIRE(loaded.laidOut());
+    TimeAxis axis;
+    axis.setWidth(960.0);
+    NotesLaneView lane;
+    lane.setSize(QSizeF(960.0, 240.0));
+    lane.setAxis(&axis);
+    lane.setDocument(&doc);
+    lane.setDrumKeys(kit);
+    const auto follow = [&] {
+        REQUIRE(loaded.laidOut());
+        axis.setSequence(doc.sequence(), doc.sequenceSong());
+        QImage image(960, 240, QImage::Format_ARGB32_Premultiplied);
+        QPainter painter(&image);
+        lane.paint(&painter);
+    };
+    follow();
+    std::vector<int> keys;
+    for (const PitchRow& row : lane.rows()) {
+        keys.push_back(row.key);
+    }
+    CHECK(keys == std::vector{42, 18, 46, 44, 23, 38});
+    CHECK(lane.rows()[1].label == QStringLiteral("Hi-hat: bell"));
+
+    const auto mouse = [&lane](QEvent::Type type, const QPointF& at) {
+        const bool press = type == QEvent::MouseButtonPress;
+        const bool release = type == QEvent::MouseButtonRelease;
+        QMouseEvent event(type, at, at, press || release ? Qt::LeftButton : Qt::NoButton,
+                          release ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(&lane, &event);
+    };
+    const auto at = [&lane](int row) {
+        return QPointF(4.0, (row + 0.5) * lane.rowHeight() - lane.scrollY());
+    };
+    const auto drag = [&](int from, int to) {
+        mouse(QEvent::MouseButtonPress, at(from));
+        mouse(QEvent::MouseMove, at(to));
+        mouse(QEvent::MouseButtonRelease, at(to));
+        follow();
+    };
+    const auto note = [&doc] {
+        const auto& beats = doc.song()->track(0).staff(0).measure(0).voices[0].beats;
+        return beats.empty() || beats.front().notes.empty() ? Note{} : beats.front().notes.front();
+    };
+    drag(2, 2); // a click on the edge's row writes a closed one
+    CHECK(note().pitch.midiNumber() == 46);
+    CHECK(ghostnote::core::drumId(note()) == 42);
+    CHECK(note().effects.hatPedal == ghostnote::core::HatPedal{96});
+
+    // Opened, it stays on its row; at another place of the hat it stays as open.
+    const ghostnote::core::RollNoteRef first{};
+    doc.moveHatOpening(first, ghostnote::app::hatOpeningFrom(70));
+    follow();
+    CHECK(ghostnote::core::drumId(note()) == 92);
+    REQUIRE(lane.bars().size() == 1);
+    CHECK(lane.bars().front().row == 2);
+    drag(2, 1);
+    CHECK(note().pitch.midiNumber() == 18);
+    CHECK(note().effects.hatPedal == ghostnote::core::HatPedal{70});
+    CHECK(lane.bars().front().row == 1);
+
+    // On a kit without the pedal one opened on the tip is on the row of the
+    // stroke it makes. Off the hat it is no hi-hat's.
+    drag(1, 0);
+    CHECK(note().pitch.midiNumber() == 42);
+    lane.setDrumKeys({});
+    follow();
+    const auto rowOf = [&lane](int piece) {
+        return static_cast<int>(std::ranges::find(lane.rows(), piece, &PitchRow::key) -
+                                lane.rows().begin());
+    };
+    CHECK(lane.bars().front().row == rowOf(46));
+    lane.setDrumKeys(kit);
+    follow();
+    drag(0, 5);
+    CHECK(note() == ghostnote::core::drumNote(38));
 }

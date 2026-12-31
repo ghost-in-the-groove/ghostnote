@@ -512,6 +512,46 @@ TEST_CASE("editing: a track's repeated notes vary until it is turned off (ADR-04
     CHECK_FALSE(score.modified());
 }
 
+TEST_CASE("editing: a track's human touch and smart articulations are off until turned on "
+          "(ADR-0513, ADR-0514)") {
+    Editing editing;
+    ScoreDocument& score = editing.score;
+    const auto row = [&score](const char* key) {
+        return score.tracks().front().toMap().value(QLatin1String(key)).toBool();
+    };
+    CHECK_FALSE(row("humanTouch"));
+    CHECK_FALSE(row("smartArticulations"));
+    CHECK(row("choosesArticulations"));
+    CHECK(row("hasPlayer"));
+    score.setHumanTouch(0, false);
+    score.setHumanTouch(3, true);
+    score.setHumanTouch(-1, true);
+    score.setSmartArticulations(0, false);
+    score.setSmartArticulations(3, true);
+    score.setSmartArticulations(-1, true);
+    CHECK_FALSE(score.modified());
+    score.setHumanTouch(0, true);
+    CHECK(row("humanTouch"));
+    CHECK(score.undoName() == QStringLiteral("Change human touch"));
+    score.setSmartArticulations(0, true);
+    CHECK(row("smartArticulations"));
+    CHECK(score.undoName() == QStringLiteral("Change smart articulations"));
+    score.undo();
+    score.undo();
+    CHECK_FALSE(row("humanTouch"));
+    CHECK_FALSE(row("smartArticulations"));
+    CHECK_FALSE(score.modified());
+
+    // Nobody plays a sound effect.
+    Editing keys("piano");
+    const auto played = [&keys] {
+        return keys.score.tracks().front().toMap().value(QStringLiteral("hasPlayer")).toBool();
+    };
+    CHECK(played());
+    keys.score.setTrackProgram(0, 124);
+    CHECK_FALSE(played());
+}
+
 TEST_CASE("editing: a track plays another sound, as one undo step") {
     Editing editing;
     const auto row = [&editing](int track) {

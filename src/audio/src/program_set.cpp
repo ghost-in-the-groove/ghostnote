@@ -75,4 +75,10 @@ std::vector<const void*> sourcesOf(const SoundBank& bank, const core::Instrument
     return sources;
 }
 
+bool readAsPlayed(const SoundBank& bank, const core::Instrument& instrument,
+                  std::span<const int> programs) {
+    return std::ranges::any_of(
+        programs, [&](int program) { return bank.choose(playing(instrument, program)).asPlayed; });
+}
+
 } // namespace ghostnote::audio::detail

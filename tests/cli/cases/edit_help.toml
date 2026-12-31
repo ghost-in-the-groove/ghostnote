@@ -9,7 +9,7 @@ stdout = [
   '--changes',
   'Steps by section \(edit --help SECTION',
   '\n  song        the tracks, their sound and tuning, the credits: add-track ',
-  '\n  techniques  marks on the caret.s note, beat or measure: effect bend ',
+  '\n  techniques  marks on a note, beat or measure: effect bend ',
   '\n  notation    the measure write takes',
 ]
 absent = 'note <track> <m> <string> <fret> <duration>'

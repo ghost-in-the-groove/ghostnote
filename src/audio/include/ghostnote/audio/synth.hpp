@@ -18,8 +18,22 @@ struct Instrument;
 
 namespace ghostnote::audio {
 
-/// The requested recorded attack, independent of muting and note duration.
-enum class Attack : std::uint8_t { Auto, Down, Up, Finger, Middle, Slap, Pop, Tap, Harmonic };
+/// The requested recorded attack, independent of muting and note duration. The last three
+/// are where a drummer who chooses strikes a drum (ADR-0514), on a kit that has the place.
+enum class Attack : std::uint8_t {
+    Auto,
+    Down,
+    Up,
+    Finger,
+    Middle,
+    Slap,
+    Pop,
+    Tap,
+    Harmonic,
+    HatEdge,
+    Rimshot,
+    OffCentre,
+};
 
 /// Index 0 is the program's default. A named preset may override it even
 /// when two successive sounds use the same MIDI program.
@@ -39,7 +53,7 @@ struct Stroke {
 private:
     std::uint8_t value_;
 };
-static_assert(sizeof(Stroke) == 1 && static_cast<unsigned>(Attack::Harmonic) < 16);
+static_assert(sizeof(Stroke) == 1 && static_cast<unsigned>(Attack::OffCentre) < 16);
 
 /// The sounds of the built-in synthesizer, one for each family of instruments.
 enum class Timbre : std::uint8_t {
@@ -81,23 +95,38 @@ struct NoteStrike {
     Touch touch : 2 = Touch::Normal;
     bool slideIn : 1 = false;
     bool slideOut : 1 = false;
-    bool slideJoin : 1 = false;
+    bool slideJoin : 1 = false; ///< of one struck: the whole slide into it, from below with slideIn
     bool artificial : 1 = false;
+    bool pedalled : 1 = false; ///< it says where the hi-hat's pedal is, as hatPedal()
     /// The string of the tablature, 1 the first; 0 leaves it to the instrument.
+    /// A drum's is the key of its kit it is struck on, or 0 (ADR-0507).
     std::int8_t string = 0;
     Stroke attack = Attack::Auto;
     /// The staff of its track the string is on: each has strings of its own.
-    /// Below 128: it shares its byte with `varied`.
+    /// Below 128: it shares its byte with `varied`. A drum is on no string, and
+    /// a hi-hat's pedal takes this place.
     std::uint8_t staff : 7 = 0;
     /// False for the same take every time (core::Track::variedTakes()).
     bool varied : 1 = true;
     /// Which strike of its track this is (ADR-0486): never that of another
     /// note still held. 0 for a note known by its key alone.
     std::uint16_t id = 0;
+    /// The velocity the score gives where its player strays from it (ADR-0513), 0 for the same:
+    /// it says which of the forces a sound was recorded at this one is, and `velocity` how loud.
+    std::uint8_t written = 0;
+    bool strum : 1 = false; ///< one contact on the leading string of a brush
+    bool strumUp : 1 = false;
+
+    /// Where the pedal of the hi-hat struck is (core::HatPedal), -1 when it does not say.
+    [[nodiscard]] constexpr int hatPedal() const noexcept { return pedalled ? staff : -1; }
+    constexpr void setHatPedal(int pedal) noexcept {
+        pedalled = true;
+        staff = static_cast<unsigned>(pedal) & 127U;
+    }
 
     friend bool operator==(const NoteStrike&, const NoteStrike&) = default;
 };
-static_assert(sizeof(NoteStrike) == 8); // events and held notes hold one each
+static_assert(sizeof(NoteStrike) == 10); // events and held notes hold one each
 
 /// A note already struck, as what follows it (its release, its glides) names
 /// it (ADR-0486): the key it was struck on and which strike it was. A key

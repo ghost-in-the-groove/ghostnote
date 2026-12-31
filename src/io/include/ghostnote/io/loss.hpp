@@ -116,6 +116,7 @@ inline constexpr auto kLossPhrases = std::to_array<std::string_view>({
     "hammer-ons and pull-offs struck again",
     "hammer-ons and pull-offs struck again: no pitch events given",
     "harmonics dropped",
+    "hi-hat openings dropped",
     "how long strums take dropped",
     "instrument changes dropped",
     "invalid backing track enabled flag ignored",

@@ -18,6 +18,7 @@
 #include <ghostnote/core/mix_parameter_facts.hpp>
 #include <ghostnote/core/names.hpp>
 #include <ghostnote/core/percussion_edit.hpp>
+#include <ghostnote/core/performer.hpp>
 #include <ghostnote/core/piano_roll.hpp>
 #include <ghostnote/core/playing_style.hpp>
 #include <ghostnote/core/retune.hpp>
@@ -2145,6 +2146,11 @@ QVariantList ScoreDocument::tracks() const {
             {QStringLiteral("marked"), visible || !std::ranges::binary_search(hiddenTracks_, t)},
             {QStringLiteral("effects"), effectNames(track)},
             {QStringLiteral("variedTakes"), track.variedTakes()},
+            {QStringLiteral("hasPlayer"), core::hasPlayer(track.instrument())},
+            {QStringLiteral("humanTouch"), track.humanTouch()},
+            {QStringLiteral("smartArticulations"), track.smartArticulations()},
+            {QStringLiteral("choosesArticulations"),
+             core::choosesArticulations(track.instrument())},
             {QStringLiteral("fretted"), tuning.value(QStringLiteral("fretted"))},
             {QStringLiteral("tuning"), tuning.value(QStringLiteral("notes"))},
             {QStringLiteral("tuningFamily"), tuning.value(QStringLiteral("family"))},
@@ -4475,6 +4481,28 @@ void ScoreDocument::setVariedTakes(int track, bool varied) {
     }
 }
 
+void ScoreDocument::setHumanTouch(int track, bool on) {
+    if (!document_ || track < 0 ||
+        static_cast<std::size_t>(track) >= document_->song().trackCount()) {
+        return;
+    }
+    if (auto change =
+            core::changeHumanTouch(document_->song(), static_cast<std::size_t>(track), on)) {
+        execute(std::move(change));
+    }
+}
+
+void ScoreDocument::setSmartArticulations(int track, bool on) {
+    if (!document_ || track < 0 ||
+        static_cast<std::size_t>(track) >= document_->song().trackCount()) {
+        return;
+    }
+    if (auto change = core::changeSmartArticulations(document_->song(),
+                                                     static_cast<std::size_t>(track), on)) {
+        execute(std::move(change));
+    }
+}
+
 void ScoreDocument::setTrackColour(int track, const QColor& colour) {
     if (!document_ || track < 0 ||
         static_cast<std::size_t>(track) >= document_->song().trackCount() || !colour.isValid()) {
@@ -6399,7 +6427,8 @@ void ScoreDocument::setNoteBend(core::RollNoteRef ref, const core::BendCurve& cu
 }
 
 void ScoreDocument::addRollNoteAt(int track, int staff, int measure, int voice, int offsetNum,
-                                  int offsetDen, int midiKey, int gridDenominator, int string) {
+                                  int offsetDen, int midiKey, int gridDenominator, int string,
+                                  int stroke) {
     if (!document_ || !hasCaret(document_->song()) || track < 0 || staff < 0 || measure < 0 ||
         voice < 0 || offsetNum < 0 || offsetDen <= 0) {
         return;
@@ -6428,7 +6457,9 @@ void ScoreDocument::addRollNoteAt(int track, int staff, int measure, int voice, 
     try {
         entry = core::addRollNote(
             song, {.track = t, .staff = s, .measure = srcM, .voice = v, .offset = offset}, midiKey,
-            duration, string > 0 ? std::optional(string) : std::nullopt);
+            duration, string > 0 ? std::optional(string) : std::nullopt,
+            static_cast<std::uint8_t>(core::isMidi(stroke) || stroke == core::kDrumByPedal ? stroke
+                                                                                           : 0));
     } catch (const std::exception& error) {
         emit editFailed(failureText(error));
         return;
@@ -6453,7 +6484,7 @@ void ScoreDocument::addRollNoteAt(int track, int staff, int measure, int voice, 
 
 void ScoreDocument::moveRollNote(int track, int staff, int measure, int voice, int beat,
                                  int noteIndex, int toMeasure, int toOffsetNum, int toOffsetDen,
-                                 int toMidiKey, int strings) {
+                                 int toMidiKey, int strings, const core::DrumKeys& strokes) {
     if (!document_ || toOffsetNum < 0 || toOffsetDen <= 0) {
         return;
     }
@@ -6471,7 +6502,7 @@ void ScoreDocument::moveRollNote(int track, int staff, int measure, int voice, i
             in, notes,
             core::writtenDistance(in, *anchor, to->measure,
                                   core::Fraction(toOffsetNum, toOffsetDen)),
-            semitones, strings);
+            semitones, strings, strokes);
     });
 }
 
@@ -6749,6 +6780,84 @@ void ScoreDocument::resetRollNoteVelocities(std::span<const core::RollNoteRef> r
         values.emplace_back(ref, core::NoteVelocity{});
     }
     change([&values](const core::Song& song) { return core::setRollNoteVelocities(song, values); });
+}
+
+void ScoreDocument::setRollHatOpenings(std::span<const std::pair<core::RollNoteRef, int>> updates,
+                                       bool sayRefusal) {
+    std::vector<std::pair<core::RollNoteRef, core::HatPedal>> values;
+    values.reserve(updates.size());
+    for (const auto& [ref, opening] : updates) {
+        core::HatPedal& pedal = values.emplace_back(ref, core::HatPedal{}).second;
+        if (opening >= 0) {
+            pedal.value = static_cast<std::int8_t>(hatPedalFrom(opening));
+            const core::Note* const note =
+                document_ ? core::noteAt(document_->song(), ref) : nullptr;
+            pedal.to = note != nullptr ? note->effects.hatPedal.to : std::int8_t{-1};
+        }
+    }
+    // An open hi-hat has a line of its own: the caret on one of these goes to it.
+    std::optional<core::RollNoteRef> held;
+    if (document_ && hasCaret(document_->song())) {
+        const core::Note* const note = core::noteAtCaret(document_->song(), caret());
+        for (const auto& [ref, opening] : updates) {
+            if (note != nullptr && core::noteAt(document_->song(), ref) == note) {
+                held = ref;
+            }
+        }
+    }
+    if (change([&values](const core::Song& song) { return core::setRollHatPedals(song, values); },
+               sayRefusal) &&
+        held) {
+        core::Caret on = caret();
+        on.string = core::drumLane(*core::noteAt(document_->song(), *held));
+        placeCaretAt(on);
+    }
+}
+
+void ScoreDocument::moveHatOpening(const core::RollNoteRef& ref, int opening) {
+    if (!document_ || core::noteAt(document_->song(), ref) == nullptr) {
+        return;
+    }
+    std::vector<std::pair<core::RollNoteRef, int>> updates;
+    int by = 0;
+    for (const core::RollNoteRef& each : notesEditedWith(ref)) { // `ref` is the first
+        const int pedal = core::hatPedalOf(*core::noteAt(document_->song(), each));
+        if (pedal < 0) {
+            continue;
+        }
+        by = updates.empty() ? opening - hatOpeningFrom(pedal) : by;
+        updates.emplace_back(each,
+                             opening < 0 ? -1 : core::clampVelocity(hatOpeningFrom(pedal) + by));
+    }
+    setRollHatOpenings(updates, true);
+}
+
+void ScoreDocument::moveHatWhileItRings(const core::RollNoteRef& ref, int pedal) {
+    if (!document_ || core::noteAt(document_->song(), ref) == nullptr) {
+        return;
+    }
+    std::vector<std::pair<core::RollNoteRef, core::HatPedal>> values;
+    for (const core::RollNoteRef& each : notesEditedWith(ref)) {
+        const int from = core::hatPedalOf(*core::noteAt(document_->song(), each));
+        if (from >= 0) {
+            values.emplace_back(each, core::HatPedal{.value = static_cast<std::int8_t>(from),
+                                                     .to = static_cast<std::int8_t>(pedal)});
+        }
+    }
+    change([&values](const core::Song& song) { return core::setRollHatPedals(song, values); });
+}
+
+void ScoreDocument::nudgeHatOpenings(int by) {
+    if (!document_ || !hasCaret(document_->song())) {
+        return;
+    }
+    std::vector<std::pair<core::RollNoteRef, int>> updates;
+    for (const core::RollNoteRef& ref : resolveRollTargets()) {
+        if (const int pedal = core::hatPedalOf(*core::noteAt(document_->song(), ref)); pedal >= 0) {
+            updates.emplace_back(ref, core::clampVelocity(hatOpeningFrom(pedal) + by));
+        }
+    }
+    setRollHatOpenings(updates, true);
 }
 
 template <typename Transform>

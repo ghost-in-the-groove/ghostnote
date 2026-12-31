@@ -3,6 +3,7 @@
 
 #include <ghostnote/core/effects.hpp>
 
+#include <cstdint>
 #include <vector>
 
 namespace ghostnote::core {
@@ -18,6 +19,14 @@ struct PitchPoint {
     friend constexpr bool operator==(const PitchPoint&, const PitchPoint&) noexcept = default;
 };
 
+/// How the hand that moves a note strays from an even line (ADR-0513).
+struct PitchTouch {
+    std::uint64_t seed = 0; ///< of the note; 0 moves it evenly
+    double cents = 0.0;     ///< the whole note, off its key
+    bool pushed = false;    ///< its string is pushed across the neck, which only raises it
+    bool vibrates = false;  ///< a slight vibrato where none is written (ADR-0514)
+};
+
 /// The cents a note's slide out goes over its end (ADR-0023): down or up off
 /// the string, or to `nextKey`, the next note on its string, for a shift or
 /// legato slide (none when `nextKey` is negative); 0 without a slide.
@@ -29,10 +38,15 @@ struct PitchPoint {
 /// ADR-0478), whichever is wider, at 5.5 Hz (20 cents either side
 /// when slight, 50 when wide), a slide in over its first tenth of a second and
 /// a slide out (`slideOut` cents, slideOutCents()) over its last fifth, each at
-/// most half the note. Points of a line in cents from its key, the pitch
-/// moving straight between them; empty when it does not move. `times` is
-/// scratch space, kept between calls.
-void pitchLine(const NoteEffects& effects, const BendCurve& whammy, Vibrato bar, double length,
-               double slideOut, std::vector<double>& times, std::vector<PitchPoint>& out);
+/// most half the note. On a `fretted` staff the vibrato waits for the bend to be
+/// up, or a moment without one, and opens little by little (ADR-0498). A `touch` with a
+/// seed plays all of it by hand (ADR-0513): no cycle of the vibrato lasts or goes as far
+/// as the one before, a bend eases into its target and misses it by a little, and a
+/// pushed string shakes above its note, or below its bend but not under its fret. Points
+/// of a line in cents from its key, the pitch moving straight between them; empty when it
+/// does not move. `times` is scratch space, kept between calls.
+void pitchLine(const NoteEffects& effects, const BendCurve& whammy, Vibrato bar, bool fretted,
+               double length, double slideOut, std::vector<double>& times,
+               std::vector<PitchPoint>& out, const PitchTouch& touch = {});
 
 } // namespace ghostnote::core

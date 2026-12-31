@@ -971,6 +971,14 @@ Entry enterDrum(const Song& song, const Caret& at, Duration duration, int id, bo
                  heldNotes(song, caret, [&](const Note& n) { return &n == &*found; })) {
                 Note& struck = edited.note(place);
                 hit.effects = struck.effects;
+                hit.effects.hatPedal = {};
+                if (struck.effects.hatPedal.isSet() && drumOnPedal(id)) {
+                    // The sign chosen puts the pedal where it is; the place struck stays.
+                    hit.pitch = struck.pitch;
+                    hit.drumArticulation = static_cast<std::uint8_t>(id);
+                    setHatPedal(hit, {static_cast<std::int8_t>(hatPedalOf(id)),
+                                      struck.effects.hatPedal.to});
+                }
                 struck = hit;
             }
             return std::move(edited).entry(caret, edit_names::kEnterNote);
@@ -2118,6 +2126,18 @@ Entry setNoteVelocity(const Song& song, const Caret& at, NoteVelocity velocity) 
     const Caret caret = clampCaret(song, at);
     Entry entry = setRollNoteVelocities(song, valuesAtCaret(song, caret, velocity));
     entry.caret = caret;
+    return entry;
+}
+
+Entry setHatPedal(const Song& song, const Caret& at, HatPedal pedal) {
+    const Caret caret = clampCaret(song, at);
+    if (!isDrumStaff(song.track(caret.track).staff(caret.staff))) {
+        return refuse(caret, Refusal::NeedsDrums);
+    }
+    Entry entry = setRollHatPedals(song, valuesAtCaret(song, caret, pedal));
+    const int lane = entry.refused ? caret.string : entry.caret.string;
+    entry.caret = caret;
+    entry.caret.string = lane;
     return entry;
 }
 

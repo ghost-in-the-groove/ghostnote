@@ -5,10 +5,12 @@
 #include <ghostnote/audio/synth.hpp>
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/mix_effects.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/rig.hpp>
 #include <ghostnote/core/tempo_map.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -19,6 +21,7 @@
 
 namespace ghostnote::core {
 class Song;
+struct PitchTouch;
 enum class MixParameter : std::uint8_t;
 } // namespace ghostnote::core
 
@@ -44,13 +47,14 @@ struct PlayedMeasure {
 /// position). Every note played from one written note points at it: each
 /// attack of a tremolo, a trill or an ornament, and each pass of a repeat. A
 /// tied chain plays as one note, which points at the chain's first note.
-/// Indices take 32 bits, a note's and a grace's 16 as in core::SoundingNote,
+/// Indices take 32 bits, a voice's, a note's and a grace's 16,
 /// so that a played note is 64 bytes, as it was before it knew its place.
 struct PlayedNote {
     std::uint32_t track = 0;
     std::uint32_t staff = 0;
-    std::uint32_t voice = 0;
-    std::uint32_t pass = 0; ///< index in measures() of the played measure of its attack
+    std::uint16_t voice = 0;
+    std::uint8_t written = 0; ///< NoteStrike's: the velocity its player strays from, or 0
+    std::uint32_t pass = 0;   ///< index in measures() of the played measure of its attack
     /// The written measure: measures()[pass].measure, or for a measure repeat
     /// (ADR-0102) the measure whose notes it plays.
     std::uint32_t measure = 0;
@@ -62,7 +66,7 @@ struct PlayedNote {
     double end = 0.0;
     int key = 60; ///< sounding MIDI key; percussion: the General MIDI percussion key
     int velocity = 80;
-    Touch touch = Touch::Normal;
+    Touch touch : 2 = Touch::Normal;
     /// False when it continues the previous note on its string without a new
     /// attack: a hammer-on, a pull-off or the end of a legato slide (ADR-0023).
     bool struck : 1 = true;
@@ -70,21 +74,38 @@ struct PlayedNote {
     bool slideOut : 1 = false;
     bool slideJoin : 1 = false;
     bool artificial : 1 = false;
-    std::int8_t string = 0;
+    /// Its player shakes it a little though nothing says so (core::Track::smartArticulations()).
+    bool vibrates : 1 = false;
+    std::int8_t string = 0;    ///< below 0, where a hi-hat's pedal goes: use hatPedalTo()
+    std::int8_t hatPedal = -1; ///< a hi-hat's that says it (core::HatPedal, ADR-0508)
     core::NoteVelocity velocityOverride{};
     /// The bass technique of the note's beat for the sampler and performed MIDI (ADR-0445).
     core::BassTechnique bass = core::BassTechnique::None;
     Attack pick = Attack::Auto;
     std::uint8_t drumArticulation = 0; // the strike, even when two share a MIDI pitch
+    /// The key of its kit a drum is struck on: one of the kit's own
+    /// (core::drumKitKey()), or the place of a hi-hat that says where its pedal
+    /// is; 0 for a stroke every kit has.
+    [[nodiscard]] int kitKey() const noexcept {
+        return drumArticulation != 0 && (core::drumKitKey(key) || hatPedal >= 0) ? key : 0;
+    }
+    /// Where the pedal of a hi-hat has gone by the end of the note (ADR-0511), -1
+    /// when it stays.
+    [[nodiscard]] int hatPedalTo() const noexcept { return string < 0 ? string + 128 : -1; }
+    void setHatPedalTo(int pedal) noexcept { string = static_cast<std::int8_t>(pedal - 128); }
     [[nodiscard]] int strikeKey() const noexcept {
         return drumArticulation ? drumArticulation : key;
     }
     friend bool operator==(const PlayedNote&, const PlayedNote&) = default;
 };
 
+/// How the hand that plays `note` of `song` moves its pitch (ADR-0513), for
+/// core::pitchLine(): one way for every attack of a written note.
+[[nodiscard]] core::PitchTouch pitchTouchOf(const core::Song& song, const PlayedNote& note);
+
 /// NoteOff and NoteOn release and strike a note; Pitch moves the pitch of the
 /// voice it struck (ADR-0023).
-enum class EventKind : std::uint8_t { NoteOff, NoteOn, Legato, Pitch, Program };
+enum class EventKind : std::uint8_t { Pedal, NoteOff, NoteOn, Legato, Pitch, Program };
 
 /// What a synthesizer is told, track by track: a key struck again on its
 /// string while it sounds there is released and struck again, and released when
@@ -95,14 +116,15 @@ enum class EventKind : std::uint8_t { NoteOff, NoteOn, Legato, Pitch, Program };
 /// A Legato event sounds the next note on the string of the voice struck as
 /// `key`, `cents` above that key, without picking it: a hammer-on, a pull-off
 /// or the end of a legato slide, with that note's `velocity` (ADR-0070). Its
-/// voice keeps answering to `key`. At one time, releases come first, then
-/// attacks, notes joined, and pitch changes. A Program event plays the notes
+/// voice keeps answering to `key`. A Pedal event moves the pedal of a hi-hat
+/// that rings to `note.hatPedal()` (ADR-0511). At one time, pedals come first,
+/// then releases, attacks, notes joined, and pitch changes. A Program event plays the notes
 /// struck after it with General MIDI program `key` (ADR-0208): playback makes
 /// them from the track's program changes, after the releases at their time and
 /// before the attacks; a sequence's events hold none.
 struct NoteEvent {
     double time = 0.0; ///< seconds from the start of the performance
-    std::size_t track = 0;
+    std::uint32_t track = 0;
     float glide = 0.0f;     ///< Pitch: seconds to reach `cents`; 0 at once
     std::int16_t cents = 0; ///< Pitch: the offset to reach
     /// The key, the string and the strike every kind speaks of; for a NoteOn,
@@ -236,6 +258,18 @@ public:
     [[nodiscard]] const std::vector<PlayedMeasure>& measures() const noexcept { return measures_; }
     /// Ordered by start, then track, staff, voice and key.
     [[nodiscard]] const std::vector<PlayedNote>& notes() const noexcept { return notes_; }
+    /// The time from which a start of playback has still to strike note `i` of notes(),
+    /// though its attack is before it: the bar line of its measure, or where it is written
+    /// when a human touch has moved it (ADR-0513).
+    [[nodiscard]] double dueAt(std::size_t i) const noexcept {
+        const double bar = measures_[notes_[i].pass].start;
+        return due_.empty() ? bar : std::max(bar, due_[i]);
+    }
+    /// Where note `i` of notes() starts as written, wherever a human touch strikes it: the
+    /// same time for the notes of a chord, but in a strum that is written.
+    [[nodiscard]] double writtenAt(std::size_t i) const noexcept {
+        return due_.empty() ? notes_[i].start : due_[i];
+    }
     /// The events of `track` (the metronome's on metronomeTrack()), ordered by
     /// time, releases before attacks before pitch changes, then by key, then in
     /// the order they were struck; none for a track with none. What playback
@@ -376,6 +410,7 @@ private:
 
     std::vector<PlayedMeasure> measures_;
     std::vector<PlayedNote> notes_;
+    std::vector<double> due_; // by note, writtenAt(); empty without a human touch
     std::vector<std::vector<NoteEvent>> trackEvents_; // by track, the metronome's last
     // By track, then by core::MixParameter (volume, pan, program, the reverb's
     // send, the delay's); empty when no track has mix changes.

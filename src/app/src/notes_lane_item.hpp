@@ -104,6 +104,7 @@ class NotesLaneView : public LaneItem {
     Q_PROPERTY(bool dimInactiveVoices READ dimInactiveVoices WRITE setDimInactiveVoices NOTIFY
                    dimInactiveVoicesChanged)
     Q_PROPERTY(int paints READ paints NOTIFY painted)
+    Q_PROPERTY(QVariantList drumKeys READ drumKeys WRITE setDrumKeys NOTIFY drumKeysChanged)
     // The aids for a fretted instrument (ADR-0487), and what of them is shown.
     Q_PROPERTY(bool guitar MEMBER guitar_ NOTIFY aidsChanged)
     Q_PROPERTY(bool byStrings MEMBER byStrings_ NOTIFY aidsChanged)
@@ -171,6 +172,14 @@ public:
     [[nodiscard]] double maxScrollY() const noexcept;
     [[nodiscard]] double contentHeight() const noexcept;
     [[nodiscard]] bool percussion() const noexcept;
+    /// The keys of the kit the drums play, as AudioController::drumKeys() tells
+    /// them: a drum track has a row for each, and not for the pieces every kit has.
+    [[nodiscard]] QVariantList drumKeys() const { return drumKeys_; }
+    /// The rows of the kit where the track shown plays it, all of them.
+    [[nodiscard]] std::span<const PitchRow> kitShown() const noexcept {
+        return percussion() ? std::span<const PitchRow>(kit_) : std::span<const PitchRow>();
+    }
+    void setDrumKeys(const QVariantList& keys);
 
     [[nodiscard]] QVariantList trackHues() const { return trackHues_; }
     void setTrackHues(const QVariantList& trackHues);
@@ -261,6 +270,7 @@ signals:
     void axisChanged();
     void documentChanged();
     void foldedChanged();
+    void drumKeysChanged();
     void playedModeChanged();
     void gridChanged();
     void rowHeightChanged();
@@ -352,6 +362,8 @@ private:
     /// forgotten.
     bool followTrack();
     void invalidateRows();
+    /// How the keys of the kit's own are written, on a drum track.
+    [[nodiscard]] core::DrumKeys drumStrokes() const;
     void invalidateGeometry();
     void ensureRows();
     void ensureGeometry();
@@ -423,6 +435,8 @@ private:
     QPointer<TimeAxis> axis_;
     QPointer<ScoreDocument> document_;
     bool folded_ = false;
+    QVariantList drumKeys_;
+    std::vector<PitchRow> kit_; ///< kitRows() of them
     bool playedMode_ = false;
     int gridDenominator_ = 0;
     double rowHeight_ = 14.0;
@@ -551,6 +565,8 @@ class PitchHeaderView : public PaintedItem {
     Q_PROPERTY(QColor beat MEMBER beat_ NOTIFY coloursChanged)
     /// The string under the pointer; 0 for none.
     Q_PROPERTY(int pointedString READ pointedString NOTIFY pointedStringChanged)
+    /// How wide the header is with the longest name of a kit whole; 0 with no kit.
+    Q_PROPERTY(double namesWidth READ namesWidth NOTIFY namesWidthChanged)
     Q_PROPERTY(int paints READ paints NOTIFY painted)
 
 public:
@@ -575,13 +591,16 @@ public:
     [[nodiscard]] static int paints();
 
     [[nodiscard]] int pointedString() const noexcept { return pointed_; }
+    [[nodiscard]] double namesWidth() const noexcept { return namesWidth_; }
 
     void paint(QPainter* painter) override;
 
 signals:
     void pointedStringChanged();
+    void namesWidthChanged();
     /// A key, or an open string, was clicked: it is heard.
-    void auditionRequested(int midi);
+    /// `drum`: the key is one of the drums' rows.
+    void auditionRequested(int midi, bool drum = false);
     void notesLaneChanged();
     void coloursChanged();
     void painted();
@@ -594,9 +613,13 @@ protected:
 private:
     /// Narrower than this, the keyboard is folded: short keys and names.
     static constexpr double kThinHeader = 90.0;
+    /// Where the name of a drum begins, past its sign.
+    static constexpr double kDrumName = 22.0;
+    static constexpr int kDrumPixels = 11;
 
     [[nodiscard]] std::pair<int, int> rowsInView() const;
     [[nodiscard]] QFont sized(int pixels, QFont::Weight weight) const;
+    void measureNames();
     [[nodiscard]] int stringAt(const QPointF& pos) const;
     void drawBadge(QPainter& painter, int string, double x, double y, double radius,
                    bool ringed) const;
@@ -605,6 +628,7 @@ private:
     void drawKeys(QPainter& painter, const std::vector<int>& lit, std::uint32_t litStrings) const;
 
     int pointed_ = 0;
+    double namesWidth_ = 0.0;
     QColor beat_{Qt::cyan};
     QPointer<NotesLaneView> notesLane_;
     QColor surface_{Qt::white};

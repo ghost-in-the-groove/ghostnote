@@ -198,10 +198,14 @@ TEST_CASE("Track sounds: a note held over a jump is struck again as it was", "[a
     ghostnote::audio::detail::HeldNotes held;
     held.follow({.note = note});
     // A hammer-on leaves the note its attack and takes a velocity of its own.
-    held.follow({.cents = 200, .note = {52, 60}, .kind = ghostnote::audio::EventKind::Legato});
+    NoteStrike joined(52, 60);
+    joined.written = 64;
+    held.follow({.cents = 200, .note = joined, .kind = ghostnote::audio::EventKind::Legato});
     Asked asked;
     Tone tone(0.5f, false, asked);
     held.strike(tone, false);
     REQUIRE(asked.struck.size() == 1);
-    CHECK(asked.struck.front() == NoteStrike(52, 60, Touch::Harmonic, 4, stroke));
+    NoteStrike expected(52, 60, Touch::Harmonic, 4, stroke);
+    expected.written = 64;
+    CHECK(asked.struck.front() == expected);
 }

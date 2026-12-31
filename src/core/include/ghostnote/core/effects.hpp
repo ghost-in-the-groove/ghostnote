@@ -356,6 +356,24 @@ struct NoteTiming {
 /// above it. std::nullopt for a natural one at a fret without a node.
 [[nodiscard]] std::optional<Harmonic> harmonicAt(HarmonicKind kind, int fret);
 
+/// How far down the pedal of a hi-hat is as a stick strikes it (ADR-0508), as
+/// MIDI's controller 4 counts it: 0 is the pedal up and the hat open, 127
+/// pressed shut. Not set, the note says no more than its sign (hatPedalOf()).
+struct HatPedal {
+    std::int8_t value = -1;
+    /// Where it has gone by the end of the note, evenly, while the hat rings
+    /// (ADR-0511); -1 where the pedal stays. Only with a value.
+    std::int8_t to = -1;
+
+    [[nodiscard]] constexpr bool isSet() const noexcept { return value >= 0; }
+    [[nodiscard]] constexpr bool moves() const noexcept { return to >= 0 && to != value; }
+    [[nodiscard]] constexpr bool isValid() const noexcept {
+        return value >= -1 && to >= -1 && (isSet() || to < 0);
+    }
+
+    friend constexpr bool operator==(const HatPedal&, const HatPedal&) noexcept = default;
+};
+
 /// How a note is played. "FromPrevious" flags join a note to the previous note
 /// on the same string or pitch: no new attack.
 struct NoteEffects {
@@ -383,6 +401,7 @@ struct NoteEffects {
     Finger fingering = Finger::None;    // the finger that plays it (ADR-0093)
     Finger pluck = Finger::None;        // the one that plucks it, on strings
     Sticking sticking = Sticking::None; // the hand that strikes it, on drums (ADR-0478)
+    HatPedal hatPedal{};                // ADR-0508
 
     friend bool operator==(const NoteEffects&, const NoteEffects&) = default;
 };

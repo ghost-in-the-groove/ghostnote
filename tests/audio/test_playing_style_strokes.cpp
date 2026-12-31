@@ -3,6 +3,8 @@
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/core/effects.hpp>
 #include <ghostnote/core/instrument.hpp>
+#include <ghostnote/core/percussion.hpp>
+#include <ghostnote/core/performance.hpp>
 #include <ghostnote/core/playing_style.hpp>
 #include <ghostnote/core/song.hpp>
 
@@ -86,4 +88,57 @@ TEST_CASE("Playing style: the sound is told whether repeated notes vary") {
     const ghostnote::audio::Sequence sequence(song);
     CHECK(std::ranges::none_of(sequence.trackEvents(0),
                                [](const auto& event) { return event.note.varied; }));
+}
+
+TEST_CASE("A hi-hat's pedal moves while it rings, a value at a time and up to its end") {
+    core::Song song;
+    song.addTrack(core::Track::fromPreset(*core::findInstrumentPreset("drum-kit")));
+    song.appendMeasures(1);
+    core::Note hat = core::drumNote(46);
+    core::setHatPedal(hat, {.value = 20, .to = 120});
+    auto& beats = song.track(0).staff(0).measure(0).voices[0].beats;
+    beats = {core::Beat{.duration = core::Duration(core::NoteValue::Quarter), .notes = {hat}},
+             core::Beat{.duration = core::Duration(core::NoteValue::Quarter),
+                        .notes = {core::drumNote(42)}}};
+    const auto events = [&song] {
+        const ghostnote::audio::Sequence sequence(song);
+        const auto played = sequence.trackEvents(0);
+        return std::vector(played.begin(), played.end());
+    };
+    using ghostnote::audio::EventKind;
+    const auto moving = events();
+    REQUIRE(moving.size() == 104);
+    CHECK(moving[0].note.hatPedal() == 20);
+    CHECK(moving[1].kind == EventKind::Pedal);
+    CHECK(moving[1].note.hatPedal() == 21);
+    // Each is of the note struck, however long the list has grown.
+    CHECK(std::ranges::all_of(moving.begin() + 1, moving.begin() + 101, [&](const auto& event) {
+        return event.kind == EventKind::Pedal && event.note.id == moving[0].note.id &&
+               event.note.key == moving[0].note.key;
+    }));
+    // Shut as the note ends, before it is let go and the next one struck.
+    CHECK(moving[100].note.hatPedal() == 120);
+    CHECK(moving[100].time == moving[101].time);
+    CHECK(moving[101].kind == EventKind::NoteOff);
+    CHECK(moving[102].kind == EventKind::NoteOn);
+
+    // Too quick to tell every value, and one that stays where it is.
+    beats[0].duration = core::Duration(core::NoteValue::ThirtySecond);
+    const auto quick = events();
+    CHECK(quick.size() == 4 + 12);
+    CHECK(quick[12].note.hatPedal() == 120);
+    core::setHatPedal(beats[0].notes[0], {.value = 20, .to = 20});
+    CHECK(events().size() == 4);
+
+    // A roll as the pedal goes: each stroke from where the one before left it.
+    core::setHatPedal(beats[0].notes[0], {.value = 0, .to = 120});
+    beats[0].duration = core::Duration(core::NoteValue::Quarter);
+    beats[0].effects.tremoloPicking = core::NoteValue::Sixteenth;
+    std::vector<int> struck;
+    for (const auto& event : events()) {
+        if (event.kind == EventKind::NoteOn) {
+            struck.push_back(event.note.hatPedal());
+        }
+    }
+    CHECK(struck == std::vector{0, 30, 60, 90, -1});
 }

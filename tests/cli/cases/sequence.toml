@@ -6,12 +6,12 @@
 [[case]]
 name = 'sequence_repeats'
 run = '--json sequence {corpus}/gp/guitar-techniques.gp'
-stdout = '"measures":\[{"measure":0,"start":0,[^}]*},{"measure":1,[^}]*},{"measure":0,[^}]*},{"measure":1,[^}]*},{"measure":0,[^}]*},{"measure":2,[^}]*}\],"noteCount":25,"eventCount":93}'
+stdout = '"measures":\[{"measure":0,"start":0,[^}]*},{"measure":1,[^}]*},{"measure":0,[^}]*},{"measure":1,[^}]*},{"measure":0,[^}]*},{"measure":2,[^}]*}\],"noteCount":25,"eventCount":69}'
 
 [[case]]
 name = 'sequence_endings'
 run = 'sequence {corpus}/gp/techniques.gp5'
-stdout = 'played measures: 1 2 3 2 4\n5 measures, 23 notes, 69 events in 13\.950 s'
+stdout = 'played measures: 1 2 3 2 4\n5 measures, 23 notes, 61 events in 13\.950 s'
 
 # Signs and jumps read from Guitar Pro (ADR-0049): D.S. al Coda from a Guitar
 # Pro 5 file, D.S.S. al Double Coda from GPIF.
@@ -82,11 +82,12 @@ stdout = '"string":4,.*"key":67,'
 # Bends one after the other on the same string play as written: each note is
 # picked again and bends from its own pitch, the bend and release comes back
 # down, and the pre-bend starts bent. Harmonics with vibrato sound as
-# harmonics and waver, the wide vibrato further.
+# harmonics and waver, late and little by little (ADR-0498), the wide vibrato
+# further.
 [[case]]
 name = 'sequence_reported_losses'
 run = '--json sequence {corpus}/gp/reported-losses.gp --events'
-stdout = '"events":\[{"time":0,"kind":"on","track":0,"key":62,[^}]*},{"time":0,"kind":"pitch","track":0,"key":62,"cents":200,"glide":0\.6667},.*{"time":0\.6667,"kind":"on","track":0,"key":62,[^}]*},{"time":0\.6667,"kind":"pitch","track":0,"key":62,"cents":200,"glide":0\.6667},.*{"time":1\.3333,"kind":"on","track":0,"key":62,.*{"time":1\.7333,"kind":"pitch","track":0,"key":62,"cents":0,.*{"time":2,"kind":"on","track":0,"key":62,[^}]*},{"time":2,"kind":"pitch","track":0,"key":62,"cents":200,"glide":0},.*"touch":"harmonic"},{"time":2\.6667,"kind":"pitch","track":0,"key":76,"cents":20,.*"touch":"harmonic"},{"time":4,"kind":"pitch","track":0,"key":76,"cents":50,'
+stdout = '"events":\[{"time":0,"kind":"on","track":0,"key":62,[^}]*},{"time":0,"kind":"pitch","track":0,"key":62,"cents":200,"glide":0\.6667},.*{"time":0\.6667,"kind":"on","track":0,"key":62,[^}]*},{"time":0\.6667,"kind":"pitch","track":0,"key":62,"cents":200,"glide":0\.6667},.*{"time":1\.3333,"kind":"on","track":0,"key":62,.*{"time":1\.7333,"kind":"pitch","track":0,"key":62,"cents":0,.*{"time":2,"kind":"on","track":0,"key":62,[^}]*},{"time":2,"kind":"pitch","track":0,"key":62,"cents":200,"glide":0},.*"touch":"harmonic"},{"time":2\.8667,"kind":"pitch","track":0,"key":76,"cents":2,.*"key":76,"cents":20,.*"touch":"harmonic"},{"time":4\.2,"kind":"pitch","track":0,"key":76,"cents":5,.*"key":76,"cents":50,'
 
 # Pitch articulations (ADR-0023): the hammer-on in the triplet is not struck
 # but joins the voice of the note before it a whole tone up (ADR-0070), and

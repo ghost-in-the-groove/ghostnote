@@ -47,6 +47,10 @@ struct VelocityStalk {
     bool ghostNote = false;
     bool atCaret = false;
     bool selected = false;
+    std::int8_t hatPedal = -1; ///< under a hi-hat (core::hatPedalOf()); -1 for any other note
+    bool hatSaid = false;      ///< and the note says it
+    std::int8_t hatTo = -1;    ///< where it goes while the hat rings (ADR-0511); -1 when it stays
+    float end = 0.0f;          ///< x of the end of the note
 
     [[nodiscard]] bool hasCustomVelocity() const noexcept { return velocityOverride.isCustom(); }
 
@@ -148,6 +152,20 @@ struct VelocityLineDraft {
 dynamicsLaneGeometry(const PlayedTime& played, std::size_t caretTrack, const core::Caret& caret,
                      std::optional<std::pair<std::size_t, std::size_t>> selection,
                      std::span<const core::RollNoteRef> selectedNotes = {});
+
+/// How far open a hi-hat struck with its pedal at `pedal` stands in its lane, as
+/// tall as a velocity: 1 with the pedal pressed shut (127), 127 with it up (0).
+[[nodiscard]] constexpr int hatOpeningFrom(int pedal) noexcept {
+    return pedal >= 126 ? 1 : 127 - pedal;
+}
+/// The pedal of that height: the inverse of hatOpeningFrom(), 127 at the foot.
+[[nodiscard]] constexpr int hatPedalFrom(int opening) noexcept {
+    return opening <= 1 ? 127 : 127 - opening;
+}
+
+/// Leaves in `geometry` the hi-hats alone, each as tall as it is open, for the
+/// lane of the opening (ADR-0508).
+void showHatOpenings(DynamicsLaneGeometry& geometry);
 
 /// Index in `stalks` of the closest velocity stalk hit near `(x, y)` (head dot
 /// within `radius`, or vertical stem between head and `bottom` within `radius`),

@@ -113,6 +113,7 @@ struct SfzRegion {
     std::int64_t group = 0; ///< exclusive group...
     std::int64_t offBy = 0; ///< ...whose notes silence this one (0: none)
     bool offFast = true;    ///< silenced at once, or else through its release
+    bool scrape = false;    ///< the pick scraped along the strings (`region_label=PickScrape`)
     SfzLoopMode loopMode = SfzLoopMode::NoLoop;
     bool loopModeSet = false;    ///< loop_mode was written (else the sample's own loop decides)
     std::int64_t loopStart = -1; ///< frames (-1: the sample's own loop or start)
@@ -245,6 +246,9 @@ struct SfzProgram {
     std::array<int, core::kMidiValues> ccDefaults{};
     /// Controller names (`label_ccN`), empty when unnamed.
     std::array<std::string, core::kMidiValues> ccLabels{};
+    /// The names it gives its keys (`label_keyN`), empty for one it does not
+    /// name: a kit's strokes, by their names in core::drumSound().
+    std::array<std::string, core::kMidiValues> keyLabels{};
     /// What of the file Ghostnote plays. A bank keeps it as the file was
     /// written, whichever samples it could read.
     SfzCoverage coverage;

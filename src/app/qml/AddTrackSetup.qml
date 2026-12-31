@@ -25,7 +25,7 @@ GridLayout {
 
     readonly property bool percussion: draft.kind === "percussion"
     readonly property var soundStatus: playback
-        ? soundStatusWith([playback.soundFont, playback.guitarSfz, playback.bassSfz,
+        ? soundStatusWith([playback.soundFont, playback.guitarSfz, playback.bassSfz, playback.drumSfz,
                            playback.loadingSoundFont, playback.errorMessage]) : ({})
 
     /// The song's last word: Enter in a field.
@@ -132,7 +132,7 @@ GridLayout {
             Layout.preferredHeight: Theme.control
             verticalAlignment: Text.AlignVCenter
             objectName: "addTrackDrumSound"
-            text: root.draft.sound
+            text: root.soundStatus.takes === true ? root.soundStatus.sourceName : root.draft.sound
             font.pixelSize: Theme.fontBody
             color: Theme.ink
             elide: Text.ElideRight

@@ -356,7 +356,13 @@ inside the sampler, would be a sound nobody can find to turn off.
 - **A sample is kept at the width it was recorded**, 16-bit integers for a
   file of 16 bits or fewer and floats otherwise, and in stereo only when
   section 3.1 needs it. The voice converts the four frames it interpolates.
-  The budget counts bytes as kept.
+  The budget counts bytes as kept. (Built 2026-12-29 by what a sample holds and
+  not by what its file says: 16 bits when they give every frame back exactly,
+  each side of a stereo file on its own. Two sides of 16 bits averaged into one
+  are mostly held in floats, which take as much as both: averaging makes room
+  only for samples of more bits, and a library of 16 bits too large for both
+  sides as floats, which was averaged, now keeps them and may take more of what
+  the banks share.)
 - **Streaming from disk is decided by a measurement, not assumed.** SL-06
   records, for each library of the reference set, its size as kept and the
   peak memory while it opens. If every one fits in the budget of 1 GiB,
@@ -364,7 +370,9 @@ inside the sampler, would be a sound nobody can find to turn off.
   handed to the voice without a lock) waits until after 1.0. If one does not,
   it is planned before 1.0 in an ADR of its own.
 - Not done: loading only the keys a song's notes use. An edit that adds a
-  note outside them would wait for the disk before it sounds.
+  note outside them would wait for the disk before it sounds. (Amended
+  2026-12-29: done for the kit of the percussion tracks, ADR-0512. The song
+  before plays on until the samples of an edit are read.)
 
 ### 8. After 1.0: controllers that move during a note, a library's controls
 

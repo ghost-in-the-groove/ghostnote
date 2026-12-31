@@ -397,9 +397,9 @@ TEST_CASE("SFZ: controllers move amplitude, volume, tune and the envelope", "[au
     CHECK(program.coverage.notPlayed.empty());
 }
 
-TEST_CASE("SFZ: keyswitch and controller names are kept", "[audio][sfz]") {
+TEST_CASE("SFZ: keyswitch, controller and key names are kept", "[audio][sfz]") {
     const SfzProgram program = parse(R"(
-<control> label_cc70=Muting label_cc1=Mod wheel
+<control> label_cc70=Muting label_cc1=Mod wheel label_key91=Rimshot
 <group> sw_last=36 sw_label=Palm mute
 <region> sample=a.wav
 )");
@@ -407,6 +407,8 @@ TEST_CASE("SFZ: keyswitch and controller names are kept", "[audio][sfz]") {
     CHECK(program.ccLabels[70] == "Muting");
     CHECK(program.ccLabels[1] == "Mod wheel");
     CHECK(program.ccLabels[2].empty());
+    CHECK(program.keyLabels[91] == "Rimshot");
+    CHECK(program.keyLabels[1].empty());
     CHECK(program.regions[0].swLabel == "Palm mute");
     CHECK(program.coverage.notPlayed.empty());
 }

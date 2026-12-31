@@ -6,6 +6,7 @@
 #include <ghostnote/core/mix_changes.hpp>
 #include <ghostnote/core/mix_effects.hpp>
 #include <ghostnote/core/names.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/signature.hpp>
 #include <ghostnote/core/song.hpp>
 
@@ -78,6 +79,13 @@ constexpr std::array<LaneSpec, LowerLanes::kLaneCount> kLanes{{
      .commandSuffix = "Recording",
      .name = QT_TRANSLATE_NOOP("ghostnote::app::LowerLanes", "Recording"),
      .kind = "recording",
+     .defaultShown = false,
+     .defaultHeight = LowerLanes::kLaneHeight,
+     .smallestHeight = LowerLanes::kSmallest},
+    {.id = "hihat",
+     .commandSuffix = "HiHat",
+     .name = QT_TRANSLATE_NOOP("ghostnote::app::LowerLanes", "Hi-hat opening"),
+     .kind = "dynamics", // drawn as they are (DynamicsLaneView::hatOpenings)
      .defaultShown = false,
      .defaultHeight = LowerLanes::kLaneHeight,
      .smallestHeight = LowerLanes::kSmallest},
@@ -1137,9 +1145,13 @@ bool LowerLanes::readTrackEffects(std::span<const core::Effect> effects) {
 
 void LowerLanes::syncWithSong(const core::Song* song, int caretTrack) {
     std::array<bool, kLaneCount> nextBuiltinPoints{};
-    std::array<bool, kLaneCount> nextBuiltinContent{first(0).shown, first(1).shown, false, false,
-                                                    song != nullptr &&
-                                                        song->recording().has_value()};
+    std::array<bool, kLaneCount> nextBuiltinContent{
+        first(0).shown,
+        first(1).shown,
+        false,
+        false,
+        song != nullptr && song->recording().has_value(),
+        false};
     std::span<const core::Effect> effects;
     const bool syncedBefore = std::exchange(hasSynced_, song != nullptr);
 
@@ -1158,6 +1170,7 @@ void LowerLanes::syncWithSong(const core::Song* song, int caretTrack) {
         }
         nextBuiltinContent[2] = nextBuiltinPoints[2];
         nextBuiltinContent[3] = nextBuiltinPoints[3];
+        nextBuiltinContent[5] = nextBuiltinPoints[5] = core::tellsHatPedal(track);
         effects = track.effects();
     }
 

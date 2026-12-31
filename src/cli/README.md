@@ -367,6 +367,7 @@ A note's marks follow it after `/`, a beat's in brackets:
 | `sib` `sia` | slide in from below, above | `whammy=dive:200` | whammy bar |
 | `ss` `sl` `sod` `sou` | slide out | `bass=slap` | slap, pop, tap, left-tap |
 | `hand=right` | the hand of a drum stroke | `bar=wide` | vibrato of the whammy bar |
+| `hat=60` `hat=20:127` | a hi-hat's pedal, 0 open, 127 shut, and where it goes as the hat rings | | |
 | | | `scrape=down` `golpe` | pick scrape, golpe |
 | | | `fade=in` `stress=sfz` | volume within the beat, sforzando |
 | | | `pizz=pizzicato` `buzz` | plucked or bowed, buzz roll |
@@ -758,6 +759,13 @@ played in, or `auto` for the instrument's own; each fretted track of the output
 says the one it plays in as `playingStyle`, ADR-0495),
 `vary-takes <i> <on|off>` (whether a sampled instrument varies its repeated
 notes, on at first; a track with it off says `"variedTakes":false`, ADR-0495),
+`human-touch <i> <on|off>` (whether the track is played as a person plays it, no
+two notes quite alike in time and force, off at first; a track with it on says
+`"humanTouch":true`, ADR-0513),
+`smart-articulations <i> <on|off>` (whether the player chooses the articulations
+the score leaves open, such as where a hi-hat is struck or a vibrato on a long
+note, off at first; a track with it on says `"smartArticulations":true`,
+ADR-0514),
 `program <track> <0..127>` (its General MIDI program, counted from 0; not on
 drums; each track of the output says its `kind`, `program` and `sound`,
 ADR-0206), `track-colour <i> <#rrggbb>` (the colour the window shows it in;
@@ -1072,7 +1080,9 @@ quarter note) and the per cent of them before the beat: `strum down arpeggio 120
 50`. `scrape <down|up|none>`, `golpe <on|none>`, `fade <in|out|swell|none>`,
 `stress <sf|sfz|fp|none>`, `bar-vibrato <slight|wide|none>`, `bowing
 <pizzicato|arco|none>` and `buzz-roll <on|none>` set the other marks of the beat,
-`sticking <right|left|none>` the hand of a drum stroke and `grace <flam|drag>`
+`sticking <right|left|none>` the hand of a drum stroke, `hat-pedal <0..127|none> [0..127]`
+how far open a hi-hat is, from 0, open, to 127, shut (ADR-0508), and where its pedal goes
+while it rings (ADR-0511), and `grace <flam|drag>`
 the small strokes before it (ADR-0478). `slide-in
 <from-below|from-above|none>`, `slide-out <shift|legato|downwards|upwards|none>`,
 `vibrato <slight|wide|none>`, `accent <accent|marcato|none>` and `harmonic
@@ -1253,7 +1263,8 @@ With `--sfz` an SFZ instrument plays every track but the percussion ones,
 which stay on the SoundFont or the built-in synthesizer (ADR-0066).
 `--sfz guitars=FILE` plays only the tracks of a General MIDI guitar (programs
 25 to 32 as GM numbers them), `--sfz basses=FILE` only the basses' (33 to 40),
-and `pitched=FILE` is the same as `FILE`. The option repeats: a later
+`--sfz percussion=FILE` a sampled kit on the percussion tracks (ADR-0507), and
+`pitched=FILE` is the same as `FILE`. The option repeats: a later
 instrument takes its tracks from the earlier ones, and a file named twice is
 read once. `render-audio --json` says `"sfz"`, a list of `{"file", "tracks"}`,
 and the tracks an instrument plays sound as its name. `sfz FILE --json` reads the instrument and its
@@ -1285,7 +1296,8 @@ When a note carries a played timing override, `--json` adds `"startOffset"`
 and/or `"playedLength"`, and the text appends `(start +120)`, `(len 480)`, or
 `(start -120 len 480)`. After the string comes what strikes it, as written or
 as the track's playing style gives it (`"stroke"` in `--json`, ADR-0495):
-`down`, `up`, `finger`, `middle`, `slap`, `pop` or `tap`.
+`down`, `up`, `finger`, `middle`, `slap`, `pop` or `tap`; on drums, where its
+player chose to strike (ADR-0514): `edge`, `rimshot` or `off-centre`.
 `sequence --events` prints each event's `time`, `kind` (`on`, `off`,
 `legato`, `pitch`), `track` and `key`, then the `velocity` of an attack or
 release, the `cents` and `velocity` of a note joined to the key (a hammer-on

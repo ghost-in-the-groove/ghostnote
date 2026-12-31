@@ -83,6 +83,8 @@ constexpr std::array kDeclared{
                                        "with Ghostnote.")},
     Declared{"bass-sfz", QT_TRANSLATE_NOOP("main", "Play the basses through this SFZ instrument."),
              "file"},
+    Declared{"drum-sfz", QT_TRANSLATE_NOOP("main", "Play the drums through this SFZ instrument."),
+             "file"},
     Declared{"recovery-folder",
              QT_TRANSLATE_NOOP("main", "Keep the copies of unsaved songs in this folder. With "
                                        "--smoke-test, recover the copy a crash left there."),
@@ -227,6 +229,7 @@ QVariantMap CommandLine::windowProperties(const QString& recoveryFolder) const {
         {QStringLiteral("initialSoundFont"), startup.soundFont},
         {QStringLiteral("initialGuitarSfz"), startup.guitarSfz},
         {QStringLiteral("initialBassSfz"), startup.bassSfz},
+        {QStringLiteral("initialDrumSfz"), startup.drumSfz},
         {QStringLiteral("recoveryFolder"), recoveryFolder},
         {QStringLiteral("windowStateFile"), startup.windowState},
         {QStringLiteral("initialTheme"), startup.theme},
@@ -360,6 +363,7 @@ std::expected<CommandLine, QString> readCommandLine(const QCommandLineParser& pa
         }
     }
     options.bassSfz = path("bass-sfz");
+    options.drumSfz = path("drum-sfz");
     options.recoveryFolder = path("recovery-folder");
     options.windowState = path("window-state");
     if (isSet("size")) {

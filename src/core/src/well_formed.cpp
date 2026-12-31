@@ -193,6 +193,10 @@ inline void checkCount(const Context& ctx, std::size_t count, std::string_view w
         failMsg(ctx, std::format("note timing ({}, {}) out of range", fx.timing.startOffset,
                                  fx.timing.playedLength));
     }
+    if (!fx.hatPedal.isValid()) {
+        failMsg(ctx, std::format("hi-hat pedal ({}, {}) out of range", fx.hatPedal.value,
+                                 fx.hatPedal.to));
+    }
     failMsg(ctx, "has an unknown enum value");
 }
 
@@ -366,7 +370,8 @@ void checkNonDefaultNoteEffects(const Context& ctx, const NoteEffects& fx) {
         static_cast<unsigned>(!validEnum(fx.pluck, Finger::Little)) |
         static_cast<unsigned>(!validEnum(fx.sticking, Sticking::Left)) |
         static_cast<unsigned>(!validEnum(fx.dynamic, Dynamic::FFF)) |
-        static_cast<unsigned>(!fx.velocity.isValid()) | static_cast<unsigned>(!fx.timing.isValid());
+        static_cast<unsigned>(!fx.velocity.isValid()) |
+        static_cast<unsigned>(!fx.timing.isValid()) | static_cast<unsigned>(!fx.hatPedal.isValid());
     if (bad != 0U) {
         failNoteEffects(ctx, fx);
     }
@@ -415,8 +420,8 @@ inline void checkNote(const Context& ctx, const Note& note, int strings) {
     if (!fx.bend.points().empty()) {
         checkBendCurve(ctx, fx.bend);
     }
-    // NoteEffects defaults are 0 except Dynamic::MF and Trill speed ThirtySecond;
-    // XOR folds those two defaults to 0 so all default effects validate in one branch.
+    // NoteEffects defaults are 0 except Dynamic::MF, Trill speed ThirtySecond and a
+    // pedal at -1; XOR folds those to 0 so all default effects validate in one branch.
     const unsigned nonDefault =
         static_cast<unsigned>(fx.harmonic.fretTenths) | static_cast<unsigned>(fx.trill.semitones) |
         static_cast<unsigned>(std::to_underlying(fx.harmonic.kind)) |
@@ -432,7 +437,8 @@ inline void checkNote(const Context& ctx, const Note& note, int strings) {
                               std::to_underlying(NoteValue::ThirtySecond)) |
         static_cast<unsigned>(std::to_underlying(fx.dynamic) ^ std::to_underlying(Dynamic::MF)) |
         static_cast<unsigned>(std::to_underlying(fx.velocity.mode)) |
-        static_cast<unsigned>(fx.velocity.value) | std::bit_cast<std::uint32_t>(fx.timing);
+        static_cast<unsigned>(fx.velocity.value) | static_cast<unsigned>(fx.hatPedal.value ^ -1) |
+        static_cast<unsigned>(fx.hatPedal.to ^ -1) | std::bit_cast<std::uint32_t>(fx.timing);
     if (nonDefault != 0U) {
         checkNonDefaultNoteEffects(ctx, fx);
     }

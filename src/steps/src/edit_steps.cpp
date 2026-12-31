@@ -497,15 +497,6 @@ std::unique_ptr<Command> playingStyleStep(const Song& song, const Step& step) {
     return changePlayingStyle(song, step.index(1), *style);
 }
 
-// vary-takes <track> <on|off>: whether its repeated notes vary (ADR-0495)
-std::unique_ptr<Command> varyTakesStep(const Song& song, const Step& step) {
-    const std::string_view value = step.word(2);
-    if ((value != "on" && value != "off") || step.has(3)) {
-        throw StepSyntaxError("vary-takes: a track, and on or off", wordsOf({"on", "off"}));
-    }
-    return changeVariedTakes(song, step.index(1), value == "on");
-}
-
 // program <track> <0..127>: its sound (ADR-0206)
 std::unique_ptr<Command> programStep(const Song& song, const Step& step) {
     const std::size_t track = step.index(1);
@@ -623,6 +614,14 @@ bool onOrOff(const Step& step, std::size_t i) {
     }
     throw StepSyntaxError(std::format("{}: on or off, not {}", step.verb(), word),
                           wordsOf({"on", "off"}));
+}
+
+// vary-takes, human-touch and smart-articulations <track> <on|off>: the switches
+// of how a track is played (ADR-0495, ADR-0513, ADR-0514)
+template <auto change>
+std::unique_ptr<Command> trackSwitchStep(const Song& song, const Step& step) {
+    const bool on = onOrOff(step, 2); // first, so every compiler names the same word missing
+    return change(song, step.index(1), on);
 }
 
 // Where the kinds and their parameters are listed.
@@ -3062,6 +3061,24 @@ Entry stickingStep(const Song& song, const EditSession& session, const Step& ste
     return setSticking(song, session.caret(), kindOf<Sticking>(step.verb(), step.word(1)));
 }
 
+// hat-pedal <0..127|none> [0..127]: where it is, and where it goes as the hat rings
+Entry hatPedalStep(const Song& song, const EditSession& session, const Step& step) {
+    HatPedal pedal;
+    if (step.word(1) != "none") {
+        const auto pedalAt = [&step](std::size_t at) {
+            const int value = step.number<int>(at);
+            if (!isMidi(value)) {
+                throw StepSyntaxError(
+                    std::format("hat-pedal: 0, open, to {}, shut, not {}", kMidiMax, value));
+            }
+            return static_cast<std::int8_t>(value);
+        };
+        pedal.value = pedalAt(1);
+        pedal.to = step.has(2) ? pedalAt(2) : std::int8_t{-1};
+    }
+    return setHatPedal(song, session.caret(), pedal);
+}
+
 // pick <down|up|none>
 Entry pickStep(const Song& song, const EditSession& session, const Step& step) {
     return setBeatEffect(song, session.caret(), &BeatEffects::pickStroke,
@@ -3633,7 +3650,7 @@ constexpr std::array<SectionText, 10> kSectionTexts{{
               "(duration sets it), as the keys do; typing insert puts beats in, overwrite "
               "replaces them."},
     {.name = "techniques",
-     .about = "marks on the caret's note, beat or measure",
+     .about = "marks on a note, beat or measure",
      .notes = "Each acts where the caret is: a note's mark on its note on the caret's "
               "string, a beat's on its beat, clef and simile on its measure, lyrics from its "
               "beat; none takes it away, and effect turns one on or off. lyric edits the rows "
@@ -3654,7 +3671,8 @@ constexpr std::array<SectionText, 10> kSectionTexts{{
          "elsewhere (C#4, Bb3), a drum's key on drums (d38); its grace notes before it "
          "({8,5:2}, {8,5:2,on} on the beat). A note's marks follow it after /: t h b=bend:200 "
          "b=0:0;60:200 sib sia ss sl sod sou v vw pm x g lr st sti ten ac mc, an ornament's "
-         "name, tr=2[:16] hm=natural[:12] fi=1..5 pl=p|i|m|a|c hand=right|left vel=1..127|+n|-n "
+         "name, tr=2[:16] hm=natural[:12] fi=1..5 pl=p|i|m|a|c hand=right|left hat=0..127 "
+         "vel=1..127|+n|-n "
          "off=+n|-n plen=1..61440, a dynamic. A beat's follow it "
          "in brackets, by commas: pick= strum=down[:arpeggio[:240[@50]]] scrape= tremolo= "
          "whammy= bar= bass= golpe buzz pizz= fade= stress= cresc dim fermata= slur "
@@ -3735,7 +3753,15 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
     {.verb = "vary-takes",
      .section = Section::Song,
      .forms = {"vary-takes <i> <on|off>"},
-     .run = &varyTakesStep},
+     .run = &trackSwitchStep<&changeVariedTakes>},
+    {.verb = "human-touch",
+     .section = Section::Song,
+     .forms = {"human-touch <i> <on|off>"},
+     .run = &trackSwitchStep<&changeHumanTouch>},
+    {.verb = "smart-articulations",
+     .section = Section::Song,
+     .forms = {"smart-articulations <i> <on|off>"},
+     .run = &trackSwitchStep<&changeSmartArticulations>},
     {.verb = "program",
      .section = Section::Song,
      .forms = {"program <track> <0..127>"},
@@ -4256,6 +4282,10 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Techniques,
      .forms = {"sticking <right|left|none>"},
      .run = &stickingStep},
+    {.verb = "hat-pedal",
+     .section = Section::Techniques,
+     .forms = {"hat-pedal <0..127|none> [0..127]"},
+     .run = &hatPedalStep},
     {.verb = "bowing",
      .section = Section::Techniques,
      .forms = {"bowing <pizzicato|arco|none>"},

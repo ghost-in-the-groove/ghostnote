@@ -108,8 +108,15 @@ own name, program, clef, tuning and written offset untouched.
 - On either hi-hat lane, 1 closes the hat, 2 plays it half open, and 3
   opens it. The foot remains a separate lane. On snare use 1 for the head,
   2 for side stick and 3 for rimshot. Ride offers bow, edge, bell and choke.
+  The piano roll's Hi-hat opening lane says exactly how far (ADR-0508), and
+  the sign follows. The menu of a hi-hat there has it open or close while it
+  rings (ADR-0511).
   A number replaces the hand stroke, keeping the other instruments on the
   beat. Enter toggles the current lane. Delete removes its hit.
+- "Human touch", in the track's panel, plays the strokes with the weight and
+  the looseness of a player (ADR-0513), and "Smart articulations" chooses where
+  each lands: the hi-hat on its edge on the beat and on its top between
+  (ADR-0514). What the score marks stays.
 - Press 0 to open Map. In the Percussion tab, choose Drum kit, then Acoustic,
   Electronic or Progressive. The acoustic and electronic kits keep all 18
   pieces in the same positions, including the pedals. The electronic snare

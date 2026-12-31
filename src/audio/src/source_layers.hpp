@@ -191,15 +191,31 @@ public:
     [[nodiscard]] bool fits(const TrackLayers& layers) const noexcept;
 
     void noteOn(NoteStrike note) noexcept override;
+    /// 0: its layers are struck together, when the note is.
+    [[nodiscard]] std::int64_t leadOf(NoteStrike /*note*/) const noexcept override { return 0; }
+    void noteOnAhead(NoteStrike note, std::int64_t /*frames*/) noexcept override { noteOn(note); }
+    void noteOffAhead(NoteRef note) noexcept override { noteOff(note); }
     void noteOff(NoteRef note) noexcept override;
     void takeString(NoteStrike next) noexcept override;
     void glide(NoteRef note, double cents, double seconds) noexcept override;
+    void pedal(NoteRef note, int pedal) noexcept override;
     void legato(NoteStrike note, double cents) noexcept override;
+    [[nodiscard]] bool drags(NoteStrike /*note*/, int /*key*/,
+                             bool /*up*/) const noexcept override {
+        return false;
+    }
+    void drag(NoteStrike note, double cents) noexcept override { glide(note, cents, 0.0); }
+    [[nodiscard]] bool joins(NoteStrike /*note*/, int /*key*/,
+                             bool /*up*/) const noexcept override {
+        return false;
+    }
+    [[nodiscard]] int scrapeKey() const noexcept override { return -1; }
     void changeProgram(int program) noexcept override;
     void releaseAll() noexcept override;
     void reset() noexcept override;
     void position(std::int64_t frame) noexcept override;
     void setLevel(float gain) noexcept override;
+    void goLive() noexcept override;
     void render(std::span<float> out) noexcept override;
     [[nodiscard]] bool stereo() const noexcept override { return stereo_; }
     void renderStereo(std::span<float> left, std::span<float> right) noexcept override;

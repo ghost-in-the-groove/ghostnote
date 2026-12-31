@@ -1109,7 +1109,7 @@ TEST_CASE("Sequence: a tied note ends as its last part says", "[audio][sequence]
     CHECK(played(2) == std::vector<Event>{on(1.0, 57), off(3.0, 57), on(3.0, 61), off(4.0, 61)});
 }
 
-TEST_CASE("Sequence: vibrato swings the pitch either side of the note",
+TEST_CASE("Sequence: vibrato comes in late and swings the pitch either side of the note",
           "[audio][sequence][pitch]") {
     Song song = guitarSong(1);
     const auto shaking = [&](Vibrato vibrato) {
@@ -1120,18 +1120,27 @@ TEST_CASE("Sequence: vibrato swings the pitch either side of the note",
     voice(song, 0) = {beat(NoteValue::Half, {shaking(Vibrato::Slight)}),
                       beat(NoteValue::Half, {shaking(Vibrato::Wide)})};
     const Sequence sequence(song);
-    std::vector<int> slight;
-    std::vector<int> wide;
+    std::vector<NoteEvent> slight;
+    std::vector<NoteEvent> wide;
     for (const NoteEvent& event : sequence.events()) {
         if (event.kind == EventKind::Pitch) {
             CHECK(event.glide <= 1.0f / 22.0f + 1e-6f); // a quarter of a 5.5 Hz cycle
-            (event.time < 1.0 ? slight : wide).push_back(event.cents);
+            (event.time < 1.0 ? slight : wide).push_back(event);
         }
     }
     REQUIRE(slight.size() >= 8);
     REQUIRE(wide.size() >= 8);
-    CHECK(std::vector<int>(slight.begin(), slight.begin() + 4) == std::vector<int>{20, 0, -20, 0});
-    CHECK(std::vector<int>(wide.begin(), wide.begin() + 4) == std::vector<int>{50, 0, -50, 0});
+    // A fifth of a second into each note, hardly moving at first (ADR-0498).
+    CHECK_THAT(slight.front().time, WithinAbs(0.2, kEpsilon));
+    CHECK_THAT(wide.front().time, WithinAbs(1.2, kEpsilon));
+    CHECK(wide.front().cents > 0);
+    CHECK(wide.front().cents < 10);
+    const auto widthOf = [](const std::vector<NoteEvent>& events) {
+        const auto [low, high] = std::ranges::minmax(events, {}, &NoteEvent::cents);
+        return std::pair<int, int>(low.cents, high.cents);
+    };
+    CHECK(widthOf(slight) == std::pair{-20, 20});
+    CHECK(widthOf(wide) == std::pair{-50, 50});
 }
 
 namespace {
@@ -1190,8 +1199,9 @@ TEST_CASE("Sequence: a slower or faster speed scales every tempo", "[audio][sequ
         const std::vector<NoteEvent> events = slow.events();
         const auto first = std::ranges::find(events, EventKind::Pitch, &NoteEvent::kind);
         REQUIRE(first != events.end());
+        CHECK_THAT(first->time, WithinAbs(0.2, kEpsilon));
         CHECK_THAT(first->glide, WithinAbs(1.0 / 22.0, 1e-6));
-        CHECK(first->cents == 50);
+        CHECK(std::ranges::max(events, {}, &NoteEvent::cents).cents == 50);
     }
 }
 

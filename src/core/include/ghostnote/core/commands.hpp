@@ -460,6 +460,36 @@ private:
     bool varied_;
 };
 
+/// Changes whether a track is played as a person plays it (ADR-0513).
+class SetHumanTouch final : public Command {
+public:
+    SetHumanTouch(std::size_t track, bool on) noexcept : track_(track), on_(on) {}
+    void apply(Song& song) override;
+    void revert(Song& song) override { apply(song); }
+    [[nodiscard]] std::string_view name() const noexcept override {
+        return edit_names::kChangeHumanTouch;
+    }
+
+private:
+    std::size_t track_;
+    bool on_;
+};
+
+/// Changes whether a track's player chooses its open articulations (ADR-0514).
+class SetSmartArticulations final : public Command {
+public:
+    SetSmartArticulations(std::size_t track, bool on) noexcept : track_(track), on_(on) {}
+    void apply(Song& song) override;
+    void revert(Song& song) override { apply(song); }
+    [[nodiscard]] std::string_view name() const noexcept override {
+        return edit_names::kChangeSmartArticulations;
+    }
+
+private:
+    std::size_t track_;
+    bool on_;
+};
+
 /// Gives a track another colour (ADR-0419).
 class SetTrackColour final : public Command {
 public:
@@ -788,6 +818,18 @@ struct RestFill {
 /// std::out_of_range for a missing track.
 [[nodiscard]] std::unique_ptr<Command> changeVariedTakes(const Song& song, std::size_t track,
                                                          bool varied);
+
+/// Plays track `track` as a person would or to the letter (ADR-0513), as one
+/// undo step, "Change human touch"; null when it already does. Throws
+/// std::out_of_range for a missing track.
+[[nodiscard]] std::unique_ptr<Command> changeHumanTouch(const Song& song, std::size_t track,
+                                                        bool on);
+
+/// Lets the player of track `track` choose its open articulations or not
+/// (ADR-0514), as one undo step, "Change smart articulations"; null when it
+/// already does. Throws std::out_of_range for a missing track.
+[[nodiscard]] std::unique_ptr<Command> changeSmartArticulations(const Song& song, std::size_t track,
+                                                                bool on);
 
 /// Gives track `track` the colour `colour` (ADR-0419), as one undo step,
 /// "Change track colour"; null when it has that colour already. Throws

@@ -203,6 +203,7 @@ constexpr auto kCommands = std::to_array<AppCommand>({
     inWindow("sound.guitarSfz", "playing", "play --sfz"),
     inWindow("sound.includedGuitar", "playing", "play"),
     inWindow("sound.bassSfz", "playing", "play --sfz"),
+    inWindow("sound.drumSfz", "playing", "play --sfz"),
     inWindow("sound.builtinSynth", "playing", "play"),
     inWindow("menu: Sound > Output > System default", "playing", "play"),
     inWindow("menu: Sound > Output > Looking for devices", "playing", "devices"),

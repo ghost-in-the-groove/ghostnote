@@ -42,7 +42,7 @@ template <typename Visit>
 void eachMember(NoteEffects& to, const NoteEffects& from, const Visit& visit) {
     const auto& [bend, harmonic, timing, trill, velocity, tied, legato, slideIn, slideOut, vibrato,
                  palmMute, deadNote, ghost, letRing, staccato, staccatissimo, tenuto, accent,
-                 dynamic, ornament, fingering, pluck, sticking] = from;
+                 dynamic, ornament, fingering, pluck, sticking, hatPedal] = from;
     constexpr MemberClass kStruck{.on = Parts::First};
     constexpr MemberClass kEnding{.on = Parts::Last};
     constexpr MemberClass kLasting{.on = Parts::Every};
@@ -75,6 +75,8 @@ void eachMember(NoteEffects& to, const NoteEffects& from, const Visit& visit) {
     visit(MemberClass{.on = Parts::First, .heard = false}, to.fingering, fingering);
     visit(kStruck, to.pluck, pluck);
     visit(MemberClass{.on = Parts::First, .heard = false}, to.sticking, sticking);
+    // The stroke it makes, which the pages show, is the note's own.
+    visit(MemberClass{.on = Parts::Every, .drawn = false}, to.hatPedal, hatPedal);
 }
 
 template <typename Visit>

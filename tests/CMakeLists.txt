@@ -453,18 +453,19 @@ if(TARGET ghostnote)
     PASS_REGULAR_EXPRESSION "no SoundFont comes with this build of Ghostnote")
 
   # SFZ instruments from the command line (ADR-0066), the test guitar of the
-  # CLI tests for the basses of band.gp: its bass track plays the instrument
-  # and the others keep the built-in synthesizer; a file that fails keeps it,
-  # and the basses can go back to the built-in synthesizer.
+  # CLI tests for the basses and the drums of band.gp: those tracks play the
+  # instrument and the others keep the built-in synthesizer; a file that fails
+  # keeps it, and they can go back to the built-in synthesizer.
   add_test(NAME app.smoke_sfz
     COMMAND ghostnote --smoke-test "${CMAKE_CURRENT_SOURCE_DIR}/corpus/gp/band.gp"
-      --bass-sfz "${CMAKE_CURRENT_BINARY_DIR}/cli/test-sfz/test-guitar.sfz")
+      --bass-sfz "${CMAKE_CURRENT_BINARY_DIR}/cli/test-sfz/test-guitar.sfz"
+      --drum-sfz "${CMAKE_CURRENT_BINARY_DIR}/cli/test-sfz/test-guitar.sfz")
   set_tests_properties(app.smoke_sfz PROPERTIES
     FIXTURES_REQUIRED cli_sfz
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     TIMEOUT 60
-    PASS_REGULAR_EXPRESSION "sfz: guitars none, basses test-guitar[\r\n]+.*sounds: test-guitar, piano, drums, wind[\r\n]+(.*[\r\n]+)?smoke-test: ok")
+    PASS_REGULAR_EXPRESSION "sfz: guitars none, basses test-guitar, drums test-guitar[\r\n]+.*sounds: test-guitar, piano, test-guitar, wind[\r\n]+(.*[\r\n]+)?smoke-test: ok")
 
   # The guitar SFZ instrument that comes with the packages (ADR-0072), where
   # they put it around the app: the CLI tests' SFZ folder, there for this test
@@ -494,7 +495,7 @@ if(TARGET ghostnote)
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     TIMEOUT 60
-    PASS_REGULAR_EXPRESSION "sfz: guitars test-flac, basses none[\r\n]+.*sounds: test-flac[\r\n]+(.*[\r\n]+)?smoke-test: ok")
+    PASS_REGULAR_EXPRESSION "sfz: guitars test-flac, basses none, drums none[\r\n]+.*sounds: test-flac[\r\n]+(.*[\r\n]+)?smoke-test: ok")
   add_test(NAME app.included_guitar_sfz_none COMMAND ghostnote --included-guitar-sfz)
   set_tests_properties(app.included_guitar_sfz_none PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"

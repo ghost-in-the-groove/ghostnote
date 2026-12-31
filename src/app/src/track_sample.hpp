@@ -34,6 +34,9 @@ namespace ghostnote::app {
 /// trackSampleSong() to be heard.
 [[nodiscard]] Phrase trackPhrase(const core::Track& track);
 
+/// One stroke of the drums of `track` as it plays it.
+[[nodiscard]] Phrase drumPhrase(const core::Track& track, core::Note stroke);
+
 /// One note as `track` plays it: MIDI number `midi`, at `fret` of `string` when
 /// it is on one, held for as long as a pedal does when it `rings`.
 [[nodiscard]] Phrase notePhrase(const core::Track& track, int midi, int string = 0, int fret = -1,

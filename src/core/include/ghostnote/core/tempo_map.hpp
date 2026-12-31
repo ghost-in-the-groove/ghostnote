@@ -26,6 +26,9 @@ public:
     /// for half as fast).
     explicit TempoMap(const Song& song, double speed = 1.0);
 
+    /// How fast it is played: 1 for the written tempo.
+    [[nodiscard]] double speed() const noexcept { return speed_; }
+
     /// Seconds from the start of measure `m` to `offset` whole notes into it;
     /// past its end, its last tempo goes on. A change exactly at `offset`
     /// starts after it.

@@ -14,6 +14,8 @@
 namespace ghostnote::core {
 
 struct Beat;
+struct BeatEffects;
+struct NoteEffects;
 struct SoundingNote;
 struct Voice;
 class Song;
@@ -42,7 +44,7 @@ struct EnumNames<PlayingStyle> {
 };
 static_assert(namesEnd(PlayingStyle::Thumb));
 
-/// The styles `track` can be played in, its usual one first; none where no
+/// The styles `track` can be played in, its usual one first. None where no
 /// string is plucked.
 [[nodiscard]] std::span<const PlayingStyle> playingStyles(const Track& track) noexcept;
 
@@ -63,6 +65,11 @@ static_assert(namesEnd(HandStroke::Pop));
 /// What `style` gives the note of string `string` (from 1, 0 for none) in a
 /// beat whose turn is `turn`, as addBeatTurns() has it.
 [[nodiscard]] HandStroke strokeOn(PlayingStyle style, HandStroke turn, int string) noexcept;
+
+/// The stroke written on a note of a beat, else `styled`, the one its track's playing style
+/// gives it.
+[[nodiscard]] HandStroke strokeOf(const BeatEffects& beat, const NoteEffects& effects,
+                                  HandStroke styled) noexcept;
 
 /// Whether the hand plucks something at `beat`: not at a rest, nor where every
 /// note is tied, hammered on, pulled off or tapped.

@@ -134,7 +134,8 @@ class AudioController : public QObject {
     Q_PROPERTY(int trainerPasses READ trainerPasses NOTIFY trainerChanged)
     Q_PROPERTY(int trainerPass READ trainerPass NOTIFY trainerPassChanged)
     // The sound of the tracks (ADR-0043): a SoundFont, or the built-in
-    // synthesizer, and SFZ instruments for the guitars and the basses (ADR-0066).
+    // synthesizer, and SFZ instruments for the guitars, the basses (ADR-0066)
+    // and the drums (ADR-0507).
     Q_PROPERTY(bool autoGp READ autoGp WRITE setAutoGp NOTIFY autoGpChanged)
     Q_PROPERTY(QString gpReport READ gpReport NOTIFY autoGpChanged)
     Q_PROPERTY(QString soundFont READ soundFont NOTIFY soundFontChanged)
@@ -143,6 +144,12 @@ class AudioController : public QObject {
     Q_PROPERTY(QString guitarSfzName READ guitarSfzName NOTIFY sfzChanged)
     Q_PROPERTY(QString bassSfz READ bassSfz NOTIFY sfzChanged)
     Q_PROPERTY(QString bassSfzName READ bassSfzName NOTIFY sfzChanged)
+    Q_PROPERTY(QString drumSfz READ drumSfz NOTIFY sfzChanged)
+    Q_PROPERTY(QString drumSfzName READ drumSfzName NOTIFY sfzChanged)
+    /// The keys of the sampled kit the drums play, each a map of its "key", the
+    /// "stroke" it is a take of (0 for none known) and the "name" the kit gives
+    /// it besides; empty when they play no sampled kit (ADR-0507).
+    Q_PROPERTY(QVariantList drumKeys READ drumKeys NOTIFY drumKeysChanged)
     Q_PROPERTY(bool loadingSoundFont READ loadingSoundFont NOTIFY loadingSoundFontChanged)
     Q_PROPERTY(bool rememberSound MEMBER rememberSound_ NOTIFY rememberSoundChanged)
     // The format an audio export in one click writes (ADR-0252).
@@ -332,12 +339,16 @@ public:
     [[nodiscard]] QString soundFont() const { return soundFont_.file; }
     /// Its file name without the extension.
     [[nodiscard]] QString soundFontName() const;
-    /// The SFZ instruments the guitars and the basses play; empty for none.
+    /// The SFZ instruments the guitars, the basses and the drums play; empty
+    /// for none.
     [[nodiscard]] QString guitarSfz() const { return guitars_.file; }
     [[nodiscard]] QString bassSfz() const { return basses_.file; }
+    [[nodiscard]] QString drumSfz() const { return drums_.file; }
     /// Their file names without the extension.
     [[nodiscard]] QString guitarSfzName() const;
     [[nodiscard]] QString bassSfzName() const;
+    [[nodiscard]] QString drumSfzName() const;
+    [[nodiscard]] QVariantList drumKeys() const { return drumKeys_; }
     /// The SoundFont that comes with Ghostnote's packages, which the tracks play
     /// through until another sound is chosen; empty when there is none.
     [[nodiscard]] QString includedSoundFont() const { return includedSoundFont_; }
@@ -359,11 +370,12 @@ public:
     void setGpLibrary(std::vector<std::filesystem::path> folders, std::size_t memory);
     Q_INVOKABLE void setSoundFont(const QString& file);
     /// Opens the SFZ instrument at `file` (a path or a file URL) and its
-    /// samples on a worker for the tracks of `tracks`, "guitars" or "basses";
-    /// once it has, those tracks play through it and the others as before. A
-    /// file that does not open leaves the sound as it was and says why.
+    /// samples on a worker for the tracks of `tracks`, "guitars", "basses" or
+    /// "percussion"; once it has, those tracks play through it and the others
+    /// as before. A file that does not open leaves the sound as it was and says
+    /// why.
     Q_INVOKABLE void setSfz(const QString& tracks, const QString& file);
-    /// The guitars or the basses play as the other tracks again.
+    /// The guitars, the basses or the drums play as the other tracks again.
     Q_INVOKABLE void clearSfz(const QString& tracks);
     /// Plays every track through the built-in synthesizer again.
     Q_INVOKABLE void useBuiltinSound();
@@ -512,7 +524,9 @@ public:
     /// Plays a brief audition tone for `midiKey` (`0..127`) when stopped
     /// without altering the test-tone `playing` state or timer.
     Q_INVOKABLE void auditionMidi(int midiKey);
-    Q_INVOKABLE void auditionDrum(int id);
+    /// Plays a drum of the caret's track, when stopped: the stroke `id`, or that
+    /// key of its kit with `ofKit`.
+    Q_INVOKABLE void auditionDrum(int id, bool ofKit = false);
     /// Plays one note as the caret's track sounds (notePhrase()), at half its
     /// strength when `soft`, unless the song plays.
     Q_INVOKABLE void auditionNote(int midi, int string, int fret, bool rings, bool soft);
@@ -567,6 +581,7 @@ signals:
     void autoGpChanged();
     void soundFontChanged();
     void sfzChanged();
+    void drumKeysChanged();
     void loadingSoundFontChanged();
     void masterVolumeChanged();
     void rememberSoundChanged();
@@ -664,6 +679,7 @@ private:
 
         std::shared_ptr<const Bank> bank{};                       // null for none
         std::weak_ptr<const ghostnote::audio::SfzBank> sampled{}; // OpenedSound::sampled
+        std::size_t unread = 0; ///< samples of an SFZ instrument told that cannot be read
         QString file{};
         ghostnote::app::StoppableLane<Opened> opening; // the last file asked for wins
 
@@ -679,7 +695,7 @@ private:
     void useSoundPart(SoundPart<Bank>& part, std::type_identity_t<std::shared_ptr<const Bank>> bank,
                       const QString& file);
     template <typename Bank>
-    void setSoundPart(SoundPart<Bank>& part, std::type_identity_t<std::shared_ptr<const Bank>> bank,
+    bool setSoundPart(SoundPart<Bank>& part, std::type_identity_t<std::shared_ptr<const Bank>> bank,
                       const QString& file);
     [[nodiscard]] std::shared_ptr<const ghostnote::audio::SoundBank> chosenBank() const;
     using GpResolver = std::function<ghostnote::audio::GpResolution(
@@ -785,6 +801,7 @@ private:
     bool playing_ = false;
     bool pendingTestTone_ = false;
     int pendingDrum_ = -1;
+    QVariantList drumKeys_;
     bool instrumentAuditioning_ = false;
     bool instrumentSounding_ = false;
     QTimer instrumentAuditionTimer_;
@@ -820,6 +837,7 @@ private:
     SoundPart<ghostnote::audio::SoundBank> soundFont_{this};
     SfzPart guitars_{this};
     SfzPart basses_{this};
+    SfzPart drums_{this};
     QString includedSoundFont_;
     QString includedGuitarSfz_;
     bool loading_ = false; // a sound of the parts, or of Guitar Pro, opening

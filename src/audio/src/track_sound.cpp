@@ -11,6 +11,34 @@ void InstrumentSound::legato(NoteStrike note, double cents) noexcept {
     glide(note, cents, 0.0);
 }
 
+std::int64_t InstrumentSound::leadOf(NoteStrike /*note*/) const noexcept {
+    return 0;
+}
+
+void InstrumentSound::noteOnAhead(NoteStrike note, std::int64_t /*frames*/) noexcept {
+    noteOn(note);
+}
+
+void InstrumentSound::noteOffAhead(NoteRef note) noexcept {
+    noteOff(note);
+}
+
+bool InstrumentSound::drags(NoteStrike /*note*/, int /*key*/, bool /*up*/) const noexcept {
+    return false;
+}
+
+void InstrumentSound::drag(NoteStrike note, double cents) noexcept {
+    glide(note, cents, 0.0);
+}
+
+bool InstrumentSound::joins(NoteStrike /*note*/, int /*key*/, bool /*up*/) const noexcept {
+    return false;
+}
+
+int InstrumentSound::scrapeKey() const noexcept {
+    return -1;
+}
+
 void InstrumentSound::takeString(NoteStrike /*next*/) noexcept {}
 
 void InstrumentSound::changeProgram(int /*program*/) noexcept {}
@@ -47,6 +75,18 @@ void WrappedSound::noteOn(NoteStrike note) noexcept {
     sound_->noteOn(note);
 }
 
+std::int64_t WrappedSound::leadOf(NoteStrike note) const noexcept {
+    return sound_->leadOf(note);
+}
+
+void WrappedSound::noteOnAhead(NoteStrike note, std::int64_t frames) noexcept {
+    sound_->noteOnAhead(note, frames);
+}
+
+void WrappedSound::noteOffAhead(NoteRef note) noexcept {
+    sound_->noteOffAhead(note);
+}
+
 void WrappedSound::noteOff(NoteRef note) noexcept {
     sound_->noteOff(note);
 }
@@ -59,8 +99,28 @@ void WrappedSound::glide(NoteRef note, double cents, double seconds) noexcept {
     sound_->glide(note, cents, seconds);
 }
 
+void WrappedSound::pedal(NoteRef note, int pedal) noexcept {
+    sound_->pedal(note, pedal);
+}
+
 void WrappedSound::legato(NoteStrike note, double cents) noexcept {
     sound_->legato(note, cents);
+}
+
+bool WrappedSound::drags(NoteStrike note, int key, bool up) const noexcept {
+    return sound_->drags(note, key, up);
+}
+
+void WrappedSound::drag(NoteStrike note, double cents) noexcept {
+    sound_->drag(note, cents);
+}
+
+bool WrappedSound::joins(NoteStrike note, int key, bool up) const noexcept {
+    return sound_->joins(note, key, up);
+}
+
+int WrappedSound::scrapeKey() const noexcept {
+    return sound_->scrapeKey();
 }
 
 void WrappedSound::changeProgram(int program) noexcept {
@@ -81,6 +141,10 @@ void WrappedSound::reset() noexcept {
 
 void WrappedSound::setLevel(float gain) noexcept {
     sound_->setLevel(gain);
+}
+
+void WrappedSound::goLive() noexcept {
+    sound_->goLive();
 }
 
 std::size_t WrappedSound::activeVoices() const noexcept {
@@ -136,6 +200,16 @@ public:
         held_.add(note, frame_);
         inner().noteOn(note);
     }
+    // The note its string was playing sounds on under the rub: the sound ends it.
+    void noteOnAhead(NoteStrike note, std::int64_t frames) noexcept override {
+        held_.takeString(note, frame_, [](NoteRef) {});
+        held_.add(note, frame_);
+        inner().noteOnAhead(note, frames);
+    }
+    void noteOffAhead(NoteRef note) noexcept override {
+        held_.drop(note);
+        inner().noteOffAhead(note);
+    }
     void takeString(NoteStrike next) noexcept override {
         held_.takeString(next, frame_, [this](NoteRef ended) { inner().noteOff(ended); });
     }
@@ -168,6 +242,10 @@ public:
         note.id = 0;
         inner().noteOn(note);
     }
+    // One hand on a keyboard rubs no string.
+    [[nodiscard]] std::int64_t leadOf(NoteStrike /*note*/) const noexcept override { return 0; }
+    void noteOnAhead(NoteStrike note, std::int64_t /*frames*/) noexcept override { noteOn(note); }
+    void noteOffAhead(NoteRef note) noexcept override { noteOff(note); }
     void noteOff(NoteRef note) noexcept override {
         // One never struck here, such as before a seek, is nobody's.
         const bool dropped = held_.drop(note);
@@ -179,11 +257,28 @@ public:
     void glide(NoteRef note, double cents, double seconds) noexcept override {
         inner().glide(note.key, cents, seconds);
     }
+    // One hi-hat rings at a time: the pedal of one struck before it is over.
+    void pedal(NoteRef note, int pedal) noexcept override {
+        const auto* const latest = held_.onKey(note.key);
+        if (latest != nullptr && latest->note.id == note.id) {
+            inner().pedal(note.key, pedal);
+        }
+    }
     void legato(NoteStrike note, double cents) noexcept override {
         hold(note);
         note.id = 0;
         inner().legato(note, cents);
     }
+    [[nodiscard]] bool drags(NoteStrike /*note*/, int /*key*/,
+                             bool /*up*/) const noexcept override {
+        return false;
+    }
+    void drag(NoteStrike note, double cents) noexcept override { glide(note, cents, 0.0); }
+    [[nodiscard]] bool joins(NoteStrike /*note*/, int /*key*/,
+                             bool /*up*/) const noexcept override {
+        return false;
+    }
+    [[nodiscard]] int scrapeKey() const noexcept override { return -1; }
 };
 
 } // namespace
@@ -199,6 +294,18 @@ std::unique_ptr<TrackSound> soundByKey(std::unique_ptr<TrackSound> sound) {
 SoundSet::SoundSet(std::vector<std::unique_ptr<TrackSound>> sounds)
     : sounds_(std::move(sounds)),
       stereo_(std::ranges::any_of(sounds_, [](const auto& sound) { return sound->stereo(); })) {}
+
+std::int64_t SoundSet::leadOf(NoteStrike /*note*/) const noexcept {
+    return 0;
+}
+
+void SoundSet::noteOnAhead(NoteStrike note, std::int64_t /*frames*/) noexcept {
+    noteOn(note);
+}
+
+void SoundSet::noteOffAhead(NoteRef note) noexcept {
+    noteOff(note);
+}
 
 void SoundSet::strikeOn(std::size_t index, NoteStrike note) noexcept {
     last_ = static_cast<std::uint8_t>(index);
@@ -231,11 +338,31 @@ void SoundSet::glide(NoteRef note, double cents, double seconds) noexcept {
     holder(note).glide(note, cents, seconds);
 }
 
+void SoundSet::pedal(NoteRef note, int pedal) noexcept {
+    holder(note).pedal(note, pedal);
+}
+
 void SoundSet::legato(NoteStrike note, double cents) noexcept {
     if (struck_.find(note) == nullptr) {
         struck_.add(note, 0, last_); // joined to one struck before a seek
     }
     holder(note).legato(note, cents);
+}
+
+bool SoundSet::drags(NoteStrike /*note*/, int /*key*/, bool /*up*/) const noexcept {
+    return false;
+}
+
+void SoundSet::drag(NoteStrike note, double cents) noexcept {
+    glide(note, cents, 0.0);
+}
+
+bool SoundSet::joins(NoteStrike /*note*/, int /*key*/, bool /*up*/) const noexcept {
+    return false;
+}
+
+int SoundSet::scrapeKey() const noexcept {
+    return -1;
 }
 
 void SoundSet::position(std::int64_t frame) noexcept {
@@ -260,6 +387,12 @@ void SoundSet::reset() noexcept {
 void SoundSet::setLevel(float gain) noexcept {
     for (const auto& sound : sounds_) {
         sound->setLevel(gain);
+    }
+}
+
+void SoundSet::goLive() noexcept {
+    for (const auto& sound : sounds_) {
+        sound->goLive();
     }
 }
 

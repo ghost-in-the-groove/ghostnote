@@ -55,10 +55,12 @@ struct ghostnote::core::Members {
     }
 
     static auto of(const Track& track) {
-        const auto& [name, shortName, icon, colour, playingStyle, variedTakes, instrument, staves,
-                     mix, mixChanges, layouts, effects, sends, rigs, rigChanges] = track;
-        return std::make_tuple(name, shortName, icon, colour, playingStyle, variedTakes, instrument,
-                               staves, mix, mixChanges, layouts, effects, sends, rigs, rigChanges);
+        const auto& [name, shortName, icon, colour, playingStyle, variedTakes, humanTouch,
+                     smartArticulations, instrument, staves, mix, mixChanges, layouts, effects,
+                     sends, rigs, rigChanges] = track;
+        return std::make_tuple(name, shortName, icon, colour, playingStyle, variedTakes, humanTouch,
+                               smartArticulations, instrument, staves, mix, mixChanges, layouts,
+                               effects, sends, rigs, rigChanges);
     }
 
     static auto of(const Staff& staff) {
@@ -647,6 +649,13 @@ const std::vector<Feature>& kFeatures() {
             [](Song& song) { song.track(0).setVariedTakes(false); },
             [](const Track& track) { return !track.variedTakes(); }));
         push(trackFeature(
+            "human touch", {"playing style"}, [](Song& song) { song.track(0).setHumanTouch(true); },
+            [](const Track& track) { return track.humanTouch(); }));
+        push(trackFeature(
+            "smart articulations", {"playing style"},
+            [](Song& song) { song.track(0).setSmartArticulations(true); },
+            [](const Track& track) { return track.smartArticulations(); }));
+        push(trackFeature(
             "track colour", {"colour"},
             [](Song& song) { song.track(0).setColour(*core::Colour::parse("#123456")); },
             [](const Track& track) { return track.colour().hex() == "#123456"; }));
@@ -710,6 +719,32 @@ const std::vector<Feature>& kFeatures() {
                 const Beat* beat = beatOf(song, 0, 0, 0, 1);
                 return beat != nullptr && !beat->notes.empty() &&
                        beat->notes[0].effects.sticking == core::Sticking::Right;
+            }));
+        push(songFeature(
+            "hi-hat opening", {"hi-hat"},
+            [](Song& song) {
+                addTrackWithNote(song, presetTrack("drum-kit"));
+                Note& hat = song.track(1).staff(0).measure(0).voices[0].beats[0].notes[0];
+                hat = core::drumNote(42);
+                core::setHatPedal(hat, {70});
+            },
+            [](const Song& song) {
+                const Beat* beat = beatOf(song, 0, 0, 0, 1);
+                return beat != nullptr && !beat->notes.empty() &&
+                       beat->notes[0].effects.hatPedal == core::HatPedal{70};
+            }));
+        push(songFeature(
+            "hi-hat that closes while it rings", {"hi-hat"},
+            [](Song& song) {
+                addTrackWithNote(song, presetTrack("drum-kit"));
+                Note& hat = song.track(1).staff(0).measure(0).voices[0].beats[0].notes[0];
+                hat = core::drumNote(46);
+                core::setHatPedal(hat, {.value = 10, .to = 120});
+            },
+            [](const Song& song) {
+                const Beat* beat = beatOf(song, 0, 0, 0, 1);
+                return beat != nullptr && !beat->notes.empty() &&
+                       beat->notes[0].effects.hatPedal == core::HatPedal{.value = 10, .to = 120};
             }));
         push(songFeature(
             "drum track", {"drum", "percussion"},
@@ -1582,11 +1617,11 @@ auto partsOf(const core::BeatEffects& effects) {
 auto partsOf(const core::NoteEffects& effects) {
     const auto& [bend, harmonic, timing, trill, velocity, tied, legato, slideIn, slideOut, vibrato,
                  palmMute, deadNote, ghost, letRing, staccato, staccatissimo, tenuto, accent,
-                 dynamic, ornament, fingering, pluck, sticking] = effects;
+                 dynamic, ornament, fingering, pluck, sticking, hatPedal] = effects;
     return std::make_tuple(bend, harmonic, timing, trill, velocity, bool{tied}, bool{legato},
                            slideIn, slideOut, vibrato, bool{palmMute}, bool{deadNote}, bool{ghost},
                            bool{letRing}, bool{staccato}, bool{staccatissimo}, bool{tenuto}, accent,
-                           dynamic, ornament, fingering, pluck, sticking);
+                           dynamic, ornament, fingering, pluck, sticking, hatPedal);
 }
 
 // What the lists of a song, a track and a measure hold.

@@ -621,6 +621,14 @@ void LayeredSound::glide(NoteRef note, double cents, double seconds) noexcept {
     }
 }
 
+void LayeredSound::pedal(NoteRef note, int pedal) noexcept {
+    for (const Member& m : members_) {
+        if (m.awake) {
+            m.sound->pedal(NoteRef(note.key + m.shift, note.id), pedal);
+        }
+    }
+}
+
 void LayeredSound::legato(NoteStrike note, double cents) noexcept {
     if (!validKey(note.key) || !std::isfinite(cents)) {
         return;
@@ -630,6 +638,7 @@ void LayeredSound::legato(NoteStrike note, double cents) noexcept {
         held = &held_.add(note, frame_); // joined to one struck before a seek
     }
     held->note.velocity = note.velocity;
+    held->note.written = note.written;
     held->value = {.from = cents, .to = cents, .start = frame_};
     const double toStep = static_cast<double>(stepEnd_ - frame_) / rate_;
     for (const Member& m : members_) {
@@ -880,6 +889,12 @@ void LayeredSound::render(std::span<float> out) noexcept {
 void LayeredSound::setLevel(float gain) noexcept {
     for (const Member& m : members_) {
         m.sound->setLevel(gain);
+    }
+}
+
+void LayeredSound::goLive() noexcept {
+    for (const Member& m : members_) {
+        m.sound->goLive();
     }
 }
 

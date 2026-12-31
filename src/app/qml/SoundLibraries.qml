@@ -169,6 +169,12 @@ ColumnLayout {
                 Accessible.name: qsTr("Use %1 for basses").arg(row.modelData.name)
                 onClicked: root.playback.setSfz("basses", row.modelData.path)
             }
+            TextButton {
+                visible: row.sfz
+                text: qsTr("Drums")
+                Accessible.name: qsTr("Use %1 for drums").arg(row.modelData.name)
+                onClicked: root.playback.setSfz("percussion", row.modelData.path)
+            }
         }
     }
 }

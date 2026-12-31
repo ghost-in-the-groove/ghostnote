@@ -33,12 +33,13 @@ struct MonoRecording {
 
 /// The tracks an SFZ instrument plays in a stack; the banks below play the rest.
 enum class SfzTracks : std::uint8_t {
-    Pitched, ///< every track but the percussion ones
-    Guitars, ///< tracks of a General MIDI guitar (programs 24-31, from 0)
-    Basses,  ///< tracks of a General MIDI bass (programs 32-39)
+    Pitched,    ///< every track but the percussion ones
+    Guitars,    ///< tracks of a General MIDI guitar (programs 24-31, from 0)
+    Basses,     ///< tracks of a General MIDI bass (programs 32-39)
+    Percussion, ///< the percussion tracks alone
 };
 
-/// "pitched", "guitars" or "basses", as `ghostnote-cli` writes them.
+/// "pitched", "guitars", "basses" or "percussion", as `ghostnote-cli` writes them.
 [[nodiscard]] std::string_view sfzTracksName(SfzTracks tracks) noexcept;
 
 /// The tracks a name says; empty for another name.
@@ -89,7 +90,7 @@ struct SfzTechniques {
 readSfzTechniques(const std::filesystem::path& path);
 
 /// Whether an instrument that plays `tracks` plays a track of `instrument`
-/// (the percussion tracks are never played by one).
+/// (a percussion track only one given to them).
 [[nodiscard]] bool sfzPlays(SfzTracks tracks, const core::Instrument& instrument) noexcept;
 
 /// An SFZ instrument as a sound bank: it plays every track it is asked for. It
@@ -108,8 +109,20 @@ readSfzTechniques(const std::filesystem::path& path);
 /// joined by a hammer-on or a pull-off plays the library's legato keyswitch
 /// or its `trigger=legato` regions, and glides when it has neither; on a
 /// fretted track a picked note is never legato (ADR-0070). Samples are
-/// WAV or FLAC files, read into memory as mono when the bank is made, on every
-/// core.
+/// WAV or FLAC files, read into memory when the bank is made, on every core.
+/// One of two channels that differ keeps both sides (ADR-0507), unless they do
+/// not fit in the bank's memory averaged all of them as it did before.
+///
+/// Opened with LoadLimits::asPlayed it reads one sample for each stroke, and
+/// the others as its sounds first need them, before the audio thread does
+/// (TrackSound::goLive(), ADR-0512). They stay while the bank does.
+///
+/// On a percussion track a stroke plays the key the kit names after it
+/// (`label_key91=Rimshot`, core::drumSound()), or else its General MIDI key,
+/// and rings on past its note. A choke the kit does not name stops its cymbal.
+/// A drum note on a key of the kit's own (core::drumKitKey()) plays that key.
+/// SoundChoice::kit lists the keys: after the stroke's name the kit may say which
+/// take of it a key is, `label_key99=Half-open hi-hat: tip 2`.
 class SfzBank final : public SoundBank {
 public:
     /// Sample identifiers are opaque keys, never file paths. No disk fallback.
@@ -139,11 +152,22 @@ public:
     /// The samples that could not be read, as the file names them, sorted.
     [[nodiscard]] const std::vector<std::string>& missingSamples() const noexcept;
 
-    /// How many samples were read, and the bytes they take in memory.
+    /// How many samples of it have not been read and will not be: those missing
+    /// and, of one that reads them as they are played, those that failed since.
+    [[nodiscard]] std::size_t unreadSamples() const noexcept;
+
+    /// How many strokes the audio thread has played with another sample for
+    /// want of their own (LoadLimits::asPlayed): none, while each song is
+    /// prepared before it plays (rehearse()).
+    [[nodiscard]] std::size_t missedStrokes() const noexcept;
+
+    /// How many samples it has read, those left for later out, and the bytes they
+    /// take in memory, shared with the other instruments that play them.
     [[nodiscard]] std::size_t sampleCount() const noexcept;
     [[nodiscard]] std::size_t sampleBytes() const noexcept;
     /// The samples themselves, which expire once this and every sound made of it
-    /// are gone and their memory is free.
+    /// are gone. Their memory is free then, but for those another instrument
+    /// plays.
     [[nodiscard]] std::weak_ptr<const void> samples() const noexcept;
 
     /// The library's keyswitches and controllers for the techniques.

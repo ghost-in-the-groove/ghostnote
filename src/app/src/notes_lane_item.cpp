@@ -403,6 +403,31 @@ bool NotesLaneView::percussion() const noexcept {
     return !rows_.empty() && rows_.front().drum;
 }
 
+void NotesLaneView::setDrumKeys(const QVariantList& keys) {
+    if (keys == drumKeys_) {
+        return;
+    }
+    drumKeys_ = keys;
+    kit_ = kitRows(keys);
+    cancelDrag(); // its rows go
+    pendingCentre_ = pendingCentre_ || percussion();
+    invalidateRows();
+    emit drumKeysChanged();
+}
+
+core::DrumKeys NotesLaneView::drumStrokes() const {
+    core::DrumKeys strokes{};
+    if (percussion()) {
+        for (const PitchRow& row : kit_) {
+            if (row.pedal || core::drumKitKey(row.key)) {
+                strokes[static_cast<std::size_t>(row.key)] =
+                    row.pedal ? core::kDrumByPedal : static_cast<std::uint8_t>(row.stroke);
+            }
+        }
+    }
+    return strokes;
+}
+
 void NotesLaneView::setTrackHues(const QVariantList& trackHues) {
     if (trackHues != trackHues_) {
         trackHues_ = trackHues;
@@ -601,7 +626,7 @@ void NotesLaneView::ensureRows() {
         if (aids() && (byStrings_ || tablature_)) {
             nextRows = notesLaneStringRows(song, track, caret.staff, caret.measure, lastKey_);
         } else {
-            nextRows = notesLaneRows(*axis_->sequence(), song, track, lastKey_, folded_);
+            nextRows = notesLaneRows(*axis_->sequence(), song, track, lastKey_, folded_, kit_);
         }
     }
     const bool changed = nextRows != rows_;
@@ -820,7 +845,8 @@ void NotesLaneView::setGuide(RollGuideView* guide) {
 
 int NotesLaneView::pointedKey() const noexcept {
     if (hoveredIndex_ && *hoveredIndex_ < geometry_.bars.size()) {
-        return geometry_.bars[*hoveredIndex_].key;
+        const NoteBar& bar = geometry_.bars[*hoveredIndex_];
+        return showsStrings() ? bar.key : rows_[static_cast<std::size_t>(bar.row)].key;
     }
     return ghost_ ? ghost_->key : -1;
 }
@@ -1020,9 +1046,7 @@ int NotesLaneView::fretAt(int string, double x) const {
     }
     if (before != nullptr) {
         const std::size_t measure = time.sequence().playedMeasureAt(time.seconds(x));
-        const std::size_t from =
-            time.sequence().playedMeasureAt(time.seconds(static_cast<double>(before->x)));
-        if (measure <= from + 1) {
+        if (measure <= before->pass + 1U) {
             return before->fret;
         }
     }
@@ -1305,19 +1329,22 @@ void NotesLaneView::updateDragPreview(const QPointF& pos) {
             const double desiredLeftX = pos.x() - drag_.grabOffsetX;
             const double writtenX = static_cast<double>(drag_.anchorBar.writtenX);
             const int origOffset = static_cast<int>(drag_.anchorBar.timingOverride.startOffset);
+            // A note its player strikes (ADR-0513) is drawn where it is struck; an offset
+            // counts from where it would be otherwise.
+            const double fromX = static_cast<double>(drag_.anchorBar.dueX);
             int targetStartOffset = 0;
             double previewX = writtenX;
             if (std::abs(desiredLeftX - writtenX) <= kWrittenSnapRadiusPx) {
                 targetStartOffset = 0;
                 previewX = writtenX;
             } else {
-                const double rawDeltaPx = desiredLeftX - drag_.anchorOrigX;
+                const double rawDeltaPx = desiredLeftX - fromX;
                 const int deltaTicks = static_cast<int>(std::lround(rawDeltaPx * tpp));
                 targetStartOffset =
                     std::clamp(origOffset + deltaTicks, -core::NoteTiming::kMaxStartOffset,
                                core::NoteTiming::kMaxStartOffset);
                 const int clampedDeltaTicks = targetStartOffset - origOffset;
-                previewX = drag_.anchorOrigX + static_cast<double>(clampedDeltaTicks) / tpp;
+                previewX = fromX + static_cast<double>(clampedDeltaTicks) / tpp;
             }
             drag_.targetStartDeltaTicks = targetStartOffset - origOffset;
             drag_.preview.x = previewX;
@@ -1378,8 +1405,9 @@ void NotesLaneView::updateDragPreview(const QPointF& pos) {
         }
         drag_.strings = showsStrings() ? row - drag_.anchorOrigRow : 0;
         if (drag_.targetPlace) {
-            drag_.targetPlace->key =
-                showsStrings() ? drag_.anchorBar.key : rows_[static_cast<std::size_t>(row)].key;
+            drag_.targetPlace->key = showsStrings() || row == drag_.anchorOrigRow
+                                         ? drag_.anchorBar.key
+                                         : rows_[static_cast<std::size_t>(row)].key;
         }
         drag_.preview.x = drag_.targetPlace ? drag_.targetPlace->x : desiredX;
         drag_.preview.deltaX = drag_.preview.x - drag_.anchorOrigX;
@@ -1490,7 +1518,7 @@ void NotesLaneView::insertNote(const NotesLanePlace& place, int string) {
         currentTrack(), static_cast<int>(document_->caret().staff), static_cast<int>(place.measure),
         static_cast<int>(document_->caret().voice), static_cast<int>(place.offset.numerator()),
         static_cast<int>(place.offset.denominator()), place.key, playedMode_ ? 0 : gridDenominator_,
-        string);
+        string, drumStrokes()[static_cast<std::size_t>(core::clampMidi(place.key))]);
 }
 
 void NotesLaneView::pasteAtContext() {
@@ -2026,7 +2054,8 @@ void NotesLaneView::mouseReleaseEvent(QMouseEvent* event) {
                 static_cast<int>(anchorRef.beat), static_cast<int>(anchorRef.note),
                 static_cast<int>(targetPlace->measure),
                 static_cast<int>(targetPlace->offset.numerator()),
-                static_cast<int>(targetPlace->offset.denominator()), targetPlace->key, strings);
+                static_cast<int>(targetPlace->offset.denominator()), targetPlace->key, strings,
+                drumStrokes());
         } else if (zone == NoteBarHitZone::RightEdge && targetLength > core::Fraction{}) {
             document_->resizeRollNote(
                 static_cast<int>(anchorRef.track), static_cast<int>(anchorRef.staff),
@@ -2196,7 +2225,10 @@ void PitchHeaderView::setNotesLane(NotesLaneView* notesLane) {
     }
     notesLane_ = notesLane;
     if (notesLane_ != nullptr) {
-        connect(notesLane_, &NotesLaneView::rowsChanged, this, [this] { update(); });
+        connect(notesLane_, &NotesLaneView::rowsChanged, this, [this] {
+            measureNames();
+            update();
+        });
         connect(notesLane_, &NotesLaneView::rowHeightChanged, this, [this] { update(); });
         const auto redraw = [this] {
             update();
@@ -2207,6 +2239,7 @@ void PitchHeaderView::setNotesLane(NotesLaneView* notesLane) {
         connect(notesLane_, &NotesLaneView::ghostChanged, this, redraw);
         connect(notesLane_, &NotesLaneView::looksChanged, this, redraw);
     }
+    measureNames();
     update();
     emit notesLaneChanged();
 }
@@ -2262,8 +2295,23 @@ void PitchHeaderView::setAccent(const QColor& colour) {
 void PitchHeaderView::setFont(const QFont& font) {
     if (font != font_) {
         font_ = font;
+        measureNames();
         update();
         emit coloursChanged();
+    }
+}
+
+void PitchHeaderView::measureNames() {
+    double widest = 0.0;
+    if (notesLane_ != nullptr) {
+        const QFontMetricsF metrics(sized(kDrumPixels, QFont::Bold)); // as one that sounds
+        for (const PitchRow& row : notesLane_->kitShown()) {
+            widest = std::max(widest, kDrumName + metrics.horizontalAdvance(row.label) + 8.0);
+        }
+    }
+    if (widest != namesWidth_) {
+        namesWidth_ = widest;
+        emit namesWidthChanged();
     }
 }
 
@@ -2306,7 +2354,10 @@ void PitchHeaderView::paint(QPainter* painter) {
         const std::vector<NoteBar>& bars = notesLane_->geometry().bars;
         for (const std::size_t index : notesLane_->lit()) {
             if (index < bars.size()) {
-                lit.push_back(bars[index].key);
+                lit.push_back(
+                    notesLane_->showsStrings()
+                        ? bars[index].key
+                        : notesLane_->rows()[static_cast<std::size_t>(bars[index].row)].key);
                 litStrings |= bars[index].string > 0 ? 1U << bars[index].string : 0U;
             }
         }
@@ -2416,13 +2467,14 @@ void PitchHeaderView::drawDrums(QPainter& painter, const std::vector<int>& lit) 
             painter.drawEllipse(QPointF(x, middle), 3.6, 3.6);
         }
         if (rowH >= 11.0) {
-            const QFont font = sized(11, on ? QFont::Bold : QFont::Normal);
-            const double left = thin ? 14.0 : 22.0;
+            const QFont font = sized(kDrumPixels, on ? QFont::Bold : QFont::Normal);
+            const double left = thin ? 14.0 : kDrumName;
             painter.setFont(font);
             painter.setPen(on ? beat_ : pointed ? accent_ : ink_);
             painter.drawText(
                 QRectF(left, y, width() - left - 2.0, rowH), Qt::AlignLeft | Qt::AlignVCenter,
-                QFontMetricsF(font).elidedText(row.label, Qt::ElideRight, width() - left - 3.0));
+                // The end tells the takes of a stroke apart.
+                QFontMetricsF(font).elidedText(row.label, Qt::ElideMiddle, width() - left - 3.0));
         }
     }
 }
@@ -2583,7 +2635,8 @@ void PitchHeaderView::mousePressEvent(QMouseEvent* event) {
     const int row = static_cast<int>(
         std::floor((event->position().y() + notesLane_->scrollY()) / notesLane_->rowHeight()));
     if (row >= 0 && row < static_cast<int>(notesLane_->rows().size())) {
-        emit auditionRequested(notesLane_->rows()[static_cast<std::size_t>(row)].key);
+        const PitchRow& pressed = notesLane_->rows()[static_cast<std::size_t>(row)];
+        emit auditionRequested(pressed.key, pressed.drum);
     }
 }
 

@@ -403,7 +403,8 @@ const Note& noteOf(const Song& song, const SoundingNote& sounding) {
 
 EndMarks endMarksOf(const Song& song, const SoundingNote& sounding) {
     if (sounding.grace != 0) {
-        return {.slideOut = noteOf(song, sounding).effects.slideOut};
+        return {.slideOut = noteOf(song, sounding).effects.slideOut,
+                .slurred = beatOf(song, sounding).effects.slur};
     }
     const Staff& staff = song.track(sounding.track).staff(sounding.staff);
     const TieChains chains(song, staff, sounding.voice, TieReading::Sounding);
@@ -419,10 +420,11 @@ EndMarks endMarksOf(const Song& song, const SoundingNote& sounding) {
             marks.slideOut = note->effects.slideOut;
         }
         const Measure& measure = staff.measure(repeatSource(song, staff, at->measure));
-        if (const Breath breath = measure.voices[sounding.voice].beats[at->beat].effects.breath;
-            breath != Breath::None) {
-            marks.breath = breath;
+        const BeatEffects& beat = measure.voices[sounding.voice].beats[at->beat].effects;
+        if (beat.breath != Breath::None) {
+            marks.breath = beat.breath;
         }
+        marks.slurred = beat.slur;
     }
     return marks;
 }

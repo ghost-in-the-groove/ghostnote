@@ -325,6 +325,10 @@ static_assert(namesEnd(NoteEffect::Staccatissimo));
 /// The hand that strikes the caret's notes ("Change sticking", ADR-0478).
 /// Refused (NeedsDrums) on a staff that is not of drums.
 [[nodiscard]] Entry setSticking(const Song& song, const Caret& caret, Sticking sticking);
+/// Where the pedal is under the caret's hi-hats ("Change hi-hat opening",
+/// ADR-0508), by the rules of setRollHatPedals(). Refused (NeedsDrums) on a
+/// staff that is not of drums.
+[[nodiscard]] Entry setHatPedal(const Song& song, const Caret& caret, HatPedal pedal);
 /// A harmonic of `kind`, or none ("Change harmonic"): a natural harmonic at the
 /// note's fret, the others an octave above the fretted note. Refused for a
 /// harmonic on a staff without strings (NeedsStrings) and for a natural one at

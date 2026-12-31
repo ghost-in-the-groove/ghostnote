@@ -193,6 +193,8 @@ SongTemplate extractSongTemplate(const Song& source, const SongTemplateOptions& 
             dstTrack.setIcon(srcTrack.icon());
             dstTrack.setPlayingStyle(srcTrack.playingStyle());
             dstTrack.setVariedTakes(srcTrack.variedTakes());
+            dstTrack.setHumanTouch(srcTrack.humanTouch());
+            dstTrack.setSmartArticulations(srcTrack.smartArticulations());
             if (srcTrack.hasColour()) {
                 dstTrack.setColour(srcTrack.colour());
             }

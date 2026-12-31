@@ -267,6 +267,8 @@ core::Song measureFor(const core::Track& track) {
     song.addTrack(core::Track("", track.instrument(), std::move(staves)));
     song.track(0).setPlayingStyle(track.playingStyle());
     song.track(0).setVariedTakes(track.variedTakes());
+    song.track(0).setHumanTouch(track.humanTouch());
+    song.track(0).setSmartArticulations(track.smartArticulations());
     return song;
 }
 
@@ -290,6 +292,15 @@ Phrase trackPhrase(const core::Track& track) {
     return {.song = std::make_shared<const core::Song>(trackSampleSong(track)),
             .from = 0.0,
             .to = 4 * 60.0 / kTempo};
+}
+
+Phrase drumPhrase(const core::Track& track, core::Note stroke) {
+    core::Song song = measureFor(track);
+    song.track(0).staff(0).measure(0).voices[0].beats = {
+        beatOf(NoteValue::Quarter, {std::move(stroke)})};
+    return {.song = std::make_shared<const core::Song>(std::move(song)),
+            .from = 0.0,
+            .to = 60.0 / kTempo};
 }
 
 Phrase notePhrase(const core::Track& track, int midi, int string, int fret, bool rings) {

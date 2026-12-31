@@ -244,7 +244,7 @@ stderr = '--sfz writes the keyswitches'
 name = 'export_sfz_rejects_unknown_tracks'
 run = 'export {out}/cli-techniques.ghost {out}/cli-techniques-no.mid --as-it-sounds --sfz drums={out}/test-sfz/test-techniques.sfz --force'
 exit = 2
-stderr = 'pitched, guitars or basses'
+stderr = 'pitched, guitars, basses or percussion'
 
 [[case]]
 name = 'export_as_it_sounds_only_to_midi'

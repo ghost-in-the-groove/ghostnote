@@ -2273,6 +2273,29 @@ TEST_CASE("A device that restarts at another rate keeps the audition", "[app][ri
     REQUIRE(settle([&a] { return a.loud(); }));
 }
 
+TEST_CASE("Listen counts a note its player strikes before the bar line in its own measure",
+          "[app][rig][audition]") {
+    Rig rig;
+    REQUIRE(settle([&rig] { return !rig.score.busy() && rig.score.sequence() != nullptr; }));
+    rig.score.setHumanTouch(0, true);
+    int early = 0;
+    for (int measure = 4; measure < 8; ++measure) {
+        CAPTURE(measure);
+        rig.score.caretToMeasure(measure);
+        REQUIRE(rig.typeANote());
+        const auto& note = rig.score.sequence()->notes().front();
+        const double bar = rig.score.sequence()->measures()[note.pass].start;
+        early += note.start < bar ? 1 : 0;
+        CHECK(rig.audio.listenProblem(0).isEmpty());
+        rig.score.caretToMeasure(measure - 4);
+        CHECK_FALSE(rig.audio.listenProblem(0).isEmpty());
+        rig.score.undo();
+        REQUIRE(settle(
+            [&rig] { return !rig.score.busy() && rig.score.sequence()->trackEvents(0).empty(); }));
+    }
+    CHECK(early > 0);
+}
+
 TEST_CASE("Listen plays the caret's measure and the three after it through the audition",
           "[app][rig][audition]") {
     Rig rig;

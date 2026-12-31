@@ -755,7 +755,8 @@ void Startup::queueSteps() {
         if (!options_.soundFont.isEmpty()) {
             queueSoundFont();
         }
-        if (!options_.guitarSfz.isEmpty() || !options_.bassSfz.isEmpty()) {
+        if (!options_.guitarSfz.isEmpty() || !options_.bassSfz.isEmpty() ||
+            !options_.drumSfz.isEmpty()) {
             queueSfz();
         }
         queueCursorAfterEdit();
@@ -6398,7 +6399,7 @@ void Startup::queueSoundFont() {
     });
 }
 
-// The SFZ instruments given with `--guitar-sfz` and `--bass-sfz` open on a
+// The SFZ instruments given with `--guitar-sfz` and its kin open on a
 // worker; once they have, the window prints the sound of each track: the
 // window was given the instruments the command line names. A file that is no
 // instrument, taking an instrument away and the built-in synthesizer coming
@@ -6419,12 +6420,13 @@ void Startup::queueSfz() {
         const auto orNone = [](const QString& name) {
             return name.isEmpty() ? QStringLiteral("none") : name;
         };
-        std::printf("sfz: guitars %s, basses %s\nsounds: %s\n",
+        std::printf("sfz: guitars %s, basses %s, drums %s\nsounds: %s\n",
                     qPrintable(orNone(audio->guitarSfzName())),
                     qPrintable(orNone(audio->bassSfzName())),
+                    qPrintable(orNone(audio->drumSfzName())),
                     qPrintable(sounds.join(QStringLiteral(", "))));
         check(audio->guitarSfz() == options_.guitarSfz && audio->bassSfz() == options_.bassSfz &&
-                  audio->errorMessage().isEmpty(),
+                  audio->drumSfz() == options_.drumSfz && audio->errorMessage().isEmpty(),
               QStringLiteral("the instruments did not open: %1").arg(audio->errorMessage()));
         audio->useBuiltinSound();
         return false;

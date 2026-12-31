@@ -1023,7 +1023,9 @@ private:
         if (value.playingStyle() != PlayingStyle::Auto) {
             text("playingStyle", nameOf(value.playingStyle())); // ADR-0495
         }
-        flag("steadyTakes", !value.variedTakes()); // ADR-0495
+        flag("steadyTakes", !value.variedTakes());              // ADR-0495
+        flag("humanTouch", value.humanTouch());                 // ADR-0513
+        flag("smartArticulations", value.smartArticulations()); // ADR-0514
         const Instrument& instrument = value.instrument();
         out_.key("instrument");
         out_.beginObject();
@@ -1334,6 +1336,12 @@ private:
         enumIfNot("fingering", fx.fingering, Finger::None);
         enumIfNot("pluck", fx.pluck, Finger::None);
         enumIfNot("sticking", fx.sticking, Sticking::None);
+        if (fx.hatPedal.isSet()) {
+            integer("hatPedal", fx.hatPedal.value);
+            if (fx.hatPedal.moves()) {
+                integer("hatPedalTo", fx.hatPedal.to);
+            }
+        }
         enumIfNot("dynamic", fx.dynamic, Dynamic::MF);
         if (fx.velocity.isCustom()) {
             out_.key("velocity");
@@ -2118,8 +2126,13 @@ private:
             if (colour) {
                 track.setColour(*colour);
             }
-            track.setPlayingStyle(enumValue(object, "playingStyle", PlayingStyle::Auto));
+            // Trial builds saved the human touch of drums as the style "drummer".
+            const bool drummer = optionalText(object, "playingStyle") == "drummer";
+            track.setPlayingStyle(drummer ? PlayingStyle::Auto
+                                          : enumValue(object, "playingStyle", PlayingStyle::Auto));
             track.setVariedTakes(!flag(object, "steadyTakes"));
+            track.setHumanTouch(drummer || flag(object, "humanTouch"));
+            track.setSmartArticulations(flag(object, "smartArticulations"));
             return song.addTrack(std::move(track));
         });
 
@@ -3673,6 +3686,12 @@ private:
                 fx.pluck = enumValueOf<Finger>(val, "pluck");
             } else if (key == "sticking") {
                 fx.sticking = enumValueOf<Sticking>(val, "sticking");
+            } else if (key == "hatPedal") {
+                Scope scope(*this, "hatPedal");
+                fx.hatPedal.value = static_cast<std::int8_t>(integerValue(val, 0, kMidiMax));
+            } else if (key == "hatPedalTo") {
+                Scope scope(*this, "hatPedalTo");
+                fx.hatPedal.to = static_cast<std::int8_t>(integerValue(val, 0, kMidiMax));
             } else if (key == "dynamic") {
                 fx.dynamic = enumValueOf<Dynamic>(val, "dynamic");
             } else if (key == "harmonic") {

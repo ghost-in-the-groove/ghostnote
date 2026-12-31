@@ -88,3 +88,64 @@ TEST_CASE("Percussion reading: a key names a source of the kit when it is the on
     CHECK(impliedDrumSource(&kit, rim) == 0);   // it names its own stroke
     CHECK(impliedDrumSource(nullptr, kick) == 0);
 }
+
+TEST_CASE("Percussion reading: the keys past General MIDI's are the kit's own",
+          "[core][percussion]") {
+    CHECK(drumNamed("Half-open hi-hat") == 92);
+    CHECK(drumNamed("Snare") == 38);
+    CHECK(drumNamed("Half-open") == 0);
+    CHECK(drumNamed("") == 0);
+    CHECK(drumKitKey(26));
+    CHECK_FALSE(drumKitKey(27));
+    CHECK_FALSE(drumKitKey(87));
+    CHECK(drumKitKey(88));
+}
+
+TEST_CASE("Percussion reading: how far open a hi-hat is says how it is written",
+          "[core][percussion]") {
+    // The signs, where the pedal is for each, and back.
+    for (const int stroke : {42, 92, 46}) {
+        CHECK(hatStrokeAt(hatPedalOf(stroke)) == stroke);
+        CHECK(hatPedalOf(drumNote(stroke)) == hatPedalOf(stroke));
+    }
+    CHECK(hatStrokeAt(127) == 42);
+    CHECK(hatStrokeAt(90) == 42); // some electronic kits' most
+    CHECK(hatStrokeAt(87) == 92);
+    CHECK(hatStrokeAt(43) == 46);
+    CHECK(hatPedalOf(drumNote(44)) == -1); // the foot closes it, no stick opens it
+
+    // Opened, it stays on the tip; without a value it is the plain sign again.
+    Note hat = drumNote(42);
+    setHatPedal(hat, {70});
+    CHECK(hat.pitch.midiNumber() == 42);
+    CHECK(drumId(hat) == 92);
+    CHECK(hatPedalOf(hat) == 70);
+    setHatPedal(hat, {});
+    CHECK(hat == drumNote(92));
+    Note snare = drumNote(38);
+    setHatPedal(snare, {10});
+    CHECK(snare == drumNote(38));
+
+    // From one place of the hat to another it keeps its opening; off it, none.
+    setHatPedal(hat, {60});
+    strikeDrumKey(hat, 18, kDrumByPedal);
+    CHECK(hat.pitch.midiNumber() == 18);
+    CHECK(drumId(hat) == 92);
+    CHECK(hat.effects.hatPedal == HatPedal{60});
+    strikeDrumKey(hat, 38, 0);
+    CHECK(hat == drumNote(38));
+    strikeDrumKey(hat, 46, kDrumByPedal); // from another drum, closed
+    CHECK(drumId(hat) == 42);
+    CHECK(hatPedalOf(hat) == 96);
+}
+
+TEST_CASE("Percussion: a hi-hat keeps where its pedal goes as it is struck elsewhere") {
+    Note hat = drumNote(46);
+    setHatPedal(hat, {.value = 20, .to = 127});
+    CHECK(hat.effects.hatPedal.moves());
+    CHECK(drumId(hat) == 46); // the score writes how it is struck
+    strikeDrumKey(hat, 18, kDrumByPedal);
+    CHECK(hat.effects.hatPedal == HatPedal{.value = 20, .to = 127});
+    CHECK_FALSE(HatPedal{.value = 20, .to = 20}.moves());
+    CHECK_FALSE(HatPedal{.value = -1, .to = 20}.isValid());
+}

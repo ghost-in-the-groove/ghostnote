@@ -139,14 +139,14 @@ TEST_CASE("sound files: an instrument both parts choose again is still in memory
     const std::size_t once = audio.sampleBytes();
     REQUIRE(once > 0);
 
-    // One part, then the other: the first has it read again, the second
-    // shares that reading.
+    // One part, then the other: the first has it read again, with the samples
+    // that did not change, and the second shares that reading.
     const auto [first, second] =
         GENERATE(table<const char*, const char*>({{"guitars", "basses"}, {"basses", "guitars"}}));
     audio.setSfz(QString::fromLatin1(first), sfzFile());
     REQUIRE(opened(audio));
     CHECK(sources(guitar) != sources(bass));
-    CHECK(holds(2 * once));
+    CHECK(holds(once));
     audio.setSfz(QString::fromLatin1(second), sfzFile());
     REQUIRE(opened(audio));
     CHECK(audio.errorMessage().isEmpty());
@@ -196,6 +196,19 @@ TEST_CASE("sound files: an SFZ instrument plays the basses and the others keep t
         }
     }
     CHECK(changed >= 1);
+    CHECK(audio.trackSound(2) == QStringLiteral("drums"));
+
+    // The drums play one of their own, and go back.
+    audio.setSfz(QStringLiteral("percussion"), sfzFile());
+    REQUIRE(opened(audio));
+    CHECK(audio.drumSfz() == sfzFile());
+    CHECK(audio.drumSfzName() == QStringLiteral("test-guitar"));
+    CHECK(audio.trackSound(2) == QStringLiteral("test-guitar"));
+    CHECK_FALSE(audio.drumKeys().isEmpty()); // a row for each in the piano roll
+    audio.clearSfz(QStringLiteral("percussion"));
+    CHECK(audio.drumSfz().isEmpty());
+    CHECK(audio.drumKeys().isEmpty());
+    CHECK(audio.trackSound(2) == QStringLiteral("drums"));
 
     // A file that is no instrument fails and keeps the basses' instrument.
     audio.setSfz(QStringLiteral("basses"), sfzFile() + QStringLiteral(".missing"));

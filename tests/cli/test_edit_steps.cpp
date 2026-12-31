@@ -404,6 +404,8 @@ TEST_CASE("Edit steps: each verb with no words after it fails or runs as it alwa
         {"fill", "fill: missing argument 2"},
         {"playing-style", "playing-style: missing argument 2"},
         {"vary-takes", "vary-takes: missing argument 2"},
+        {"human-touch", "human-touch: missing argument 2"},
+        {"smart-articulations", "smart-articulations: missing argument 2"},
     };
     const std::set<std::string_view> run{"unlock-breaks",
                                          "fretting",
@@ -427,7 +429,7 @@ TEST_CASE("Edit steps: each verb with no words after it fails or runs as it alwa
     for (const std::string_view form : stepForms()) {
         verbs.insert(form.substr(0, form.find(' ')));
     }
-    CHECK(verbs.size() == 175);
+    CHECK(verbs.size() == 178);
     CHECK(verbs.contains("track-icon"));
     for (const std::string_view verb : verbs) {
         CAPTURE(verb);
@@ -636,6 +638,7 @@ TEST_CASE("Edit steps: a track takes another name, or none", "[cli][edit]") {
     CHECK(run.doc.song().track(1).playingStyle() == PlayingStyle::Auto);
     CHECK(failureOf(run, "playing-style 1 clawhammer") == Failure::Rejected);
     CHECK(failureOf(run, "playing-style 1 fast") == Failure::Syntax);
+    CHECK(failureOf(run, "playing-style 1 drummer") == Failure::Syntax);
     CHECK(failureOf(run, "playing-style 2 pick") == Failure::Rejected);
     CHECK(run.doc.song().track(0).variedTakes());
     runStep(run.doc, "vary-takes 0 off", run.state);
@@ -644,6 +647,21 @@ TEST_CASE("Edit steps: a track takes another name, or none", "[cli][edit]") {
     CHECK(run.doc.song().track(0).variedTakes());
     CHECK(failureOf(run, "vary-takes 0 maybe") == Failure::Syntax);
     CHECK(failureOf(run, "vary-takes 2 off") == Failure::Rejected);
+    CHECK_FALSE(run.doc.song().track(0).humanTouch());
+    runStep(run.doc, "human-touch 0 on", run.state);
+    CHECK(run.doc.song().track(0).humanTouch());
+    runStep(run.doc, "undo", run.state);
+    CHECK_FALSE(run.doc.song().track(0).humanTouch());
+    CHECK(failureOf(run, "human-touch 0 maybe") == Failure::Syntax);
+    CHECK(failureOf(run, "human-touch 0 on now") == Failure::Syntax);
+    CHECK(failureOf(run, "human-touch 2 on") == Failure::Rejected);
+    CHECK_FALSE(run.doc.song().track(0).smartArticulations());
+    runStep(run.doc, "smart-articulations 0 on", run.state);
+    CHECK(run.doc.song().track(0).smartArticulations());
+    runStep(run.doc, "undo", run.state);
+    CHECK_FALSE(run.doc.song().track(0).smartArticulations());
+    CHECK(failureOf(run, "smart-articulations 0 maybe") == Failure::Syntax);
+    CHECK(failureOf(run, "smart-articulations 2 on") == Failure::Rejected);
 }
 
 namespace {

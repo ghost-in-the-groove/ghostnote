@@ -731,6 +731,10 @@ private:
             if (core::isMidi(*label)) {
                 program_.ccLabels[static_cast<std::size_t>(*label)] = value;
             }
+        } else if (const auto key = suffixNumber(name, "label_key"); key) {
+            if (core::isMidi(*key)) {
+                program_.keyLabels[static_cast<std::size_t>(*key)] = value;
+            }
         } else if (const auto why = ignoredReason(name); why) {
             ignored_.try_emplace(kindOf(name), *why);
         } else {
@@ -969,6 +973,8 @@ private:
             setClampedReal(region.rtDecay, kRtDecayRange);
         } else if (name == "sw_label") {
             region.swLabel = value;
+        } else if (name == "region_label" && value == "PickScrape") {
+            region.scrape = true;
         } else {
             return ignoredReason(name) ? Applied::Ignored : Applied::NotPlayed;
         }

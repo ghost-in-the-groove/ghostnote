@@ -273,8 +273,9 @@ constexpr auto kNoteMarkNames = std::to_array<std::string_view>({"t",       "h",
                                                                  "turn",    "inverted-turn",
                                                                  "tr",      "hm",
                                                                  "fi",      "pl",
-                                                                 "hand",    "vel",
-                                                                 "off",     "plen"});
+                                                                 "hand",    "hat",
+                                                                 "vel",     "off",
+                                                                 "plen"});
 constexpr auto kBeatMarkNames = std::to_array<std::string_view>(
     {"pick",   "strum", "scrape", "tremolo", "whammy", "bar",  "bass",    "golpe",
      "buzz",   "pizz",  "fade",   "stress",  "cresc",  "dim",  "fermata", "slur",
@@ -472,6 +473,11 @@ void writeNoteMarks(std::string& out, const NoteEffects& e, Dynamic dynamic) {
     }
     if (e.sticking != core::Sticking::None) {
         mark(std::format("hand={}", nameOf(e.sticking)));
+    }
+    if (e.hatPedal.isSet()) {
+        mark(e.hatPedal.moves() ? std::format("hat={}:{}", static_cast<int>(e.hatPedal.value),
+                                              static_cast<int>(e.hatPedal.to))
+                                : std::format("hat={}", static_cast<int>(e.hatPedal.value)));
     }
     if (e.velocity.isCustom()) {
         if (e.velocity.mode == core::VelocityMode::Offset) {
@@ -860,6 +866,12 @@ private:
                 }
             }
         }
+        if (note.effects.hatPedal.isSet()) {
+            if (!context_.percussion || !core::drumOnPedal(core::drumId(note))) {
+                wrong("hat= is for a hi-hat closed, half-open or open");
+            }
+            core::setHatPedal(note, note.effects.hatPedal);
+        }
         if (!explicitSource) {
             note.drumSource = context_.impliedSource(note);
         }
@@ -972,6 +984,18 @@ private:
             e.pluck = *finger;
         } else if (name == "hand") {
             e.sticking = named<core::Sticking>("a hand", value, core::Sticking::None);
+        } else if (name == "hat" && !value.empty()) {
+            const auto pedalOf = [&](std::string_view text) {
+                const int pedal = number<int>("a pedal from 0, open, to 127, shut", text);
+                if (!core::isMidi(pedal)) {
+                    wrong(std::format("not a pedal from 0, open, to 127, shut: {}", text));
+                }
+                return static_cast<std::int8_t>(pedal);
+            };
+            const std::size_t to = value.find(':');
+            e.hatPedal.value = pedalOf(value.substr(0, to));
+            e.hatPedal.to =
+                to == std::string_view::npos ? std::int8_t{-1} : pedalOf(value.substr(to + 1));
         } else if (name == "vel" && !value.empty()) {
             e.velocity = noteVelocityOf(value);
         } else if (name == "off" && !value.empty()) {

@@ -2239,6 +2239,9 @@ private:
         // A half-open hat sounds the open one's key: its mark tells them apart.
         constexpr int kHalfOpenHat = 92;
         const bool halfOpen = percussion_ && core::drumId(note) == kHalfOpenHat;
+        if (percussion_ && fx.hatPedal.isSet()) { // its stroke is written, not how far
+            warn("hi-hat openings dropped", place.measure);
+        }
         const bool technical = tapped || golpe || wah || halfOpen ||
                                (firstNote && beatFx.pickStroke != PickStroke::None) ||
                                fx.sticking != core::Sticking::None || fx.legatoFromPrevious ||

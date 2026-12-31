@@ -1676,6 +1676,8 @@ can be (`docs/effects-study.md`). Every task keeps to the first two's limits.
         inspector and track lists (ADR-0474)
   - [x] A playing style for each plucked track, repeated notes that vary, and
         the track's panel with both and its strings at hand (ADR-0495)
+  - [x] Any track played as a person plays it, and the articulations the score
+        leaves open chosen by its player (ADR-0513, ADR-0514)
   - [x] The panel at any height: the console, one track and a line of 48 px, the
         inspector in pages, a drawing for every effect, and the song heard
         without its effects (ADR-0484)
@@ -2274,12 +2276,13 @@ repository. Every reader is bounded and fuzzed from its first pull request.
 ### SFZ in full
 
 - [ ] **SL-05** Stereo. A stereo sample stays stereo when its channels
-      differ; `pan`, `width`, `position`. A library with neither keeps the
-      mono voice at its cost of today, measured.
+      differ (done, ADR-0507); `pan`, `width`, `position`. A library with
+      neither keeps the mono voice at its cost of today, measured.
 - [ ] **SL-06** Samples kept at the width they were recorded, 16-bit or
-      float, the budget counted in bytes as kept. Measure each reference
-      library's size and the peak while it opens, and decide from the
-      figures whether streaming from disk (SL-23) is needed before 1.0.
+      float, the budget counted in bytes as kept (done, ADR-0473). Measure
+      each reference library's size and the peak while it opens, and decide
+      from the figures whether streaming from disk (SL-23) is needed before
+      1.0.
 - [ ] **SL-07** Filters: `fil_type`, `cutoff`, `resonance`, key and velocity
       tracking, the filter envelope, the second filter and the three
       `eqN` peaks, on the equaliser's state-variable core, made only for the
@@ -2295,10 +2298,12 @@ repository. Every reader is bounded and fuzzed from its first pull request.
       `loprog`/`hiprog`, `on_loccN`, `note_polyphony`, `polyphony`,
       `loop_crossfade`, `direction`, exclusive groups as sets, and up to 256
       voices with the quietest released one taken first.
-- [ ] **SL-11** A sampled kit for the percussion tracks: a fourth place,
-      `percussion`. A stroke picks its key (ADR-0458), an open or closed
-      hi-hat sets the kit's controller for that note, chokes are the kit's
-      own groups.
+- [x] **SL-11** A sampled kit for the percussion tracks: a fourth place,
+      `percussion`. A stroke picks its key, chokes are the kit's own
+      groups and the piano roll has a row for each key of the kit
+      (ADR-0507); each hi-hat sets the kit's controller, as far open as it is
+      (ADR-0508), and moves it while it rings (ADR-0511). Only the samples
+      its song plays are in memory (ADR-0512).
 - [ ] **SL-12** AIFF samples through a bounded reader of Ghostnote's own,
       fuzzed; Ogg Vorbis samples through the libsndfile backend.
 - [ ] **SL-25** LFOs and envelopes at the standing controller values: pitch,

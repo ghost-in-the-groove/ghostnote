@@ -128,8 +128,9 @@ public:
         // What each preset plays, in order, then what a kit leaves its hits to.
         choice.sources.clear();
         const auto from = [&](const SoundBank& bank) {
-            const auto made = bank.choose(inst).sources;
-            choice.sources.insert(choice.sources.end(), made.begin(), made.end());
+            const SoundChoice made = bank.choose(inst);
+            choice.sources.insert(choice.sources.end(), made.sources.begin(), made.sources.end());
+            choice.asPlayed = choice.asPlayed || made.asPlayed;
         };
         for (std::size_t i = 0; i < route->banks.size(); ++i) {
             if (route->selected[i]) {

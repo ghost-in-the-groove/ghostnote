@@ -14,6 +14,7 @@
 #include "lower_panel.hpp"
 #include <QPointF>
 #include <QString>
+#include <QVariantList>
 
 #include <cstddef>
 #include <cstdint>
@@ -41,6 +42,8 @@ struct PitchRow {
     bool drum = false;
     bool cymbal = false; ///< a drum written with a cross
     int string = 0; ///< in the view by strings, the string the row is; its key is the open string
+    int stroke = 0; ///< on the key of a sampled kit, the stroke it is a take of; 0 for none
+    bool pedal = false; ///< there, a place of the hi-hat, whose pedal opens it (ADR-0508)
     friend bool operator==(const PitchRow&, const PitchRow&) = default;
 };
 
@@ -55,10 +58,17 @@ struct PitchRow {
 ///   (falling back to C4..C5 60..72 when `track` has no notes).
 /// - Percussion tracks: `core::drumPieces()` filtered to the pieces played by
 ///   `track`, plus any extra played percussion keys appended high-to-low, or the
-///   full kit when `track` has no played notes yet.
+///   full kit when `track` has no played notes yet. With `kit`, its rows
+///   (kitRows()) take the place of those pieces.
 [[nodiscard]] std::vector<PitchRow> notesLaneRows(const audio::Sequence& sequence,
                                                   const core::Song& song, std::size_t track,
-                                                  const core::KeySignature& key, bool folded);
+                                                  const core::KeySignature& key, bool folded,
+                                                  std::span<const PitchRow> kit = {});
+
+/// The rows of a sampled kit (ADR-0507), drum by drum from the cymbals down,
+/// each of its keys under the name the kit gives it. `keys` as
+/// AudioController::drumKeys() gives them.
+[[nodiscard]] std::vector<PitchRow> kitRows(const QVariantList& keys);
 
 /// The rows of the view by strings (ADR-0487): the strings of a fretted staff
 /// as its tablature draws them, the first on top, each named by its open pitch
@@ -123,6 +133,7 @@ struct NoteBar {
     float width = 0.0f;
     float writtenX = 0.0f;
     float writtenWidth = 0.0f;
+    float dueX = 0.0f; ///< where it starts before its player strays (Sequence::writtenAt())
     core::NoteTiming timingOverride{};
     int row = 0;
     std::uint32_t track = 0;

@@ -268,6 +268,24 @@ TEST_CASE("Compact notation: every mark is written and read back", "[cli][read]"
     hat.pitch = Pitch::fromMidi(46);
     hat.drumArticulation = 92;
     CHECK(measureText(song, {.track = 2, .staff = 0, .measure = 0}) == "8 d36+d46/hit=92");
+    setHatPedal(hat, {20});
+    CHECK(measureText(song, kit) == "8 d36+d46/hat=20");
+    CHECK(parseMeasureText(song, kit, "8 d36+d42/hat=60").voices[0].beats[0].notes[1] == [] {
+        Note half = drumNote(42);
+        setHatPedal(half, {60});
+        return half;
+    }());
+    CHECK(parseMeasureText(song, kit, "8 d36+d42/hat=60:127").voices[0].beats[0].notes[1] == [] {
+        Note closing = drumNote(42);
+        setHatPedal(closing, {.value = 60, .to = 127});
+        return closing;
+    }());
+    setHatPedal(hat, {.value = 20, .to = 90});
+    CHECK(measureText(song, kit) == "8 d36+d46/hat=20:90");
+    setHatPedal(hat, {20});
+    CHECK_THROWS(parseMeasureText(song, kit, "8 d36/hat=60"));
+    CHECK_THROWS(parseMeasureText(song, kit, "8 d42/hat=20:128"));
+    CHECK_THROWS(parseMeasureText(song, kit, "8 d42/hat=128"));
     for (const StaffMeasure at : {StaffMeasure{.track = 1, .staff = 1, .measure = 0},
                                   StaffMeasure{.track = 1, .staff = 1, .measure = 1},
                                   StaffMeasure{.track = 2, .staff = 0, .measure = 0}}) {

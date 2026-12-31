@@ -6843,6 +6843,18 @@
         <translation>Cargando…</translation>
     </message>
     <message>
+        <source>open</source>
+        <translation>abre</translation>
+    </message>
+    <message>
+        <source>half</source>
+        <translation>medio</translation>
+    </message>
+    <message>
+        <source>shut</source>
+        <translation>cierra</translation>
+    </message>
+    <message>
         <source>Height of the %1 lane</source>
         <translation>Altura del carril %1</translation>
     </message>
@@ -6861,6 +6873,14 @@
     <message>
         <source>more options</source>
         <translation>más opciones</translation>
+    </message>
+    <message>
+        <source>up or down: how far open</source>
+        <translation>arriba o abajo: cuánto se abre</translation>
+    </message>
+    <message>
+        <source>draw the opening of several hi-hats</source>
+        <translation>dibujar la abertura de varios charles</translation>
     </message>
     <message>
         <source>put a point</source>
@@ -6973,6 +6993,22 @@
     <message>
         <source>Add point here</source>
         <translation>Añadir punto aquí</translation>
+    </message>
+    <message>
+        <source>As open as its sign says</source>
+        <translation>Tan abierto como dice su signo</translation>
+    </message>
+    <message>
+        <source>The pedal stays while it rings</source>
+        <translation>El pedal se queda quieto mientras suena</translation>
+    </message>
+    <message>
+        <source>It closes while it rings</source>
+        <translation>Se cierra mientras suena</translation>
+    </message>
+    <message>
+        <source>It opens while it rings</source>
+        <translation>Se abre mientras suena</translation>
     </message>
     <message>
         <source>Dynamic</source>
@@ -7222,6 +7258,18 @@
     <message>
         <source>Chat actions</source>
         <translation>Acciones del chat</translation>
+    </message>
+    <message>
+        <source>Guitars, basses and drums</source>
+        <translation>Guitarras, bajos y batería</translation>
+    </message>
+    <message>
+        <source>Drums: %1</source>
+        <translation>Batería: %1</translation>
+    </message>
+    <message>
+        <source>Choose an SFZ instrument for the drums…</source>
+        <translation>Elegir un instrumento SFZ para la batería…</translation>
     </message>
     <message>
         <source>New chat</source>
@@ -8328,6 +8376,10 @@
         <translation>Los efectos de la pista</translation>
     </message>
     <message>
+        <source>Choose an SFZ instrument for the drums</source>
+        <translation>Elegir un instrumento SFZ para la batería</translation>
+    </message>
+    <message>
         <source>Select some measures first.</source>
         <translation>Selecciona antes algunos compases.</translation>
     </message>
@@ -8766,10 +8818,6 @@
     <message>
         <source>Use the included SoundFont</source>
         <translation>Usar la SoundFont incluida</translation>
-    </message>
-    <message>
-        <source>Guitars and basses</source>
-        <translation>Guitarras y bajos</translation>
     </message>
     <message>
         <source>Guitars: %1</source>
@@ -11019,6 +11067,10 @@
         <translation>Bajos</translation>
     </message>
     <message>
+        <source>Drums</source>
+        <translation>Batería</translation>
+    </message>
+    <message>
         <source>The SoundFont&apos;s</source>
         <translation>El del SoundFont</translation>
     </message>
@@ -11081,6 +11133,10 @@
     <message>
         <source>Another bass</source>
         <translation>Otro bajo</translation>
+    </message>
+    <message>
+        <source>Another drum kit</source>
+        <translation>Otra batería</translation>
     </message>
     <message>
         <source>The system&apos;s</source>
@@ -15416,6 +15472,18 @@
         <translation>Los bajos usan el sonido general.</translation>
     </message>
     <message>
+        <source>Drum sound</source>
+        <translation>Sonido de batería</translation>
+    </message>
+    <message>
+        <source>A kit for the drums alone.</source>
+        <translation>Un instrumento solo para la batería.</translation>
+    </message>
+    <message>
+        <source>Drums use the general sound.</source>
+        <translation>La batería usa el sonido general.</translation>
+    </message>
+    <message>
         <source>Look for Guitar Pro&apos;s sounds</source>
         <translation>Buscar los sonidos de Guitar Pro</translation>
     </message>
@@ -18564,6 +18632,34 @@
         <translation>Sonido</translation>
     </message>
     <message>
+        <source>Human touch</source>
+        <translation>Toque humano</translation>
+    </message>
+    <message>
+        <source>Time, force and vibrato vary a little, as when a person plays. What the score marks stays.</source>
+        <translation>El tiempo, la fuerza y el vibrato varían un poco, como cuando toca una persona. Lo que marca la partitura se respeta.</translation>
+    </message>
+    <message>
+        <source>Every note sounds just as it is written.</source>
+        <translation>Cada nota suena tal como está escrita.</translation>
+    </message>
+    <message>
+        <source>Smart articulations</source>
+        <translation>Articulaciones inteligentes</translation>
+    </message>
+    <message>
+        <source>Only what the score says.</source>
+        <translation>Solo lo que dice la partitura.</translation>
+    </message>
+    <message>
+        <source>Chooses where each drum is struck, as a drummer does: the hi-hat on its edge on the beat and with the tip between.</source>
+        <translation>Elige dónde se golpea cada pieza, como un baterista: el charles en el borde a tiempo y con la punta entre medias.</translation>
+    </message>
+    <message>
+        <source>Shakes the long notes left plain, as a guitarist does.</source>
+        <translation>Hace vibrar las notas largas que no llevan nada escrito, como un guitarrista.</translation>
+    </message>
+    <message>
         <source>Effects</source>
         <translation>Efectos</translation>
     </message>
@@ -18996,6 +19092,14 @@
     <message>
         <source>Use %1 for basses</source>
         <translation>Usar %1 para bajos</translation>
+    </message>
+    <message>
+        <source>Drums</source>
+        <translation>Batería</translation>
+    </message>
+    <message>
+        <source>Use %1 for drums</source>
+        <translation>Usar %1 para la batería</translation>
     </message>
 </context>
 <context>
@@ -24628,6 +24732,10 @@
         <translation>armónicos descartados</translation>
     </message>
     <message>
+        <source>hi-hat openings dropped</source>
+        <translation>aberturas del charles descartadas</translation>
+    </message>
+    <message>
         <source>how long strums take dropped</source>
         <translation>duración de los rasgueos descartada</translation>
     </message>
@@ -25429,6 +25537,10 @@
     <message>
         <source>Recording</source>
         <translation>Grabación</translation>
+    </message>
+    <message>
+        <source>Hi-hat opening</source>
+        <translation>Abertura del charles</translation>
     </message>
     <message>
         <source>FX</source>
@@ -28150,6 +28262,14 @@
         <translation>Cambiar color de pista</translation>
     </message>
     <message>
+        <source>Change human touch</source>
+        <translation>Cambiar el toque humano</translation>
+    </message>
+    <message>
+        <source>Change smart articulations</source>
+        <translation>Cambiar las articulaciones inteligentes</translation>
+    </message>
+    <message>
         <source>Change tuning</source>
         <translation>Cambiar afinación</translation>
     </message>
@@ -28220,6 +28340,10 @@
     <message>
         <source>Clear voice</source>
         <translation>Vaciar voz</translation>
+    </message>
+    <message>
+        <source>Change hi-hat opening</source>
+        <translation>Cambiar abertura del charles</translation>
     </message>
     <message>
         <source>Copy notes</source>
@@ -30496,6 +30620,10 @@
     <message>
         <source>Show the window in this theme, by its id; an unknown id lists the themes.</source>
         <translation>Mostrar la ventana con este tema, por su id; un id desconocido enumera los temas.</translation>
+    </message>
+    <message>
+        <source>Play the drums through this SFZ instrument.</source>
+        <translation>Tocar la batería con este instrumento SFZ.</translation>
     </message>
     <message>
         <source>With --play, stop playback after this many seconds, then hold (for measuring).</source>

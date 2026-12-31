@@ -115,6 +115,8 @@ base speaks one vocabulary. American terms follow MusicXML.
 | dejar sonar | let ring | `letRing` | |
 | púa abajo / arriba | pick stroke | `PickStroke` | Down / up |
 | estilo de tocar | playing style | `PlayingStyle`, `playingStyleOf()` | How a track's strings are plucked where nothing is written: pick, fingers, slap... `Auto` is the instrument's usual one (ADR-0495) |
+| toque humano | human touch | `Track::humanTouch()`, `Performer`, `PitchTouch` | Plays what is written plain as a person does: with the weight of the metre and the hands, a little loose in time and force, and no two cycles of a vibrato alike. What the score marks stays (ADR-0513) |
+| articulaciones inteligentes | smart articulations | `Track::smartArticulations()`, `DrumPlace` | The player chooses what the score leaves open: where a hi-hat or a snare is struck, which long notes of a guitar shake (ADR-0514) |
 | golpe de la mano | hand stroke | `HandStroke`, `strokeOn()` | What strikes one note: the pick down or up, or a finger (ADR-0495) |
 | variar las notas repetidas | varied takes | `Track::variedTakes()` | Whether a sampled instrument goes round its takes of a note and changes each a little (ADR-0495) |
 | rasgueo | strum | `Strum`, `StrumStyle::Brush` | Down strikes a chord from its lowest string, up from its highest; 0.01 s between strings in playback unless it says how long it takes (ADR-0025, ADR-0478) |
@@ -129,6 +131,7 @@ base speaks one vocabulary. American terms follow MusicXML.
 | vibrato con palanca | whammy bar vibrato | `BeatEffects::barVibrato` | Made with the bar, not with the finger (ADR-0478) |
 | redoble cerrado | buzz roll | `BeatEffects::buzzRoll` | A roll whose strokes are not counted, "z" (ADR-0478) |
 | mano (baqueta) | sticking | `Sticking` | The hand a drum stroke is written for, R or L (ADR-0478) |
+| abertura del charles | hi-hat opening | `HatPedal`, `hatPedalOf()`, `setHatPedal()` | Where the pedal of a hi-hat is as a stick strikes it, as MIDI's controller 4: 0 open, 127 shut. It says the stroke the score writes (ADR-0508), and where the pedal goes while the hat rings (ADR-0511) |
 | trémolo de púa | tremolo picking | `BeatEffects::tremoloPicking` | The note struck again and again at that note value (ADR-0025) |
 | nota muerta | dead note | `deadNote` | |
 | nota fantasma | ghost note | `ghost`, `Role::Parenthesis` | Played very softly; its fret number and notehead between parentheses (ADR-0099) |

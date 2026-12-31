@@ -200,6 +200,20 @@ HandStroke strokeOn(PlayingStyle style, HandStroke turn, int string) noexcept {
     }
 }
 
+HandStroke strokeOf(const BeatEffects& beat, const NoteEffects& effects,
+                    HandStroke styled) noexcept {
+    if (beat.pickStroke != PickStroke::None) {
+        return beat.pickStroke == PickStroke::Up ? HandStroke::Up : HandStroke::Down;
+    }
+    if (effects.pluck != Finger::None) {
+        return fingerStroke(effects.pluck);
+    }
+    if (beat.strum != Strum::None) {
+        return beat.strum == Strum::Up ? HandStroke::Up : HandStroke::Down;
+    }
+    return styled;
+}
+
 bool isPlucked(const Beat& beat) noexcept {
     const auto plucked = [](const Note& note) {
         return !note.effects.tiedFromPrevious && !note.effects.legatoFromPrevious;

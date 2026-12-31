@@ -855,7 +855,8 @@ TEST_CASE("Human touch: a voice or a bow is never quite on the pitch, a key alwa
           "[audio][sequence][performer]") {
     const auto offsets = [](const Song& song) {
         std::vector<int> cents;
-        for (const NoteEvent& event : Sequence(song).trackEvents(0)) {
+        const Sequence heard(song);
+        for (const NoteEvent& event : heard.trackEvents(0)) {
             if (event.kind == EventKind::Pitch && event.glide == 0.0f) {
                 cents.push_back(event.cents);
             }
@@ -883,7 +884,8 @@ TEST_CASE("Human touch: a slide on a fretless arrives where the note it joins is
     int cents = 0;
     int slides = 0;
     int strayed = 0;
-    for (const NoteEvent& event : Sequence(playedByHand(song)).trackEvents(0)) {
+    const Sequence heard(playedByHand(song));
+    for (const NoteEvent& event : heard.trackEvents(0)) {
         if (event.kind == EventKind::Legato) {
             CHECK(event.cents == cents);
             CHECK(std::abs(event.cents - 200) <= 6);
@@ -905,7 +907,8 @@ TEST_CASE("Human touch: a slide on a fretless arrives where the note it joins is
         beats[1].notes[0].effects.legatoFromPrevious = true;
     }
     int pulled = 0;
-    for (const NoteEvent& event : Sequence(playedByHand(song)).trackEvents(0)) {
+    const Sequence pulls(playedByHand(song));
+    for (const NoteEvent& event : pulls.trackEvents(0)) {
         if (event.kind == EventKind::Legato) {
             CHECK(event.cents == -500);
             ++pulled;
@@ -953,7 +956,8 @@ TEST_CASE("Human touch: a melody keeps to the recorded force that is written",
                               "<region> sample=*sine lovel=81 amplitude=60\n");
     const auto strokes = [](const Song& song) {
         std::vector<NoteStrike> all;
-        for (const NoteEvent& event : Sequence(song).trackEvents(0)) {
+        const Sequence heard(song);
+        for (const NoteEvent& event : heard.trackEvents(0)) {
             if (event.kind == EventKind::NoteOn || event.kind == EventKind::Legato) {
                 all.push_back(event.note);
             }

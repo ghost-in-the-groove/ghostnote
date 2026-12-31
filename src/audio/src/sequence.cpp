@@ -29,6 +29,7 @@
 #include <functional>
 #include <iterator>
 #include <limits>
+#include <map>
 #include <numeric>
 #include <optional>
 #include <span>
@@ -65,6 +66,13 @@ constexpr double kRepeatForce = 2.0;
 // must sound into a pedalling to ring with it.
 constexpr double kLetsGo = 0.007;
 constexpr double kPedalLate = 0.03;
+// Seconds from one string of a chord to the next as a hand lets go of them, and how unevenly:
+// by ear, about the time a pick takes from string to string.
+constexpr double kStringLeft = 0.008;
+constexpr double kLeavingStrays = 0.3;
+// The seconds of a note that a hand cuts as often as it lifts with care: a shorter one it cuts
+// more, and a longer one less.
+constexpr double kMiddling = 0.5;
 // Seconds that are a moment to a hand: a string of a chord that comes later after it is spread
 // by what is written, and a note joined to one that ends earlier before it is struck. More
 // than half of the widest chord a player spreads by itself, 21 ms.
@@ -204,6 +212,7 @@ std::vector<NoteEvent> noteEventsOf(const std::vector<PlayedNote>& notes,
              .note = {note.strikeKey(), 0, Touch::Normal, std::max<int>(note.string, 0),
                       Attack::Auto, static_cast<int>(note.staff), id},
              .kind = EventKind::NoteOff});
+        events.back().note.leaves = note.leaves;
         strikes.giveBack(id);
     };
     const auto release = [&](const Release& edge) {
@@ -638,6 +647,41 @@ void letGo(std::span<const HeldNote> held, const core::Performer& performer,
                    ? &*next
                    : nullptr;
     };
+    // The strings a hand lets go at one time, from the highest to the lowest.
+    struct Hand {
+        int high = 0;
+        int low = 0;
+        std::uint64_t seed = 0;
+    };
+    std::map<std::pair<std::uint64_t, std::int64_t>, Hand> hands;
+    const auto handOf = [&](const HeldNote& note) -> Hand& {
+        const PlayedNote& first = notes[note.first];
+        return hands[{line(first, first.staff, 0), std::llround(note.end * 1e6)}];
+    };
+    for (const HeldNote& note : held) {
+        const int string = notes[note.first].string;
+        if (string <= 0 || performer.release(note.written).line) {
+            continue;
+        }
+        Hand& hand = handOf(note);
+        if (hand.low == 0) {
+            hand = {.high = string, .low = string, .seed = note.seed};
+        }
+        hand.high = std::min(hand.high, string);
+        hand.low = std::max(hand.low, string);
+    }
+    // How long before the last string of its chord that of `note` is left: from the bass up, as
+    // the palm rolls over them, or one time in four from the treble down.
+    const auto before = [&](const HeldNote& note) {
+        const Hand& hand = handOf(note);
+        if (hand.low == hand.high) {
+            return 0.0;
+        }
+        const int string = notes[note.first].string;
+        const bool up = core::strayed(core::mixed(hand.seed, 4)) > -0.67;
+        return (up ? string - hand.high : hand.low - string) * kStringLeft *
+               (1.0 + (kLeavingStrays * core::strayed(core::mixed(hand.seed, 5), 2.0)));
+    };
     for (const HeldNote& note : held) {
         const Articulation& articulation = articulations[note.written];
         const PlayedNote& first = notes[note.first];
@@ -648,6 +692,14 @@ void letGo(std::span<const HeldNote> held, const core::Performer& performer,
         const double length = note.end - note.start;
         const double strays =
             std::min(kLetsGo, length / 20.0) * core::strayed(core::mixed(note.seed, 2), 2.0);
+        if (first.string > 0 && !release.line) {
+            const double leans =
+                std::clamp(std::log2(kMiddling / std::max(length, 0.01)) / 2.0, -1.0, 1.0);
+            const double dry =
+                0.5 * (leans + core::strayed(core::mixed(handOf(note).seed, 6), 2.0));
+            last.leaves =
+                static_cast<std::uint8_t>(8 + std::lround(7.0 * std::clamp(dry, -1.0, 1.0)));
+        }
         const Onset* own = startAt(ownLine(first), note.end);
         if (own == nullptr) {
             own = joined(note, first, slides);
@@ -663,15 +715,16 @@ void letGo(std::span<const HeldNote> held, const core::Performer& performer,
         if (set) {
             end = std::max(last.end, own->played);
         } else if (next == nullptr) {
-            end = std::min(note.end + note.hand + strays, std::max(duration, note.end));
+            end = std::min(note.end + note.hand + strays, std::max(duration, note.end)) -
+                  std::min(before(note), length / 5.0);
         } else if (articulation.end.slurred || slides || (own != nullptr && own->hammered)) {
             end = next->played;
         } else if (own != nullptr || release.line) {
             const double gap = static_cast<double>(release.gap) *
                                (1.0 + (0.2 * core::strayed(core::mixed(note.seed, 3), 2.0)));
-            end = next->played - std::min(gap, length / 5.0);
+            end = next->played - std::min(gap + before(note), length / 5.0);
         } else {
-            end = next->played + strays;
+            end = next->played + strays - std::min(before(note), length / 5.0);
         }
         const double attacks = static_cast<double>(note.last - note.first + 1);
         last.end = std::max(end, last.start + (length / (4.0 * attacks)));
@@ -1985,7 +2038,10 @@ Sequence::Sequence(const core::Song& song, SequenceOptions options)
         ends.resize(notes_.size());
         for (std::size_t p = 0; p < notes_.size(); ++p) {
             ends[p] = notes_[p].end;
-            ends[head[p]] = std::max(ends[head[p]], notes_[p].end);
+            if (notes_[p].end > ends[head[p]]) { // the hand leaves the last note joined to it
+                ends[head[p]] = notes_[p].end;
+                notes_[head[p]].leaves = notes_[p].leaves;
+            }
         }
     }
 

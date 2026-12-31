@@ -317,6 +317,102 @@ TEST_CASE("Human touch: a hand leaves a string or a key before it plays it again
     CHECK_THAT(gapOf(guitar, 1, 2), WithinAbs(0.025, 0.006));
 }
 
+TEST_CASE("Human touch: a hand leaves the strings of a chord one after another",
+          "[audio][sequence][performer]") {
+    // A chord and a rest, the same chord twice, and one note alone.
+    Song song = songOf("electric-guitar", {});
+    const Staff& staff = song.track(0).staff(0);
+    std::vector<Note> chord;
+    for (int string = 1; string <= 6; ++string) {
+        chord.push_back(staff.frettedNote(string, 5));
+    }
+    for (std::size_t m = 0; m < song.measureCount(); ++m) {
+        song.track(0).staff(0).measure(m).voices[0].beats = {
+            beatOf(NoteValue::Quarter, chord), beatOf(NoteValue::Quarter, chord),
+            Beat{.duration = Duration(NoteValue::Quarter)},
+            beatOf(NoteValue::Quarter, {staff.frettedNote(3, 5)})};
+    }
+    const Sequence sequence(playedByHand(song));
+    std::size_t up = 0;
+    std::size_t down = 0;
+    for (std::uint32_t m = 0; m < 16; ++m) {
+        for (const std::uint32_t beat : {0U, 1U}) {
+            std::map<int, double> ends;
+            for (const PlayedNote& note : sequence.notes()) {
+                if (note.pass == m && note.beat == beat) {
+                    ends[note.string] = note.end;
+                }
+                // Not one is left later than its string is struck again.
+                CHECK((note.pass != m || note.beat != 0 || note.end < (2.0 * m) + 0.53));
+            }
+            REQUIRE(ends.size() == 6);
+            if (beat == 1) {
+                const double apart = ends[1] - ends[6];
+                CHECK(std::abs(apart) > 0.01);
+                CHECK(std::abs(apart) < 0.08);
+                ++(apart > 0.0 ? up : down);
+            }
+        }
+    }
+    CHECK(up > down); // from the bass up more often...
+    CHECK(down > 0);  // ...and not always
+    CHECK(Sequence(playedByHand(song)).notes() == sequence.notes());
+}
+
+TEST_CASE("Human touch: a hand cuts some notes dry and leaves others with care",
+          "[audio][sequence][performer]") {
+    Song song = songOf("electric-guitar", {});
+    const Staff& staff = song.track(0).staff(0);
+    Note joined = staff.frettedNote(3, 7);
+    joined.effects.legatoFromPrevious = true;
+    for (std::size_t m = 0; m < song.measureCount(); ++m) {
+        song.track(0).staff(0).measure(m).voices[0].beats = {
+            beatOf(NoteValue::Sixteenth, {staff.frettedNote(1, 5), staff.frettedNote(2, 5)}),
+            Beat{.duration = Duration(NoteValue::Sixteenth)},
+            beatOf(NoteValue::Eighth, {staff.frettedNote(3, 5)}),
+            beatOf(NoteValue::Eighth, {joined}),
+            Beat{.duration = Duration(NoteValue::Eighth)},
+            beatOf(NoteValue::Half, {staff.frettedNote(4, 5)})};
+    }
+    const Sequence sequence(playedByHand(song));
+    double brief = 0.0;
+    double lasting = 0.0;
+    std::set<int> ways;
+    for (std::size_t m = 0; m < 16; ++m) {
+        CHECK(attackAt(sequence, m, 0).leaves > 0);
+        brief += attackAt(sequence, m, 0).leaves / 16.0;
+        lasting += attackAt(sequence, m, 5).leaves / 16.0;
+        // The hand leaves the string once, off the last note joined.
+        CHECK(attackAt(sequence, m, 2).leaves == attackAt(sequence, m, 3).leaves);
+        std::set<int> chord;
+        for (const PlayedNote& note : sequence.notes()) {
+            ways.insert(note.leaves);
+            if (note.pass == m && note.beat == 0) {
+                chord.insert(note.leaves);
+            }
+        }
+        CHECK(chord.size() == 1);
+    }
+    CHECK(brief > lasting + 2.0);
+    CHECK(*ways.begin() <= 4);
+    CHECK(*ways.rbegin() >= 12);
+    std::set<int> told;
+    for (const NoteEvent& event : sequence.events()) {
+        if (event.kind == EventKind::NoteOff) {
+            told.insert(event.note.leaves);
+        } else {
+            CHECK(event.note.leaves == 0);
+        }
+    }
+    CHECK(told.size() > 5);
+    // Without a human touch, and on a key, nobody says how.
+    for (const Song& other : {song, playedByHand(pianoSong())}) {
+        for (const PlayedNote& note : Sequence(other).notes()) {
+            CHECK(note.leaves == 0);
+        }
+    }
+}
+
 TEST_CASE("Human touch: a note ends where the next chord starts, however that one is spread",
           "[audio][sequence][performer]") {
     // A quarter rolled up over a quarter more, which leaves its lowest string or key for last.

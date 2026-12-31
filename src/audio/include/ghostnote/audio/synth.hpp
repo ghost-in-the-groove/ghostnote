@@ -117,6 +117,9 @@ struct NoteStrike {
     std::uint8_t written = 0;
     bool strum : 1 = false; ///< one contact on the leading string of a brush
     bool strumUp : 1 = false;
+    /// How the hand lets go of its string, of a release: from 1, lifted with care, to 15, cut
+    /// dry; 8 is as the sound has it and 0 does not say.
+    std::uint8_t leaves : 4 = 0;
 
     /// Where the pedal of the hi-hat struck is (core::HatPedal), -1 when it does not say.
     [[nodiscard]] constexpr int hatPedal() const noexcept { return pedalled ? staff : -1; }
@@ -135,12 +138,16 @@ static_assert(sizeof(NoteStrike) == 10); // events and held notes hold one each
 struct NoteRef {
     constexpr NoteRef(int struckKey, std::uint16_t strikeId = 0) noexcept
         : key(struckKey), id(strikeId) {}
-    constexpr NoteRef(const NoteStrike& note) noexcept : key(note.key), id(note.id) {}
+    constexpr NoteRef(const NoteStrike& note) noexcept
+        : key(note.key), id(note.id), leaves(note.leaves) {}
 
     int key;
     std::uint16_t id;
+    std::uint8_t leaves = 0; ///< NoteStrike's: no part of which note it is
 
-    friend bool operator==(const NoteRef&, const NoteRef&) = default;
+    friend bool operator==(const NoteRef& a, const NoteRef& b) noexcept {
+        return a.key == b.key && a.id == b.id;
+    }
 };
 
 /// The technique a library or a General MIDI program may have for a note struck

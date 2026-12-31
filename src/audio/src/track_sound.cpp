@@ -222,6 +222,7 @@ public:
     }
     void takeString(NoteStrike next) noexcept override {
         held_.takeString(next, frame_, [this](NoteRef ended) { inner().noteOff(ended); });
+        inner().takeString(next); // and what it goes on with of those let go before
     }
     void noteOff(NoteRef note) noexcept override {
         held_.drop(note);

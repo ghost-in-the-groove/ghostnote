@@ -80,14 +80,16 @@ public:
 
     /// Whether it has the sound of the finger dragging the string of `note`
     /// from the fret before to `key`, `up` the neck or down it; for a note
-    /// with slideOut, the whole slide off `key` that way. Off the audio
+    /// with slideOut, the whole slide off `key` that way, and for one with
+    /// slideIn, the noise of the finger alone as it passes `key`. Off the audio
     /// thread, which may be running the sound.
     [[nodiscard]] virtual bool drags(NoteStrike note, int key, bool up) const noexcept = 0;
 
     /// Drags the finger that holds `note` to the fret `cents` above its key, on
     /// its way along the string or at its end, at `note`'s velocity: only of a
     /// sound that drags() there. The legato() of a slide's own note then finds
-    /// it there. With slideOut it leaves the note for good, that way.
+    /// it there. With slideOut it leaves the note for good, that way. With
+    /// slideIn the note sounds on, and only the finger on that fret is heard.
     virtual void drag(NoteStrike note, double cents) noexcept = 0;
 
     /// Whether it has a hammer-on (`up`) or a pull-off of its own to `key` on

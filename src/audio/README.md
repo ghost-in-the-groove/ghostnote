@@ -234,7 +234,8 @@ Five targets with different rules:
   A strike keeps an identity from its attack to its release (`NoteStrike::id`,
   ADR-0486), and what follows it names it by a `NoteRef`, so one key on two
   strings is two notes. A bank makes each sound inside one of two adapters:
-  `soundByString()`, where striking a string ends what that string was playing,
+  `soundByString()`, where striking a string ends what that string was playing
+  and, within 50 ms, what it still sounds of the notes let go before,
   or `soundByKey()`, for sounds that know a note by its key alone (SoundFonts,
   pianos, percussion). Whoever holds notes holds them in a `NoteTable`.
   A track whose program changes during the song (ADR-0208) plays a set of
@@ -274,7 +275,9 @@ Five targets with different rules:
   key, velocity (`NoteStrike::written` when it has one),
   controllers, keyswitch and round robin (in turn, shuffled on a percussion
   track, or at random with `lorand`/`hirand` from a generator of each sound's own,
-  the same sequence every time), the amplitude envelope, loops (wrapped in O(1) with `std::fmod`
+  the same sequence every time), the amplitude envelope, whose release can slow down on
+  its way (`ampeg_release_tail`, % of the level it starts at, and `ampeg_release_tail_time`,
+  seconds to -80 dB from there), loops (wrapped in O(1) with `std::fmod`
   and bounded playback step),
   release samples and exclusive groups, 64 voices per track, each note glided
   on its own. While only the position and the level of a voice move, as in most
@@ -305,7 +308,11 @@ Five targets with different rules:
   sample past its lead-in, so that the note comes on time, and uses the
   destination key for release. A slide in can use `SlideIn`, or be a whole
   sample of `SlideInUp` (from below) or `SlideInDown`, whose pitch stays as
-  recorded, in a picked note of 0.16 s or more; a slide
+  recorded, in a note of 0.16 s or more struck by the pick, or by a finger where
+  their regions name its strokes; a `DragUp` or `DragDown` region with `drag_follow`
+  starts as loud as the string is by then (ADR-0473), and where these have the finger's
+  noise alone on every fret of the way (`trigger=release`), the note that rings slides
+  by itself under it, whether the next is struck again or not; a slide
   off can add one `SlideOut` sample during the glide, or be a whole sample of
   `SlideOutUp` or `SlideOutDown`, which starts as loud as the note is and goes
   on to its own end; and artificial, tapped

@@ -196,7 +196,7 @@ TEST_CASE("SFZ: envelope, loop, round robin, triggers, groups and keyswitches", 
     const SfzProgram program = parse(R"(
 <control> set_cc70=20 set_cc1=127
 <region> sample=a.wav ampeg_delay=0.1 ampeg_attack=0.01 ampeg_hold=0.2 ampeg_decay=1.5
-  ampeg_sustain=40 ampeg_release=0.3 loop_mode=loop_continuous loop_start=100 loop_end=900
+  ampeg_sustain=40 ampeg_release=0.3 ampeg_release_tail=4 ampeg_release_tail_time=0.7 drag_follow=12 loop_mode=loop_continuous loop_start=100 loop_end=900
   offset=10 end=1000 seq_length=3 seq_position=2 group=1 off_by=2 off_mode=normal
   sw_lokey=24 sw_hikey=26 sw_last=25 sw_default=24 amp_veltrack=50 amp_velcurve_64=0.3
   amp_keytrack=-1.5 amp_keycenter=50 pitch_keytrack=0 lorand=0.25 hirand=0.5
@@ -215,6 +215,9 @@ TEST_CASE("SFZ: envelope, loop, round robin, triggers, groups and keyswitches", 
     CHECK_THAT(a.ampegDecay, WithinAbs(1.5, 1e-12));
     CHECK_THAT(a.ampegSustain, WithinAbs(40.0, 1e-12));
     CHECK_THAT(a.ampegRelease, WithinAbs(0.3, 1e-12));
+    CHECK_THAT(a.releaseTail, WithinAbs(4.0, 1e-12));
+    CHECK_THAT(a.releaseTailTime, WithinAbs(0.7, 1e-12));
+    CHECK_THAT(a.dragFollow, WithinAbs(12.0, 1e-12));
     CHECK(a.loopMode == SfzLoopMode::Continuous);
     CHECK(a.loopModeSet);
     CHECK(a.loopStart == 100);
@@ -775,6 +778,7 @@ TEST_CASE("SFZ: numeric opcodes are clamped and non-finite or overflowing values
         "<region> sample=a.wav transpose=100000 tune=999999 pitch_keytrack=999999 volume=999 "
         "amplitude=999999 amp_veltrack=999 amp_keytrack=999 ampeg_delay=999 ampeg_attack=999 "
         "ampeg_hold=999 ampeg_decay=999 ampeg_sustain=999 ampeg_release=999 rt_decay=-500 "
+        "ampeg_release_tail=999 ampeg_release_tail_time=-3 drag_follow=999 "
         "tune_oncc1=999999\n"
         "<region> sample=b.wav transpose=-100000 tune=-999999 pitch_keytrack=-999999 volume=-999 "
         "amplitude=-50 amp_veltrack=-999 amp_keytrack=-999 ampeg_attack=-5 rt_decay=99999\n"
@@ -797,6 +801,9 @@ TEST_CASE("SFZ: numeric opcodes are clamped and non-finite or overflowing values
     CHECK(hi.ampegDecay == 100.0);
     CHECK(hi.ampegSustain == 100.0);
     CHECK(hi.ampegRelease == 100.0);
+    CHECK(hi.releaseTail == 100.0);
+    CHECK(hi.releaseTailTime == 0.0);
+    CHECK(hi.dragFollow == 144.0);
     CHECK(hi.rtDecay == 0.0);
     REQUIRE(hi.ccModulations.size() == 1);
     CHECK(hi.ccModulations[0].depth == 12700.0);

@@ -198,6 +198,16 @@ request, tests first, on generated samples.
    not programs to open where they lie.
 10. **After 1.0: controllers that move during a note** (section 8).
 
+Since 2026-12-30 three opcodes are Ghostnote's own: `ampeg_release_tail=P` and
+`ampeg_release_tail_time=S`. A finger takes a string some 30 dB at once and the rest
+slowly, which one release cannot say. The note falls at the pace of `ampeg_release` to P %
+of the level it was let go at, and from there as one that takes S seconds to -80 dB. SFZ
+would need a numbered envelope (`egN_`) for each region, which is not played yet; other
+players pass over both and release at the one pace. The third is `drag_follow=F`, on the
+sounds of a finger that drags to the next fret: each starts as loud as its string is by
+then, and at the least F dB under its own level. A finger strikes nothing as it slides, and
+with a level of its own every fret was a small stroke.
+
 `<effect>` headers and the `effectN` sends stay not played: a track's effects
 are Ghostnote's own chain (section 5).
 

@@ -8,6 +8,7 @@
 #include "string_gestures.hpp"
 #include "track_engine.hpp"
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
 #include <array>
@@ -161,6 +162,143 @@ TEST_CASE("SFZ: directional joins bridge the attack on just the selected string"
         CHECK(std::abs(play(16) - 0.151f) < 0.002f);
         CHECK(std::abs(play(20) - 0.151f) < 0.002f);
     }
+}
+
+TEST_CASE("SFZ: a stroke ends what its string still sounds of the notes let go", "[audio][sfz]") {
+    auto program =
+        audio::parseSfz("<control> label_cc20=StringNumber\n"
+                        "<global> sw_lokey=24 sw_hikey=31 sw_default=24 ampeg_release=10\n"
+                        "<region> sample=flat sw_last=24 sw_label=Sustain\n"
+                        "<region> sample=flat sw_last=28 sw_label=HammerOn\n",
+                        [](std::string_view) -> std::expected<std::string, std::string> {
+                            return std::unexpected(std::string("no includes"));
+                        });
+    REQUIRE(program);
+    const audio::MonoRecording flat{.frames = std::vector<float>(96000, 1.0f), .rate = 48000};
+    const auto strike = [](int string, int id, int staff = 0) {
+        return audio::NoteStrike(69, 100, audio::Touch::Normal, string, audio::Attack::Auto, staff,
+                                 static_cast<std::uint16_t>(id));
+    };
+    // How much of a note let go on the first string is heard 60 ms after `next`,
+    // against what was heard of it before.
+    const auto left = [&](const audio::NoteStrike& next, bool hammered, bool finger = false) {
+        auto own = *program;
+        if (finger) {
+            own.regions.push_back(own.regions.front());
+            own.regions.back().trigger = audio::SfzTrigger::Release;
+        }
+        const auto bank = audio::SfzBank::fromSamples(own, {{"flat", flat}}, "one string");
+        REQUIRE(bank);
+        const core::Instrument guitar{.kind = core::InstrumentKind::Fretted, .midiProgram = 27};
+        const auto sound = (*bank)->sound(guitar, 48000);
+        const auto alone = (*bank)->sound(guitar, 48000);
+        const auto play = [](audio::TrackSound& played, int ms) {
+            std::vector<float> out(static_cast<std::size_t>(ms) * 48);
+            played.render(out);
+            return out.back();
+        };
+        const auto first = strike(1, 7);
+        sound->noteOn(first);
+        play(*sound, 50);
+        if (hammered) {
+            sound->legato(first, 200);
+            play(*sound, 50);
+        }
+        sound->noteOff(first);
+        const float before = play(*sound, 20);
+        sound->noteOn(next);
+        alone->noteOn(next);
+        return (play(*sound, 60) - play(*alone, 60)) / before;
+    };
+    for (const bool hammered : {false, true}) {
+        CAPTURE(hammered);
+        CHECK(std::abs(left(strike(1, 8), hammered)) < 0.001f);
+        CHECK(left(strike(2, 8), hammered) > 0.9f);    // another string
+        CHECK(left(strike(1, 8, 1), hammered) > 0.9f); // ...or that one of another staff
+        CHECK(left(strike(0, 8), hammered) > 0.9f);    // no string is known
+    }
+    // The sound of the finger that left the string is not the string's.
+    CHECK(left(strike(1, 8), false, true) > 0.4f);
+    CHECK(left(strike(1, 8), false, true) < 0.6f);
+}
+
+TEST_CASE("SFZ: a release falls fast and then slowly", "[audio][sfz]") {
+    // 80 dB in 0.1 s until 20 dB are gone, a quarter of that time, and then 80 dB in a second.
+    const auto bank = audio::SfzBank::fromSamples(
+        *audio::parseSfz("<control> label_cc20=StringNumber\n"
+                         "<region> sample=flat ampeg_attack=0.1 ampeg_release=0.1 "
+                         "ampeg_release_tail=10 ampeg_release_tail_time=1\n",
+                         [](std::string_view) -> std::expected<std::string, std::string> {
+                             return std::unexpected(std::string("no includes"));
+                         }),
+        {{"flat", {.frames = std::vector<float>(192000, 1.0f), .rate = 48000}}}, "two paces");
+    REQUIRE(bank);
+    const core::Instrument guitar{.kind = core::InstrumentKind::Fretted, .midiProgram = 27};
+    const auto dbAfter = [](audio::TrackSound& sound, int ms, std::size_t block) {
+        std::vector<float> out(static_cast<std::size_t>(ms) * 48);
+        for (std::size_t i = 0; i < out.size(); i += block) {
+            sound.render(std::span(out).subspan(i, std::min(block, out.size() - i)));
+        }
+        return 20.0 * std::log10(std::max(static_cast<double>(std::abs(out.back())), 1e-9));
+    };
+    for (const std::size_t block : {std::size_t{1}, std::size_t{480}}) {
+        const auto sound = (*bank)->sound(guitar, 48000);
+        const audio::NoteStrike note(60, 127, audio::Touch::Normal, 1, audio::Attack::Auto, 0, 1);
+        sound->noteOn(note);
+        const double full = dbAfter(*sound, 200, block);
+        sound->noteOff(note);
+        CHECK_THAT(dbAfter(*sound, 15, block) - full, Catch::Matchers::WithinAbs(-12.0, 0.1));
+        CHECK_THAT(dbAfter(*sound, 110, block) - full, Catch::Matchers::WithinAbs(-28.0, 0.1));
+        CHECK_THAT(dbAfter(*sound, 200, block) - full, Catch::Matchers::WithinAbs(-44.0, 0.1));
+        // A stroke ends the tail too.
+        sound->noteOn({72, 1, audio::Touch::Normal, 1, audio::Attack::Auto, 0, 2});
+        CHECK(dbAfter(*sound, 60, block) - full < -83.0); // the new one's own force
+        // One let go as it starts keeps the tail it had time for.
+        const auto brief = (*bank)->sound(guitar, 48000);
+        brief->noteOn(note);
+        const double part = dbAfter(*brief, 50, block);
+        brief->noteOff(note);
+        CHECK_THAT(dbAfter(*brief, 125, block) - part, Catch::Matchers::WithinAbs(-28.0, 0.1));
+    }
+}
+
+TEST_CASE("SFZ: a string cut dry falls faster than one left with care, and rubs less",
+          "[audio][sfz]") {
+    const auto levels = [](std::string_view tail, int leaves) {
+        const auto bank = audio::SfzBank::fromSamples(
+            *audio::parseSfz(std::format("<region> sample=flat ampeg_release=0.2 {}\n"
+                                         "<region> sample=flat trigger=release amplitude=0.1\n",
+                                         tail),
+                             [](std::string_view) -> std::expected<std::string, std::string> {
+                                 return std::unexpected(std::string("no includes"));
+                             }),
+            {{"flat", {.frames = std::vector<float>(96000, 1.0f), .rate = 48000}}}, "ends");
+        REQUIRE(bank);
+        const core::Instrument guitar{.kind = core::InstrumentKind::Fretted, .midiProgram = 27};
+        const auto sound = (*bank)->sound(guitar, 48000);
+        audio::NoteStrike note(60, 127, audio::Touch::Normal, 1, audio::Attack::Auto, 0, 1);
+        sound->noteOn(note);
+        std::vector<float> held(4800);
+        sound->render(held);
+        std::vector<float> out(48000);
+        note.leaves = static_cast<std::uint8_t>(leaves);
+        sound->noteOff(note);
+        sound->render(out);
+        return std::array{out[48 * 40], out[48 * 150], out.back()};
+    };
+    constexpr std::string_view kTail = "ampeg_release_tail=5 ampeg_release_tail_time=1";
+    const auto careful = levels(kTail, 1);
+    const auto plain = levels(kTail, 0);
+    const auto dry = levels(kTail, 15);
+    CHECK(levels(kTail, 8) == plain);
+    for (const std::size_t i : {std::size_t{0}, std::size_t{1}, std::size_t{2}}) {
+        CAPTURE(i);
+        CHECK(careful[i] > 1.3f * plain[i]);
+        CHECK(dry[i] < plain[i] / 1.3f);
+    }
+    // One whose end was recorded is always let go as it was.
+    CHECK(levels("", 1) == levels("", 0));
+    CHECK(levels("", 15) == levels("", 0));
 }
 
 TEST_CASE("Fretted playback sizes slides to the stroke without moving the arrival",
@@ -451,8 +589,9 @@ TEST_CASE("SFZ: rubs keep the song's times, its log, its seeks and its ends", "[
 // A string whose slides drag the finger: a pluck at full level, the first
 // frame of each fret's drag at a twentieth of it a fret, and half of it for a
 // slide with none. The open string and fret 12 have no drag.
-std::shared_ptr<const audio::SfzBank> draggedBank(std::string_view more = {}) {
-    std::string text = "<control> label_cc20=StringNumber\n"
+std::shared_ptr<const audio::SfzBank> draggedBank(std::string_view more = {},
+                                                  std::string_view control = {}) {
+    std::string text = std::format("<control> label_cc20=StringNumber {}\n", control) +
                        "<global> sw_lokey=17 sw_hikey=31 sw_default=24 amp_veltrack=0 "
                        "ampeg_release=0.001\n"
                        "<group> locc20=1 hicc20=1 group=1 off_by=1 off_mode=fast\n"
@@ -568,6 +707,43 @@ TEST_CASE("SFZ: a slide drags the finger over every fret on its way", "[audio][s
             CHECK(near(heard.at(1400), then));
         }
     }
+    // With `drag_follow` the string goes on as loud as it was, whatever level each fret has...
+    const auto follows = [](int dB) {
+        std::string text = "<control> label_cc20=StringNumber\n"
+                           "<global> sw_lokey=17 sw_hikey=31 sw_default=24 locc20=1 hicc20=1 "
+                           "group=1 off_by=1 off_mode=fast\n"
+                           "<region> sample=flat volume=-20 sw_last=24 sw_label=Sustain\n";
+        for (int fret = 1; fret < 12; ++fret) {
+            text += std::format("<region> sample=flat key={} amplitude={} sw_last=17 "
+                                "sw_label=DragDown drag_follow={}\n",
+                                64 + fret, 5 * fret, dB);
+        }
+        auto program =
+            audio::parseSfz(text, [](std::string_view) -> std::expected<std::string, std::string> {
+                return std::unexpected(std::string("no includes"));
+            });
+        REQUIRE(program);
+        const audio::MonoRecording flat{.frames = std::vector<float>(160000, 1.0f), .rate = 32000};
+        const auto bank =
+            audio::SfzBank::fromSamples(*std::move(program), {{"flat", flat}}, "follows");
+        REQUIRE(bank);
+        auto heard = levels(slideSong(10, 6, core::SlideOut::Legato), *bank);
+        const float full = heard.at(200);
+        REQUIRE(full > 0.0f);
+        for (float& level : heard) {
+            level /= full;
+        }
+        return heard;
+    };
+    const auto kept = follows(40);
+    for (std::size_t at = 200; at < 1400; ++at) {
+        CAPTURE(at);
+        CHECK(near(kept.at(at), 1.0f));
+    }
+    // ...but no softer than its own level less that: here 13 dB over what it was at fret 9, and
+    // then as loud as that one.
+    CHECK(near(follows(0).at(1400), 4.5f));
+
     // Started at the note it goes to, the slide's own sample plays it.
     const auto song = slideSong(10, 6, core::SlideOut::Legato);
     const float full = levels(song, bank).at(200);
@@ -602,6 +778,74 @@ TEST_CASE("SFZ: a slide to a note picked again drags to its fret before the rub"
     CHECK(near(470, 0.25f + (1.0f - 24.0f / 40.0f) + 0.1f)); // both fall under the rub
     CHECK(near(496, 0.1f));
     CHECK(near(503, 1.0f));
+}
+
+TEST_CASE("SFZ: a note slides by itself to the next, under the finger's own noise",
+          "[audio][sfz]") {
+    // The noise of the finger on each fret but 11, 6 dB a second fainter as the note rings.
+    std::string noises = "<group> locc20=1 hicc20=1 trigger=release rt_decay=6\n";
+    for (const auto* const label : {"17 sw_label=DragDown", "18 sw_label=DragUp"}) {
+        for (int fret = 1; fret < 11; ++fret) {
+            noises += std::format("<region> sample=flat end=319 key={} amplitude={} sw_last={}\n",
+                                  64 + fret, 2 * fret, label);
+        }
+    }
+    const auto bank = draggedBank(noises);
+    using Told = std::vector<std::tuple<std::int64_t, int, bool>>; // when, to where, the finger
+    const auto told = [&](const core::Song& song) {
+        const audio::Sequence sequence(song);
+        auto events = audio::detail::eventsByTrack(sequence, 1, 1000);
+        const auto sound = bank->sound(song.track(0).instrument(), 1000);
+        audio::detail::dragSlides(song, sequence, 0, events.front(), *sound, 1000);
+        Told out;
+        for (const auto& event : events.front()) {
+            if (event.kind == audio::EventKind::Pitch) {
+                out.emplace_back(event.frame, event.cents, event.note.slideIn);
+            }
+        }
+        return out;
+    };
+    constexpr auto kShift = core::SlideOut::Shift;
+    // 45 ms on each fret, the last one too; the finger is heard 12 ms before it.
+    CHECK(told(slideSong(9, 7, kShift)) ==
+          Told{{398, -100, true}, {406, -100, false}, {443, -200, true}, {451, -200, false}});
+    CHECK(told(slideSong(5, 6, kShift)) == Told{{443, 100, true}, {451, 100, false}});
+    // In no more than half of the note: seven frets in 250 ms.
+    const auto quick = told(slideSong(9, 2, kShift));
+    REQUIRE(quick.size() == 14);
+    CHECK(std::get<0>(quick.front()) == 238);
+    // To one that is not picked again it is on the last fret just as that one's time comes.
+    constexpr auto kLegato = core::SlideOut::Legato;
+    CHECK(told(slideSong(9, 7, kLegato)) ==
+          Told{{439, -100, true}, {447, -100, false}, {484, -200, true}, {492, -200, false}});
+    // Over a fret without its noise it drags as ever.
+    CHECK(told(slideSong(10, 11, kShift)) == Told{{460, 100, false}});
+    CHECK(told(slideSong(10, 11, kLegato)) == Told{{460, 100, false}});
+
+    // The string goes on at its level, and the finger is on it for its 10 ms alone.
+    const auto heard = levels(slideSong(9, 7, kShift), bank);
+    const float full = heard.at(200);
+    REQUIRE(full > 0.0f);
+    const auto near = [&](std::size_t at, double wanted) {
+        return std::abs(static_cast<double>(heard.at(at) / full) - wanted) < 0.004;
+    };
+    CHECK(near(396, 1.0));
+    CHECK(near(402, 1.0 + (0.16 * std::pow(10.0, -6.0 * 0.398 / 20.0))));
+    CHECK(near(430, 1.0));
+    CHECK(near(447, 1.0 + (0.14 * std::pow(10.0, -6.0 * 0.443 / 20.0))));
+    CHECK(near(490, 1.0));
+    CHECK(near(700, 1.0));
+
+    // Not picked again, the same string goes on past the slide, with nothing struck on it.
+    const auto tied = levels(slideSong(9, 7, kLegato), bank);
+    const auto same = [&](std::size_t at, double wanted) {
+        return std::abs((tied.at(at) / full) - wanted) < 0.004;
+    };
+    CHECK(same(437, 1.0));
+    CHECK(same(488, 1.0 + (0.14 * std::pow(10.0, -6.0 * 0.484 / 20.0))));
+    CHECK(same(498, 1.0));
+    CHECK(same(502, 1.0));
+    CHECK(same(700, 1.0));
 }
 
 TEST_CASE("Fretted playback drags only where the library has every fret of the way",
@@ -945,6 +1189,14 @@ TEST_CASE("SFZ: a library with the whole slide into a note plays it unmoved", "[
         }));
         CHECK(near(levels(song, bank).at(50) / plain, 1.0f));
     }
+
+    // Where the library has the finger's own, it plays that.
+    const auto fingers =
+        draggedBank("<region> sample=flat amplitude=20 hicc22=2 sw_last=19 sw_label=SlideInUp\n"
+                    "<region> sample=flat amplitude=40 locc22=3 sw_last=19 sw_label=SlideInUp\n",
+                    "label_cc22=Stroke");
+    CHECK(near(levels(plucked, fingers).at(200) / plain, 0.4f));
+    CHECK(near(levels(slid(5, core::SlideIn::FromBelow), fingers).at(200) / plain, 0.2f));
 
     // Struck again in the middle, it is not slid into again.
     audio::detail::HeldNotes held;

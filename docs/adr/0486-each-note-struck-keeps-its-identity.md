@@ -41,7 +41,9 @@ and that number.**
   songs without a unison, and the notes sounds by key hold. A string is one of
   its staff's (`NoteStrike::staff`). Several sounds that share a track, such as
   its programs', tell each other whose string was taken
-  (`TrackSound::takeString()`).
+  (`TrackSound::takeString()`). Since 2026-12-30 it also ends, within 50 ms, what the
+  string goes on with of the notes let go before: a library may let a string die for
+  0.3 s and more. The noises of the finger that left it (`trigger=release`) stay.
 - **Sounds by key.** `soundByKey()` is the one adapter that turns a track's
   notes back into keys, by the rule the sequence had: together is one note, struck
   again is let go and struck, and the last to end lets it go. SoundFonts, SFZ

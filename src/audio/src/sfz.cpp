@@ -48,6 +48,9 @@ constexpr SfzRange kAmpVelcurveGainRange{0.0, 1.0, 0.0};
 constexpr SfzRange kLoRandRange{0.0, 1.0, 0.0};
 constexpr SfzRange kHiRandRange{0.0, 1.0, 1.0};
 constexpr SfzRange kRtDecayRange{0.0, 200.0, 0.0};
+constexpr SfzRange kReleaseTailRange{0.0, 100.0, 0.0};
+constexpr SfzRange kReleaseTailTimeRange{0.0, 100.0, 0.0};
+constexpr SfzRange kDragFollowRange{-1.0, 144.0, -1.0};
 constexpr SfzRange kAmpRandomRange{0.0, 24.0, 0.0};
 constexpr SfzRange kPitchRandomRange{0.0, 9600.0, 0.0};
 
@@ -916,6 +919,12 @@ private:
             setClampedReal(region.ampegSustain, sfzTargetRange(SfzTarget::AmpegSustain));
         } else if (name == "ampeg_release") {
             setClampedReal(region.ampegRelease, sfzTargetRange(SfzTarget::AmpegRelease));
+        } else if (name == "ampeg_release_tail") {
+            setClampedReal(region.releaseTail, kReleaseTailRange);
+        } else if (name == "ampeg_release_tail_time") {
+            setClampedReal(region.releaseTailTime, kReleaseTailTimeRange);
+        } else if (name == "drag_follow") {
+            setClampedReal(region.dragFollow, kDragFollowRange);
         } else if (name == "seq_length") {
             setClampedInt(region.seqLength, kSeqRange);
         } else if (name == "seq_position") {
@@ -1087,6 +1096,9 @@ void clampRegionBounds(SfzRegion& region) {
     region.ampegDecay = clampTargetValue(SfzTarget::AmpegDecay, region.ampegDecay);
     region.ampegSustain = clampTargetValue(SfzTarget::AmpegSustain, region.ampegSustain);
     region.ampegRelease = clampTargetValue(SfzTarget::AmpegRelease, region.ampegRelease);
+    region.releaseTail = clampSfzValue(region.releaseTail, kReleaseTailRange);
+    region.releaseTailTime = clampSfzValue(region.releaseTailTime, kReleaseTailTimeRange);
+    region.dragFollow = clampSfzValue(region.dragFollow, kDragFollowRange);
     region.seqLength = clampWholeToInt(region.seqLength, kSeqRange);
     region.seqPosition = clampWholeToInt(region.seqPosition, kSeqRange);
     region.loRand = clampSfzValue(region.loRand, kLoRandRange);

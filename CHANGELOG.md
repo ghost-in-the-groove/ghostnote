@@ -936,6 +936,14 @@ writes songs.
 - An SFZ instrument can have samples of its own for down strokes, up strokes and fingers:
   the score's are played, and where it writes none they go by turns. `amp_random`,
   `pitch_random` and `offset_random` are played, so two takes of a note differ.
+- A new note on a string of a sampled guitar or bass ends what the string still sounds of
+  the one before, also after a slide or a hammer-on, however slowly its library lets it go.
+- An SFZ instrument can let a note go in two paces, fast and then slowly, with
+  `ampeg_release_tail` and `ampeg_release_tail_time`, as a string does under the finger.
+- With `drag_follow`, an SFZ instrument's slide goes on as loud as its string is by then,
+  fret after fret. One with slides into a note recorded with the fingers plays them.
+- An SFZ instrument with the finger's own noise on each fret (`DragUp`, `DragDown` with
+  `trigger=release`) slides from note to note on the string that rings, without a break.
 - An SFZ instrument recorded in stereo is heard in stereo, as a drum kit's drums where
   they stand. One too large for the memory with both sides plays in the middle, as before.
 - An SFZ drum kit can play the drums: choose it in the Soundbank menu, in Settings or
@@ -957,6 +965,8 @@ writes songs.
   more, lines rise as they climb, a pick crosses the strings one by one, a pianist brings
   out the top note, a drummer's hands take turns and fills grow. No two notes come quite
   alike in time or force, and no two turns of a vibrato either, but a quick run is even.
+  The strings of a chord are let go one after another, some notes cut dry and others left
+  with care.
   Accents and ghost notes stay what they are, and the velocities and times you set do not
   move. Off at first.
 - Smart articulations, beside it, chooses what the score leaves open: a hi-hat struck on

@@ -122,6 +122,8 @@ then stays between -1.9 and +0.8 dB.
 | Vibrato | a push across the neck only raises the string [21]; on a classical guitar 2 to 31 cents each side along the string, and 3.6 to 5.4 cycles a second when fast [22]. Nobody has measured an electric in a way that can be used | see section 9 | measured, ours |
 | Bends | no measurement of how near they land | they set off and arrive gently, 1.5 cents flat with 3 of deviation, never over 6; on a string bent before it is struck, 4 of deviation, never over 8 | ours |
 | Repeated notes | students' tremolos vary by a quarter of the time between notes [23], which sounds it | 3 ms where they are slow, even where they are quick; the second of each two 3 softer | ours |
+| The strings of a chord are not left at once | | 8 ms from each to the next, with 30 % of deviation, never over a fifth of the note; from the bass up three times in four | ours |
+| No two stops alike | by our own measure the pace a finger stops a string at changes by 1.1 to 1.3 times from one time to the next, and the quicker, the less it rubs | from 1.6 times slower to 1.6 times faster, with 8 dB more or less rub; a note under half a second tends to the dry end, a longer one to the soft one | the spread measured, the rest ours |
 | Fretless bass | | off its pitch by 3 cents, as a bow | ours |
 
 ## 7. Keyboards

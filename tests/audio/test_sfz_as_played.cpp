@@ -222,7 +222,7 @@ std::vector<float> played(audio::Player& player, double seconds) {
 }
 
 // A guitar's string picked with a rub, dragged, slid into, slid off, brushed and
-// slurred, each recorded at two forces.
+// slurred, and the finger alone on its frets, each recorded at two forces.
 class StringFolder {
 public:
     explicit StringFolder(const char* name) : path(ghostnote::testing::temporaryPath(name)) {
@@ -236,7 +236,8 @@ public:
              {"24 sw_label=Sustain offset=2400", "18 sw_label=DragUp",
               "19 sw_label=SlideInUp offset=2400", "21 sw_label=SlideOutDown",
               "22 sw_label=StrumDown key=60 locc20=0", "28 sw_label=HammerOn",
-              "29 sw_label=PullOff", "30 sw_label=SlideUp"}) {
+              "29 sw_label=PullOff", "30 sw_label=SlideUp",
+              "18 sw_label=DragUp trigger=release rt_decay=6 end=1700 hikey=72"}) {
             for (const char* const force : {"lovel=1 hivel=90", "lovel=91 hivel=127"}) {
                 std::vector<float> frames(96000);
                 hertz += 37;
@@ -275,8 +276,9 @@ public:
 TEST_CASE("Samples as played: a guitar has those of what its hands do between notes",
           "[audio][player][sfz]") {
     const StringFolder folder("ghostnote-as-played-string");
-    constexpr std::size_t kWays = 8;
-    constexpr std::size_t kOpened = 2; // the plain one of every key, and the brush of its own
+    constexpr std::size_t kWays = 9;
+    // The plain one of every key, the brush of its own and the finger alone.
+    constexpr std::size_t kOpened = 3;
     core::Song song;
     song.addTrack(
         core::Track("Guitar", {.kind = core::InstrumentKind::Fretted, .midiProgram = 27},
@@ -294,6 +296,7 @@ TEST_CASE("Samples as played: a guitar has those of what its hands do between no
             {.duration = core::Duration(core::NoteValue::Quarter), .notes = {std::move(made)}});
         return beats.back();
     };
+    // Fret 9 has no noise of the finger: this one drags, and the last goes by itself.
     add(first, note(5)).notes[0].effects.slideOut = core::SlideOut::Shift;
     add(first, note(9));
     add(first, note(7)).notes[0].effects.slideIn = core::SlideIn::FromBelow;

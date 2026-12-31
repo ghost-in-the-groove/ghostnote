@@ -292,14 +292,20 @@ constexpr double kSilent = 1e-4;            // -80 dB: a release ends here
 constexpr double kFastOff = 0.006;          // seconds a voice silenced by its group takes
 constexpr double kChoke = 0.05;             // ...and a cymbal a hand stops
 constexpr double kFaderMoves = 0.01;        // seconds for what rings to follow a fader
+constexpr double kStringTaken = 0.05;       // ...and a note let go, once its string is struck
 constexpr double kHatMoves = 0.03;          // ...and one opening of a hi-hat to become another
 constexpr double kHatBlow = 0.03;           // seconds of a hat's sample that are the stick's
 constexpr double kHatHeard = 0.02;          // ...and over which its level is taken
-constexpr double kRubFall = 0.040;          // seconds a note takes to end under the next one's rub
-constexpr double kBrushed = 0.016;          // seconds a brush touches the strings before its note
-constexpr double kLeadIn = 0.005;           // the least of a joined take that is not heard
-constexpr double kMatched = 0.025;          // seconds of a note a whole slide off it is matched to
-constexpr double kSlideOff = 0.35;          // seconds a note takes to end as the finger slides off
+// How far a hand goes from the end a sound has, cutting it dry or, the other way, with care: how
+// much faster the string falls, by doublings, and how much softer its tail and its rub are.
+constexpr double kDryFall = 0.7;
+constexpr double kDryTail = 6.0;   // dB
+constexpr double kDryRub = 8.0;    // dB
+constexpr double kRubFall = 0.040; // seconds a note takes to end under the next one's rub
+constexpr double kBrushed = 0.016; // seconds a brush touches the strings before its note
+constexpr double kLeadIn = 0.005;  // the least of a joined take that is not heard
+constexpr double kMatched = 0.025; // seconds of a note a whole slide off it is matched to
+constexpr double kSlideOff = 0.35; // seconds a note takes to end as the finger slides off
 constexpr double kMinRelease = 0.001;
 constexpr double kMinPlaybackStep = 1.0 / 65536.0;
 constexpr double kMaxPlaybackStep = 65536.0;
@@ -443,6 +449,9 @@ struct Voice {
     double falling = 1.0;  ///< what is left of it under the next note's rub or drag...
     double fallStep = 0.0; ///< ...which takes this much of it each frame
     bool slidOff = false;  ///< it falls as the finger slides off it: with the square
+    std::int8_t string =
+        0; ///< the one it was let go on, which its next stroke takes; 0 for none...
+    std::uint8_t staff = 0; ///< ...and the staff of that string
     // The envelope.
     double level = 0.0;
     std::int64_t stageLeft = 0;
@@ -452,6 +461,9 @@ struct Voice {
     double decayCoefficient = 0.0;
     double sustain = 1.0;
     double releaseCoefficient = 0.0;
+    double tail = 0.0; ///< the level from which the release goes on by `tailCoefficient`, once let
+                       ///< go; before, the share of the level it has then
+    double tailCoefficient = 0.0;
     float fade = 1.0f;     ///< the power it has of its own as one sound takes over from another
     float fadeStep = 0.0f; ///< ...and what it gains each frame, below 0 as it leaves
     // Its gain as a fader of its microphones moves it (ADR-0515).
@@ -792,6 +804,7 @@ public:
         // What its string was playing ends here: its release, still to come,
         // starts nothing.
         notes_.takeString(note, frame_ + lead_, [this](NoteRef ended) { fall(ended); });
+        takeString(note);
         noteOn(note);
         lead_ = 0;
     }
@@ -806,16 +819,29 @@ public:
         if (!core::isMidi(key)) {
             return;
         }
+        const auto* const entry = notes_.find(note);
+        const double dry = note.leaves != 0 ? (note.leaves - 8) / 7.0 : 0.0;
+        bool dies = false; // the string itself, not cut under a recorded end
         for (Voice& voice : voices_) {
             if (voice.stage != Stage::Off && follows(voice, note)) {
                 voice.held = false;
+                if (voice.tail > 0.0 && voice.stage != Stage::Release && dry != 0.0) {
+                    const double faster = std::exp2(kDryFall * dry);
+                    voice.releaseCoefficient = std::pow(voice.releaseCoefficient, faster);
+                    voice.tailCoefficient = std::pow(voice.tailCoefficient, faster);
+                    voice.tail *= decibels(-kDryTail * dry);
+                    dies = true;
+                }
                 // A drum rings on, whatever its note lasts.
                 if (!voice.oneShot && (!drums_ || voice.loops)) {
                     release(voice);
                 }
+                if (fretted_ && entry != nullptr) {
+                    voice.string = entry->note.string;
+                    voice.staff = entry->note.staff;
+                }
             }
         }
-        const auto* const entry = notes_.find(note);
         if (entry == nullptr) {
             return;
         }
@@ -825,13 +851,22 @@ public:
         const int lastKey = entry->value.lastKey;
         const Played played = entry->value.played.pedalUp();
         notes_.drop(note);
-        for (const std::uint32_t r : data_->offKey[static_cast<std::size_t>(lastKey)]) {
-            const SfzRegion& region = data_->program.regions[r];
-            if (matches(r, region, velocity, played)) {
-                const double decay = decibels(-region.rtDecay * held);
-                if (std::isfinite(decay) && decay > 0.0) {
-                    start(r, note, lastKey, velocity, played, decay, false);
-                }
+        startReleases(note, lastKey, velocity, played, held, dies ? kDryRub * dry : 0.0);
+    }
+
+    // A string sounds one note: what it goes on with of those let go before, however
+    // long their release, ends under the stroke. The sounds of the finger that left them
+    // (trigger=release) are not of the string and stay.
+    void takeString(NoteStrike next) noexcept override {
+        if (next.string <= 0) {
+            return;
+        }
+        for (Voice& voice : voices_) {
+            if (voice.stage == Stage::Release && voice.string == next.string &&
+                voice.staff == next.staff) {
+                voice.releaseCoefficient =
+                    std::min(voice.releaseCoefficient, coefficient(kSilent, kStringTaken * rate_));
+                voice.tail = 0.0;
             }
         }
     }
@@ -1057,7 +1092,7 @@ public:
         if (note.slideOut) {
             return takes(up ? data_->slideOutUp : data_->slideOutDown, note, key);
         }
-        return takes(up ? data_->dragUp : data_->dragDown, note, key);
+        return takes(up ? data_->dragUp : data_->dragDown, note, key, note.slideIn);
     }
 
     [[nodiscard]] bool joins(NoteStrike note, int key, bool up) const noexcept override {
@@ -1076,6 +1111,19 @@ public:
         }
         auto* const entry = notes_.find(note);
         const int target = note.key + static_cast<int>(std::lround(cents / 100.0));
+        if (note.slideIn) {
+            // Its string goes on: this is the finger alone, the fainter the longer it has rung.
+            if (entry != nullptr && core::isMidi(target) && target != entry->value.lastKey) {
+                const Played played =
+                    joinedBy(target > entry->value.lastKey ? data_->dragUp : data_->dragDown,
+                             entry->value.played);
+                entry->value.lastKey = target;
+                entry->value.dragged = true;
+                startReleases(note, target, entry->value.velocity, played,
+                              static_cast<double>(frame_ - entry->frame) / rate_);
+            }
+            return;
+        }
         if (entry != nullptr && core::isMidi(target) && target != entry->value.lastKey) {
             entry->value.played.layer = note.written;
             const Played played =
@@ -1085,7 +1133,9 @@ public:
             const std::size_t count =
                 played.keyswitch < 0 ? 0
                                      : joinedRegions(target, note.velocity, played, false, regions);
-            if (count > 0) {
+            if (count > 0 && data_->program.regions[regions.front()].dragFollow >= 0.0) {
+                dragOn(note, target, played, std::span(regions).first(count));
+            } else if (count > 0) {
                 // Whole and at full level from its first frame, which rings on
                 // with the note left, over the end of that note's own sound.
                 fall(note);
@@ -1095,6 +1145,8 @@ public:
                         voice->offset = 100.0 * (target - note.key);
                     }
                 }
+            }
+            if (count > 0) {
                 entry->value.velocity = note.velocity;
                 entry->value.lastKey = target;
                 entry->value.dragged = true;
@@ -1253,8 +1305,7 @@ private:
         for (Voice& voice : voices_) {
             if (voice.stage != Stage::Off && core::drumSound(voice.key).piece == piece) {
                 voice.held = false;
-                voice.releaseCoefficient = coefficient(kSilent, kChoke * rate_);
-                release(voice);
+                endIn(voice, kChoke);
             }
         }
     }
@@ -1274,19 +1325,34 @@ private:
                 .sustained = picked.sustained};
     }
 
-    // Whether keyswitch `selector` has a take of `key` on the string of `note`, struck so.
-    [[nodiscard]] bool takes(int selector, const NoteStrike& note, int key) const noexcept {
+    // Whether keyswitch `selector` has a take of `key` on the string of `note`, struck so,
+    // or with `released` a release region.
+    [[nodiscard]] bool takes(int selector, const NoteStrike& note, int key,
+                             bool released = false) const noexcept {
         if (!fretted_ || selector < 0 || !core::isMidi(key)) {
             return false;
         }
         Played played = joinedBy(
             selector, onString(note, playing(note.touch, libraryTechnique(note), selector)));
         played.layer = note.written;
-        return std::ranges::any_of(
-            data_->onKey[static_cast<std::size_t>(key)], [&](std::uint32_t r) {
-                const SfzRegion& region = data_->program.regions[r];
-                return region.swLast == selector && isFor(region, note.velocity, played);
-            });
+        // A whole slide into a note is of the pick's stroke, but where its regions name the
+        // fingers'.
+        const Attack stroke = pickStroke(note.attack.type());
+        const bool plucked = note.slideIn && !released && stroke >= Attack::Finger;
+        if (plucked) {
+            played.strokeController = static_cast<std::int8_t>(data_->strokeController);
+            played.stroke = static_cast<std::int8_t>(stroke);
+        }
+        const auto fingers = [&](const SfzCcRange& range) {
+            return range.cc == data_->strokeController &&
+                   range.lo >= static_cast<int>(Attack::Finger);
+        };
+        const auto& regions = released ? data_->offKey : data_->onKey;
+        return std::ranges::any_of(regions[static_cast<std::size_t>(key)], [&](std::uint32_t r) {
+            const SfzRegion& region = data_->program.regions[r];
+            return region.swLast == selector && isFor(region, note.velocity, played) &&
+                   (!plucked || std::ranges::any_of(region.ccRanges, fingers));
+        });
     }
 
     // The library's whole slide off `note` takes its place, as loud as it is
@@ -1305,24 +1371,7 @@ private:
         if (count == 0) {
             return;
         }
-        double power = 0.0;
-        double loudest = 0.0;
-        Voice left; // the loudest of the note's
-        for (Voice& voice : voices_) {
-            if (voice.stage != Stage::Off && follows(voice, note)) {
-                if (voice.joinPhase < 1.0) {
-                    voice.gain *= joinGain(voice);
-                }
-                const double own = powerOf(voice);
-                power += own;
-                if (own > loudest) {
-                    loudest = own;
-                    left = voice;
-                }
-                voice.held = false;
-                beginJoin(voice, true, true);
-            }
-        }
+        const auto [left, power] = giveWay(note);
         for (const std::uint32_t r : std::span(regions).first(count)) {
             // Its region's volume, which brings a sample stored louder back to its
             // level, is no part of how loud it opens.
@@ -1339,6 +1388,59 @@ private:
             }
         }
         entry->value.played = played;
+    }
+
+    // The next sample of a slide goes on with what the string of `note` sounds, as loud as
+    // it is by then: the finger strikes nothing. One that has all but died is no softer than
+    // the sample's own level less its `drag_follow`.
+    void dragOn(const NoteStrike& note, int target, const Played& played,
+                std::span<const std::uint32_t> regions) noexcept {
+        const int from = notes_.find(note)->value.lastKey;
+        const auto [left, power] = giveWay(note);
+        for (const std::uint32_t r : regions) {
+            Voice* const voice = start(r, note, target, note.velocity, played, 1.0, true, true);
+            if (voice == nullptr) {
+                continue;
+            }
+            voice->offset = 100.0 * (target - note.key);
+            const auto first = static_cast<std::size_t>(voice->position);
+            const auto last = static_cast<std::size_t>(
+                std::min(voice->end, voice->position + (kMatched * rate_ * voice->step)));
+            const double opening = meanSquare(voice->left, voice->right, first, last - first);
+            if (opening > 0.0) {
+                const double least = static_cast<double>(voice->gain) *
+                                     decibels(-data_->program.regions[r].dragFollow);
+                voice->gain = static_cast<float>(std::max(std::sqrt(power / opening), least));
+            }
+            if (power > 0.0) {
+                voice->position += inStep(left, *voice, keyFrequency(from));
+                beginJoin(*voice, false, true);
+            }
+        }
+    }
+
+    // What `note` sounds gives way to what its string goes on with: the loudest of its voices
+    // as it is now, and the power of them all.
+    std::pair<Voice, double> giveWay(NoteRef note) noexcept {
+        double power = 0.0;
+        double loudest = 0.0;
+        Voice left;
+        for (Voice& voice : voices_) {
+            if (voice.stage != Stage::Off && follows(voice, note)) {
+                if (voice.joinPhase < 1.0) {
+                    voice.gain *= joinGain(voice);
+                }
+                const double own = powerOf(voice);
+                power += own;
+                if (own > loudest) {
+                    loudest = own;
+                    left = voice;
+                }
+                voice.held = false;
+                beginJoin(voice, true, true);
+            }
+        }
+        return {left, power};
     }
 
     // How far into its first period, `hz` long, `next` has to start for its
@@ -1381,7 +1483,7 @@ private:
         const auto count = std::min(last, static_cast<std::size_t>(kMatched * rate_ * voice.step));
         const double gain = static_cast<double>(voice.gain) * voice.level * voice.damp *
                             (voice.slidOff ? voice.falling * voice.falling : voice.falling);
-        return meanSquare(voice.left, last - count, count) * gain * gain;
+        return meanSquare(voice.left, voice.right, last - count, count) * gain * gain;
     }
 
     // The mean square of the first 25 ms of `sample`, 0 for none.
@@ -1390,15 +1492,18 @@ private:
             return 0.0;
         }
         const auto count = static_cast<std::size_t>(kMatched * clampSampleRate(sample->rate));
-        return meanSquare(sample->left.frames(), 0, std::min(count, sample->left.size()));
+        return meanSquare(sample->left.frames(), sample->right.frames(), 0,
+                          std::min(count, sample->left.size()));
     }
 
-    [[nodiscard]] static double meanSquare(const Frames& frames, std::size_t from,
-                                           std::size_t count) noexcept {
+    // Of both sides together, for a sample that has them.
+    [[nodiscard]] static double meanSquare(const Frames& left, const Frames& right,
+                                           std::size_t from, std::size_t count) noexcept {
         double sum = 0.0;
         for (std::size_t i = from; i < from + count; ++i) {
-            const auto frame = static_cast<double>(frames[i]);
-            sum += frame * frame;
+            const auto one = static_cast<double>(left[i]);
+            const double other = right.none() ? one : static_cast<double>(right[i]);
+            sum += ((one * one) + (other * other)) / 2.0;
         }
         return count == 0 ? 0.0 : sum / static_cast<double>(count);
     }
@@ -1576,6 +1681,21 @@ private:
         return struck;
     }
 
+    // Starts the release regions of `key` for `note`, played this way, each as much
+    // fainter as its rt_decay says after the `held` seconds the note has sounded.
+    void startReleases(NoteRef note, int key, int velocity, const Played& played, double held,
+                       double softer = 0.0) noexcept {
+        for (const std::uint32_t r : data_->offKey[static_cast<std::size_t>(key)]) {
+            const SfzRegion& region = data_->program.regions[r];
+            if (matches(r, region, velocity, played)) {
+                const double decay = decibels(-region.rtDecay * held - softer);
+                if (std::isfinite(decay) && decay > 0.0) {
+                    start(r, note, key, velocity, played, decay, false);
+                }
+            }
+        }
+    }
+
     // The regions a note joined on `target` plays, played this way: every
     // one but the release regions, or only the legato ones. Takes the
     // regions' turns in their round robins.
@@ -1612,8 +1732,7 @@ private:
                     bridge = true;
                     continue;
                 }
-                voice.releaseCoefficient = coefficient(kSilent, kFastOff * rate_);
-                voice.stage = Stage::Release;
+                endIn(voice, kFastOff);
             }
         }
         const double offset = 100.0 * (target - note.key);
@@ -1802,8 +1921,7 @@ private:
                         continue;
                     }
                     if (other.offFast) {
-                        other.releaseCoefficient = coefficient(kSilent, kFastOff * rate_);
-                        other.stage = Stage::Release;
+                        endIn(other, kFastOff);
                     } else {
                         release(other);
                     }
@@ -2010,6 +2128,10 @@ private:
         voice.decayFrames = framesOf(decay);
         voice.decayCoefficient = coefficient(1e-3, static_cast<double>(voice.decayFrames));
         voice.releaseCoefficient = coefficient(kSilent, std::max(releaseTime, kMinRelease) * rate_);
+        if (region.releaseTailTime > 0.0) {
+            voice.tail = region.releaseTail / 100.0;
+            voice.tailCoefficient = coefficient(kSilent, region.releaseTailTime * rate_);
+        }
         if (lead_ > 0) {
             // From the first frame of its rub, or as far into it as the time
             // left asks. Its hold counts from the note, and a take with no rub
@@ -2069,9 +2191,17 @@ private:
     }
 
     static void release(Voice& voice) noexcept {
-        if (voice.stage != Stage::Off) {
+        if (voice.stage != Stage::Off && voice.stage != Stage::Release) {
             voice.stage = Stage::Release;
+            voice.tail *= voice.level;
         }
+    }
+
+    // Ends a voice in `seconds`, whatever its release is.
+    void endIn(Voice& voice, double seconds) const noexcept {
+        voice.releaseCoefficient = coefficient(kSilent, seconds * rate_);
+        voice.tail = 0.0;
+        voice.stage = Stage::Release;
     }
 
     // The envelope's level for the next frame.
@@ -2115,6 +2245,10 @@ private:
             if (voice.level < kSilent) {
                 voice.stage = Stage::Off;
                 return 0.0;
+            }
+            if (voice.level < voice.tail) {
+                voice.releaseCoefficient = voice.tailCoefficient;
+                voice.tail = 0.0;
             }
             return voice.level;
         }
@@ -2278,7 +2412,7 @@ private:
                 l1 = nearer(l0, rest, factor);
                 l2 = nearer(l1, rest, factor);
                 l3 = nearer(l2, rest, factor);
-                if (voice.stage == Stage::Release && l3 < kSilent) {
+                if (voice.stage == Stage::Release && l3 < std::max(kSilent, voice.tail)) {
                     break;
                 }
             }

@@ -583,7 +583,9 @@ void LayeredSound::noteOff(NoteRef note) noexcept {
     held_.drop(note);
     for (const Member& m : members_) {
         if (const int struck = note.key + m.shift; m.awake && validKey(struck)) {
-            m.sound->noteOff({struck, note.id});
+            NoteRef own = note;
+            own.key = struck;
+            m.sound->noteOff(own);
         }
     }
 }

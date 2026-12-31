@@ -80,6 +80,14 @@ inline std::vector<std::int64_t> dragStarts(int frets, int velocity, std::int64_
     return starts;
 }
 
+// How the note that rings slides by itself, where the library has the noise of
+// the finger: `kFret` on each fret, the last one too before a note struck again.
+struct Passing {
+    static constexpr double kFret = 0.045;
+    static constexpr double kStep = 0.008;  // from one fret to the next
+    static constexpr double kHeard = 0.012; // the finger, before it is on the fret
+};
+
 // The written note `note` plays.
 inline core::SoundingNote writtenAs(const PlayedNote& note) {
     return {.track = note.track,
@@ -93,8 +101,9 @@ inline core::SoundingNote writtenAs(const PlayedNote& note) {
 
 // Plays the shift and legato slides of track `t` as the finger dragging along
 // the string where `sound` has it: a Pitch event with slideJoin at each fret,
-// in place of the glide. Not from a note bent or moved by the bar, whose
-// pitch is not its fret's.
+// in place of the glide. Where `sound` has the finger passing each, its own
+// string goes there fret by fret. Not from a note bent or moved by the bar,
+// whose pitch is not its fret's.
 inline void dragSlides(const core::Song& song, const Sequence& sequence, std::size_t t,
                        std::vector<FrameEvent>& events, const TrackSound& sound, double rate) {
     // The longest a slide's glide is (core::pitchLine()).
@@ -171,9 +180,55 @@ inline void dragSlides(const core::Song& song, const Sequence& sequence, std::si
         }
         const int step = to > from ? 1 : -1;
         const int frets = std::abs(to - from);
-        const std::vector<std::int64_t> starts =
-            dragStarts(frets, event.note.velocity, left.frame, event.frame,
-                       struckAgain ? sound.leadOf(event.note) : 0, rate);
+        const auto replace = [&](std::int64_t first) {
+            for (std::size_t at = start.event + 1; at < i; ++at) {
+                gone[at] = gone[at] != 0 ||
+                           (events[at].kind == EventKind::Pitch && isOf(events[at], left.note) &&
+                            events[at].frame >= std::min(first, event.frame - glide - 1));
+            }
+        };
+        NoteStrike rings = left.note;
+        rings.slideIn = false;
+        rings.slideJoin = false;
+        NoteStrike passing = rings;
+        passing.slideIn = true;
+        passing.slideOut = false;
+        passing.slideJoin = true;
+        const std::int64_t arrival = event.frame - (struckAgain ? sound.leadOf(event.note) : 0);
+        bool passes = arrival > left.frame;
+        for (int k = 1; passes && k <= frets; ++k) {
+            passes = sound.drags(passing, from + (step * k), step > 0);
+        }
+        if (passes) {
+            // In no more than half of the note.
+            const double fret =
+                std::min(Passing::kFret, static_cast<double>(arrival - left.frame) / rate / 2.0 /
+                                             static_cast<double>(frets));
+            const double moving = std::min(Passing::kStep, fret);
+            const auto before = [&](double seconds) {
+                return std::max(arrival - std::llround(seconds * rate), left.frame);
+            };
+            for (int k = 1; k <= frets; ++k) {
+                // On the last one a fret before its stroke, or just as its time comes.
+                const double at = (fret * (frets - k)) + (struckAgain ? fret : moving / 2.0);
+                const auto cents =
+                    static_cast<std::int16_t>(100 * (from + (step * k) - left.note.key));
+                dragged.push_back({.frame = before(at + Passing::kHeard),
+                                   .cents = cents,
+                                   .note = passing,
+                                   .kind = EventKind::Pitch});
+                dragged.push_back({.frame = before(at + (moving / 2.0)),
+                                   .glide = static_cast<float>(moving),
+                                   .cents = cents,
+                                   .note = rings,
+                                   .kind = EventKind::Pitch});
+            }
+            replace(before((fret * (frets - 1)) + (struckAgain ? fret : moving / 2.0) +
+                           Passing::kHeard));
+            continue;
+        }
+        const std::vector<std::int64_t> starts = dragStarts(
+            frets, event.note.velocity, left.frame, event.frame, event.frame - arrival, rate);
         const auto keyAt = [&](std::size_t k) {
             return to - (step * static_cast<int>(starts.size() - 1 - k));
         };
@@ -185,7 +240,7 @@ inline void dragSlides(const core::Song& song, const Sequence& sequence, std::si
         drag.slideJoin = true;
         bool whole = !starts.empty();
         for (std::size_t k = 0; whole && k < starts.size(); ++k) {
-            whole = sound.drags(left.note, keyAt(k), step > 0);
+            whole = sound.drags(rings, keyAt(k), step > 0);
         }
         if (!whole) {
             continue;
@@ -196,11 +251,7 @@ inline void dragSlides(const core::Song& song, const Sequence& sequence, std::si
                                .note = drag,
                                .kind = EventKind::Pitch});
         }
-        for (std::size_t at = start.event + 1; at < i; ++at) {
-            gone[at] = gone[at] != 0 ||
-                       (events[at].kind == EventKind::Pitch && isOf(events[at], left.note) &&
-                        events[at].frame >= std::min(starts.front(), event.frame - glide - 1));
-        }
+        replace(starts.front());
     }
     if (dragged.empty()) {
         return;
@@ -574,10 +625,8 @@ inline void joinStrokes(const core::Song& song, const Sequence& sequence,
             if (slide != slidesIn[t].end() && event.kind == EventKind::NoteOn &&
                 now.played.key == now.written.key) {
                 const SlideIn& in = slide->second;
-                // The library's own stroke for it is the pick's.
                 const bool picked = event.note.attack.type() <= Attack::Up;
-                const bool own =
-                    picked && sounds[t]->joins(event.note, event.note.key, in.step > 0);
+                const bool own = sounds[t]->joins(event.note, event.note.key, in.step > 0);
                 const bool whole = own && in.stopped && in.length >= SlideIn::kWhole;
                 const int frets = slideInFrets(*sounds[t], event.note, in);
                 const auto at = [&](double seconds) {

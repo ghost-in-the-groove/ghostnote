@@ -44,7 +44,10 @@ sound effects have nobody to play them, and their tracks show no switch.
 - **Force.** The metre, the shape of the line, the way the pick goes, the hands of a
   drummer, and what strays around all of it. Under mf all of it is less, in proportion.
 - **Ends.** A hand leaves a string or a key before it plays it again, a tongue and a
-  bow stop between notes, and a slur does not.
+  bow stop between notes, and a slur does not. The strings of a chord are left one after
+  another, as a palm rolls over them. A string is cut dry or left with care
+  (`NoteStrike::leaves`), a short note more often dry: a sampled string that dies by itself
+  (`ampeg_release_tail`) then falls faster or slower, with less or more rub.
 - **Pitch.** `core::pitchLine()` takes how the hand strays (`PitchTouch`): no cycle of
   a vibrato is like the one before, a string pushed across the neck only goes up, a
   bend misses by a few cents, and bows, voices and winds are never quite on a key.

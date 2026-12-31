@@ -99,10 +99,17 @@ struct SfzRegion {
     double ampegDecay = 0.0;     ///< seconds
     double ampegSustain = 100.0; ///< percent
     double ampegRelease = 0.001; ///< seconds
-    int seqLength = 1;           ///< round robin: the region plays one note in seqLength...
-    int seqPosition = 1;         ///< ...the seqPosition-th
-    double loRand = 0.0;         ///< random round robin: the region plays when a note's
-    double hiRand = 1.0;         ///< ...random number in [0, 1) falls in [loRand, hiRand)
+    /// `ampeg_release_tail`: where the release slows down, in percent of the level the note was
+    /// let go at, and the seconds it would take from full to -80 dB from there; 0 for one pace.
+    double releaseTail = 0.0;
+    double releaseTailTime = 0.0;
+    /// `drag_follow`: a finger's drag comes in as loud as its string is by then, or this many dB
+    /// under its own level at the least; under 0 it keeps its own.
+    double dragFollow = -1.0;
+    int seqLength = 1;   ///< round robin: the region plays one note in seqLength...
+    int seqPosition = 1; ///< ...the seqPosition-th
+    double loRand = 0.0; ///< random round robin: the region plays when a note's
+    double hiRand = 1.0; ///< ...random number in [0, 1) falls in [loRand, hiRand)
     SfzTrigger trigger = SfzTrigger::Attack;
     std::vector<SfzCcRange> ccRanges;
     int swLoKey = -1;       ///< keyswitch range: keys that only switch...

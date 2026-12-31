@@ -47,6 +47,15 @@ struct KitKey {
     friend bool operator==(const KitKey&, const KitKey&) = default;
 };
 
+/// A group of microphones a sampled kit was recorded with, as the kit presents it (ADR-0515).
+struct KitMicrophone {
+    int controller = 0; ///< the one that turns it up
+    int level = 0;      ///< where the kit has it, 0 to 127
+    double full = 1.0;  ///< its gain with that controller at 127
+    std::string name{}; ///< "Overheads"
+    friend bool operator==(const KitMicrophone&, const KitMicrophone&) = default;
+};
+
 /// Which sound plays an instrument, and why: all that a bank says of it.
 struct SoundChoice {
     /// The sound's name: the timbre's for the built-in synthesizer ("guitar"),
@@ -65,6 +74,8 @@ struct SoundChoice {
     /// The keys a sampled kit has, for a percussion track; empty for any other
     /// sound. Of the bank that gives them: valid while it is.
     std::span<const KitKey> kit{};
+    /// Its groups of microphones, by controller, under the same terms.
+    std::span<const KitMicrophone> microphones{};
     /// Its library's samples that could not be read.
     std::size_t missingSamples = 0;
     /// Whether a sample may still have to be read as a song plays it

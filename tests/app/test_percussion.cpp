@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "percussion_editor.hpp"
 #include <QCoreApplication>
+#include <QLocale>
 #include <QObject>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -92,6 +93,41 @@ TEST_CASE("Percussion: the kit is told again only when its strokes are others",
     score.setCaretTrack(1);
     CHECK(kits == before + 1);
 }
+namespace {
+// The one under `root` on screen, where the delegates of a Repeater are.
+const QQuickItem* named(const QQuickItem* root, const QString& name) {
+    for (const QQuickItem* child : root->childItems()) {
+        if (child->objectName() == name) {
+            return child;
+        }
+        if (const QQuickItem* found = named(child, name)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+} // namespace
+TEST_CASE("Percussion: a microphone moves by itself and goes back", "[app][percussion]") {
+    ScoreDocument score;
+    score.newSong(QStringLiteral("drum-kit"));
+    PercussionEditor editor;
+    editor.setDocument(&score);
+    int told = 0;
+    QObject::connect(&editor, &PercussionEditor::microphonesChanged, &editor, [&told] { ++told; });
+    CHECK(editor.microphones().isEmpty());
+    editor.mixMicrophone(25, 126);
+    CHECK(editor.microphones() == QVariantMap{{QStringLiteral("25"), 126}});
+    editor.mixMicrophone(25, 126);
+    editor.mixMicrophone(25, 128);
+    CHECK(told == 1);
+    editor.mixMicrophone(25, -1); // as the kit has it
+    CHECK(editor.microphones().isEmpty());
+    score.undo();
+    CHECK(editor.microphones() == QVariantMap{{QStringLiteral("25"), 126}});
+    score.addTrack(QStringLiteral("drum-kit"));
+    score.setCaretTrack(1);
+    CHECK(editor.microphones().isEmpty()); // each track has its own
+}
 TEST_CASE("Percussion: the four pages load from a single document and kit", "[app][percussion]") {
     ScoreDocument score;
     score.newSong(QStringLiteral("drum-kit"));
@@ -122,6 +158,12 @@ TEST_CASE("Percussion: the four pages load from a single document and kit", "[ap
     REQUIRE(item);
     item->setParentItem(window.contentItem());
     window.show();
+    REQUIRE(item->setProperty(
+        "microphones",
+        QVariantList{QVariantMap{{QStringLiteral("controller"), 25},
+                                 {QStringLiteral("level"), 40},
+                                 {QStringLiteral("full"), 3.175},
+                                 {QStringLiteral("name"), QStringLiteral("Room")}}}));
     for (int page = 0; page < 4; ++page) {
         REQUIRE(item->setProperty("chosen", page));
         QCoreApplication::processEvents();
@@ -134,6 +176,21 @@ TEST_CASE("Percussion: the four pages load from a single document and kit", "[ap
             }
             REQUIRE(pads != nullptr);
             CHECK(pads->property("count").toInt() >= 16);
+        }
+        if (page == 3) {
+            // The room at the kit's own level, 0 dB, and as the song moves it.
+            const QQuickItem* level = named(item, QStringLiteral("microphoneLevel"));
+            REQUIRE(level != nullptr);
+            const QLocale locale;
+            CHECK(level->property("text").toString() ==
+                  locale.toString(0.0, 'f', 1) + QStringLiteral(" dB"));
+            auto* editor = item->property("editor").value<PercussionEditor*>();
+            REQUIRE(editor != nullptr);
+            editor->mixMicrophone(25, 80);
+            CHECK(level->property("text").toString() ==
+                  QLatin1Char('+') + locale.toString(6.0, 'f', 1) + QStringLiteral(" dB"));
+            editor->mixMicrophone(25, 0);
+            CHECK(level->property("text").toString() == QStringLiteral("\u2212\u221e dB"));
         }
     }
     score.typeDigit(0);

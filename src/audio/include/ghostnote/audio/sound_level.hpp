@@ -25,7 +25,7 @@ inline constexpr double kDrivenLift = 3.0;
 /// a short phrase at mf in the register it plays, with a chord for those that play them, or a beat
 /// for a drum kit. A short sound, which the loudness reads low, is raised only as far as its peak
 /// allows, and a silent one is left as it is. A kit is measured without the levels the track gives
-/// its drums, which stay as set. choose() answers as `bank` does.
+/// its drums and its microphones, which stay as set. choose() answers as `bank` does.
 [[nodiscard]] std::shared_ptr<const SoundBank> levelledBank(std::shared_ptr<const SoundBank> bank);
 
 } // namespace ghostnote::audio

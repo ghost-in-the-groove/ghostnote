@@ -4,6 +4,7 @@
 
 #include <ghostnote/audio/note_table.hpp>
 #include <ghostnote/audio/synth.hpp>
+#include <ghostnote/core/percussion.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -125,6 +126,12 @@ public:
     /// left that for later (SoundChoice::asPlayed), and waits for them.
     virtual void goLive() noexcept = 0;
 
+    /// The groups of microphones of a sampled kit are now as loud as `levels`
+    /// says, and those it leaves out as the kit has them (ADR-0515). Told by the
+    /// control thread, also while the audio thread plays the sound: what rings
+    /// follows, without a click. Most sounds have none.
+    virtual void setMicrophones(std::span<const core::DrumMicrophone> levels) noexcept = 0;
+
     /// Adds the next `out.size()` mono frames to `out`.
     virtual void render(std::span<float> out) noexcept = 0;
 
@@ -168,6 +175,7 @@ public:
     void changeProgram(int program) noexcept override;
     void position(std::int64_t frame) noexcept override;
     void goLive() noexcept override {}
+    void setMicrophones(std::span<const core::DrumMicrophone> levels) noexcept override;
     [[nodiscard]] bool stereo() const noexcept override;
     void renderStereo(std::span<float> left, std::span<float> right) noexcept override;
 };
@@ -198,6 +206,7 @@ public:
     void reset() noexcept override;
     void setLevel(float gain) noexcept override;
     void goLive() noexcept override;
+    void setMicrophones(std::span<const core::DrumMicrophone> levels) noexcept override;
     [[nodiscard]] std::size_t activeVoices() const noexcept override;
 
 protected:
@@ -247,6 +256,7 @@ public:
     void reset() noexcept override;
     void setLevel(float gain) noexcept override;
     void goLive() noexcept override;
+    void setMicrophones(std::span<const core::DrumMicrophone> levels) noexcept override;
     void render(std::span<float> out) noexcept override;
     [[nodiscard]] bool stereo() const noexcept override { return stereo_; }
     void renderStereo(std::span<float> left, std::span<float> right) noexcept override;

@@ -1012,6 +1012,17 @@ private:
             out_.endObject();
         }
         out_.endArray();
+        if (!kit.microphones.empty()) {
+            out_.key("microphones");
+            out_.beginArray();
+            for (const auto& microphone : kit.microphones) {
+                out_.beginObject();
+                integer("controller", microphone.controller);
+                integer("level", microphone.level);
+                out_.endObject();
+            }
+            out_.endArray();
+        }
         out_.endObject();
     }
     void track(const Track& value) {
@@ -2034,6 +2045,21 @@ private:
                                  .pan = static_cast<int>(integer(item, "pan", -100, 100)),
                                  .mute = flag(item, "mute"),
                                  .solo = flag(item, "solo")};
+            });
+        }
+        if (auto* microphones = optionalArray(object, "microphones")) {
+            forEach(microphones, [&](std::size_t, yyjson_val* item) {
+                if (!yyjson_is_obj(item)) {
+                    fail("expected a kit's microphones");
+                }
+                const core::DrumMicrophone read{
+                    .controller = static_cast<int>(integer(item, "controller", 0, 127)),
+                    .level = static_cast<int>(integer(item, "level", 0, 127))};
+                if (!kit.microphones.empty() &&
+                    kit.microphones.back().controller >= read.controller) {
+                    fail("a kit's microphones out of order");
+                }
+                kit.microphones.push_back(read);
             });
         }
         return kit;

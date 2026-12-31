@@ -324,6 +324,7 @@ qt_add_qml_module(ghostnote_app_qml
     qml/StrokeButton.qml
     qml/DrumTarget.qml
     qml/PercussionKit.qml
+    qml/PercussionMicrophones.qml
     qml/PercussionMixer.qml
     qml/PercussionMap.qml
     qml/PercussionPads.qml

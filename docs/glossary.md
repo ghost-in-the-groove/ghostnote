@@ -132,6 +132,7 @@ base speaks one vocabulary. American terms follow MusicXML.
 | redoble cerrado | buzz roll | `BeatEffects::buzzRoll` | A roll whose strokes are not counted, "z" (ADR-0478) |
 | mano (baqueta) | sticking | `Sticking` | The hand a drum stroke is written for, R or L (ADR-0478) |
 | abertura del charles | hi-hat opening | `HatPedal`, `hatPedalOf()`, `setHatPedal()` | Where the pedal of a hi-hat is as a stick strikes it, as MIDI's controller 4: 0 open, 127 shut. It says the stroke the score writes (ADR-0508), and where the pedal goes while the hat rings (ADR-0511) |
+| micros de la batería | kit microphones | `DrumMicrophone`, `KitMicrophone` | A group of microphones a sampled kit was recorded with, close, over it or in the room, and how loud the track has it (ADR-0515) |
 | trémolo de púa | tremolo picking | `BeatEffects::tremoloPicking` | The note struck again and again at that note value (ADR-0025) |
 | nota muerta | dead note | `deadNote` | |
 | nota fantasma | ghost note | `ghost`, `Role::Parenthesis` | Played very softly; its fret number and notehead between parentheses (ADR-0099) |

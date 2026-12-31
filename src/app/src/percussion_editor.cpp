@@ -127,6 +127,10 @@ namespace {
     QT_TRANSLATE_NOOP("ghostnote::app::PercussionEditor", "Auxiliary"),
     QT_TRANSLATE_NOOP("ghostnote::app::PercussionEditor", "Other"),
     QT_TRANSLATE_NOOP("ghostnote::app::PercussionEditor", "Unmapped"),
+    // The microphones a sampled kit names (ADR-0515).
+    QT_TRANSLATE_NOOP("ghostnote::app::PercussionEditor", "Close microphones"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PercussionEditor", "Overheads"),
+    QT_TRANSLATE_NOOP("ghostnote::app::PercussionEditor", "Room"),
 };
 QString groupName(core::DrumGroup group) {
     return drumSoundName(core::drumGroupName(group));
@@ -206,6 +210,16 @@ void PercussionEditor::refresh() {
         listKit();
     }
     listGroups(*usage, kit);
+    QVariantMap microphones;
+    if (kit != nullptr) {
+        for (const core::DrumMicrophone& microphone : kit->microphones) {
+            microphones.insert(QString::number(microphone.controller), microphone.level);
+        }
+    }
+    if (microphones != microphones_) {
+        microphones_ = std::move(microphones);
+        emit microphonesChanged();
+    }
     if (moved) {
         emit kitChanged();
     }
@@ -509,6 +523,16 @@ void PercussionEditor::mix(int group, int volume, int pan, bool muted, bool solo
     if (auto edit = core::mixDrums(*document_->editedSong(), document_->caret().track,
                                    static_cast<core::DrumGroup>(group),
                                    {.volume = volume, .pan = pan, .mute = muted, .solo = solo})) {
+        document_->executeEdit(std::move(edit));
+    }
+}
+void PercussionEditor::mixMicrophone(int controller, int level) {
+    if (!track() || !core::isMidi(controller) || level < -1 || level > 127) {
+        return;
+    }
+    if (auto edit =
+            core::mixMicrophone(*document_->editedSong(), document_->caret().track, controller,
+                                level < 0 ? std::nullopt : std::optional(level))) {
         document_->executeEdit(std::move(edit));
     }
 }

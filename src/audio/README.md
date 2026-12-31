@@ -274,7 +274,9 @@ Five targets with different rules:
   release samples and exclusive groups, 64 voices per track, each note glided
   on its own. While only the position and the level of a voice move, as in most
   of a note, its frames are made four at a time (`steady()`), bit for bit those
-  made one by one.
+  made one by one. The groups of microphones a kit names (`KitMicrophone`) are
+  as loud as the track has them, and what rings follows a fader
+  (`TrackSound::setMicrophones()`, ADR-0515).
   An `SfzBank` plays every track it is asked for; `sound_bank_chain.hpp`
   (`stackSoundBanks()`, `openSoundBankChain()`) puts instruments over a base
   bank, each for every pitched track or only the guitars, the basses or the

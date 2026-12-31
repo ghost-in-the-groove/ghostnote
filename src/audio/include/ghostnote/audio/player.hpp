@@ -235,14 +235,21 @@ public:
     /// (ADR-0024): 1 as at first, 0 silent. Safe from any thread, heard at once.
     void setClickGain(double gain) noexcept;
 
-    /// Takes every track's mix (ADR-0020) from `song`, the song last loaded
-    /// with its mix since changed, without loading it again: the audio thread
-    /// moves to the new levels over its next block. Does nothing when `song`
-    /// does not have the loaded song's number of tracks.
+    /// Takes every track's mix (ADR-0020), and the levels it gives the
+    /// microphones of its kit (ADR-0515), from `song`, the song last loaded with
+    /// them since changed, without loading it again: the audio thread moves to
+    /// the new levels over its next block. Does nothing when `song` does not
+    /// have the loaded song's number of tracks.
     void updateMix(const core::Song& song) noexcept;
     /// The same from the tracks' mixes alone, in track order: what a mixer
     /// passes while a fader moves, without copying the song for every step.
     void updateMix(std::span<const core::TrackMix> mixes) noexcept;
+
+    /// Control thread: the sampled kit of track `track` of the song last loaded
+    /// plays its microphones at `levels` from its next block on (ADR-0515): what a
+    /// mixer passes while a fader moves.
+    void updateMicrophones(std::size_t track,
+                           std::span<const core::DrumMicrophone> levels) noexcept;
 
     /// Takes the values and bypass flags of every effect of `song`, the song
     /// last loaded with its effects or sends since changed, and its tracks'

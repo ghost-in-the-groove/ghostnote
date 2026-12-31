@@ -11,7 +11,7 @@ namespace ghostnote::core {
 namespace {
 class ChangeKit final : public Command {
 public:
-    ChangeKit(std::size_t track, DrumKit kit) : track_(track) {
+    ChangeKit(std::size_t track, DrumKit kit, bool sound = true) : track_(track), sound_(sound) {
         if (kit != DrumKit{}) {
             held_ = SharedOptional<DrumKit>(std::move(kit));
         }
@@ -22,13 +22,14 @@ public:
         return "Change percussion mix";
     }
     [[nodiscard]] Changes changes() const noexcept override {
-        return {.notation = false, .sound = true};
+        return {.notation = false, .sound = sound_};
     }
     [[nodiscard]] std::size_t heldBytes() const noexcept override {
         if (!held_) {
             return 0;
         }
         std::size_t bytes = sizeof(DrumKit) + held_->sources.capacity() * sizeof(DrumSource);
+        bytes += held_->microphones.capacity() * sizeof(DrumMicrophone);
         for (const auto& item : held_->sources) {
             bytes += item.piece.capacity() + item.technique.capacity();
         }
@@ -37,6 +38,7 @@ public:
 
 private:
     std::size_t track_;
+    bool sound_;
     SharedOptional<DrumKit> held_{};
 };
 
@@ -61,6 +63,28 @@ std::unique_ptr<Command> mixDrums(const Song& song, std::size_t track, DrumGroup
     }
     old = level;
     return std::make_unique<ChangeKit>(track, std::move(kit));
+}
+std::unique_ptr<Command> mixMicrophone(const Song& song, std::size_t track, int controller,
+                                       std::optional<int> level) {
+    if (!isMidi(controller) || (level && !isMidi(*level))) {
+        throw std::invalid_argument("Invalid microphone level");
+    }
+    auto kit = kitOf(song, track);
+    auto& all = kit.microphones;
+    const auto at = std::ranges::lower_bound(all, controller, {}, &DrumMicrophone::controller);
+    const bool there = at != all.end() && at->controller == controller;
+    if (there == level.has_value() && (!there || at->level == *level)) {
+        return nullptr;
+    }
+    if (!level) {
+        all.erase(at);
+    } else if (there) {
+        at->level = *level;
+    } else {
+        all.insert(at, {.controller = controller, .level = *level});
+    }
+    // As a track's volume, playback takes it with no new sequence: what rings goes on.
+    return std::make_unique<ChangeKit>(track, std::move(kit), false);
 }
 std::unique_ptr<Command> setBrushes(const Song& song, std::size_t track, bool brushes) {
     auto kit = kitOf(song, track);

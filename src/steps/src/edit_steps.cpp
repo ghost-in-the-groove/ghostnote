@@ -2850,6 +2850,13 @@ void percussionStep(Document& doc, EditSession& session, const Step& step) {
         edit = assignDrumSource(doc.song(), track, step.index(2), step.number<int>(3));
     } else if (op == "brushes") {
         edit = setBrushes(doc.song(), track, flagAt(2));
+    } else if (op == "microphone") {
+        const int controller = step.number<int>(2);
+        const auto level = step.has(3) ? std::optional(step.number<int>(3)) : std::nullopt;
+        if (!isMidi(controller) || (level && !isMidi(*level))) {
+            throw StepSyntaxError("percussion: expected a controller and a level from 0 to 127");
+        }
+        edit = mixMicrophone(doc.song(), track, controller, level);
     } else {
         const auto index = step.index(2);
         if (index >= kDrumGroups) {
@@ -2865,7 +2872,8 @@ void percussionStep(Document& doc, EditSession& session, const Step& step) {
                              .mute = flagAt(5),
                              .solo = flagAt(6)});
         } else {
-            throw StepSyntaxError("percussion: expected hit, assign, brushes, mix or extract");
+            throw StepSyntaxError(
+                "percussion: expected hit, assign, brushes, microphone, mix or extract");
         }
     }
     if (edit) {
@@ -4250,7 +4258,7 @@ constexpr auto kSteps = std::to_array<StepDeclaration>({
      .section = Section::Caret,
      .forms = {"percussion hit <id>", "percussion extract <group>",
                "percussion mix <group> <volume> <pan> <mute> <solo>", "percussion brushes <0|1>",
-               "percussion assign <source> <id>"},
+               "percussion microphone <controller> [level]", "percussion assign <source> <id>"},
      .run = &percussionStep},
     {.verb = "drum", .section = Section::Caret, .forms = {"drum [key]"}, .run = &drumStep},
     {.verb = "effect",

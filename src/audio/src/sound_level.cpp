@@ -116,10 +116,11 @@ private:
 };
 
 double measuredGain(const SoundBank& bank, core::Instrument instrument, bool driven) {
-    // Without the levels the track gives its drums, by the kit it plays.
+    // Without the levels the track gives its drums and their microphones, by the kit it plays.
     if (instrument.kit) {
         core::DrumKit kit = *instrument.kit;
         kit.levels = {};
+        kit.microphones = {};
         instrument.kit = core::SharedOptional(std::move(kit));
     }
     const std::unique_ptr<TrackSound> sound = bank.make(instrument, kProbeRate, driven);

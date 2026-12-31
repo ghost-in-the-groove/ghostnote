@@ -2481,6 +2481,18 @@ void AudioController::useSoundBank() {
         drumKeys_ = std::move(keys);
         emit drumKeysChanged();
     }
+    QVariantList microphones;
+    for (const ghostnote::audio::KitMicrophone& microphone : drums.microphones) {
+        microphones.append(
+            QVariantMap{{QStringLiteral("controller"), microphone.controller},
+                        {QStringLiteral("level"), microphone.level},
+                        {QStringLiteral("full"), microphone.full},
+                        {QStringLiteral("name"), ghostnote::app::drumSoundName(microphone.name)}});
+    }
+    if (microphones != drumMicrophones_) {
+        drumMicrophones_ = std::move(microphones);
+        emit drumMicrophonesChanged();
+    }
     if (player_) {
         player_->setSoundBank(bank_);
         if (document_ && document_->song() && document_->sequence()) {
@@ -2500,6 +2512,22 @@ void AudioController::playTestTone(double frequencyHz, double seconds) {
         setPlaying(true);
         pollTimer_.start();
     }
+}
+
+void AudioController::previewMicrophone(int controller, int level) {
+    if (!player_ || !document_ || !document_->editedSong()) {
+        return;
+    }
+    const auto& song = *document_->editedSong();
+    const auto track = document_->caret().track;
+    if (track >= song.trackCount()) {
+        return;
+    }
+    const auto kept = ghostnote::core::drumMicrophones(song.track(track).instrument());
+    std::vector<ghostnote::core::DrumMicrophone> levels(kept.begin(), kept.end());
+    std::erase_if(levels, [&](const auto& other) { return other.controller == controller; });
+    levels.push_back({.controller = controller, .level = level});
+    player_->updateMicrophones(track, levels);
 }
 
 void AudioController::auditionDrum(int id, bool ofKit) {

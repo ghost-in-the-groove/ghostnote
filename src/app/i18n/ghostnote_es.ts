@@ -12223,6 +12223,25 @@
     </message>
 </context>
 <context>
+    <name>PercussionMicrophones</name>
+    <message>
+        <source>Volume of %1</source>
+        <translation>Volumen de %1</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Restablecer</translation>
+    </message>
+    <message>
+        <source>Reset %1</source>
+        <translation>Restablecer %1</translation>
+    </message>
+    <message>
+        <source>As loud as the kit has it</source>
+        <translation>Con el volumen que trae el kit</translation>
+    </message>
+</context>
+<context>
     <name>PercussionMixer</name>
     <message>
         <source>Add hits to mix the kit.</source>
@@ -27186,6 +27205,18 @@
         <translation>Sin asignar</translation>
     </message>
     <message>
+        <source>Close microphones</source>
+        <translation>Micros directos</translation>
+    </message>
+    <message>
+        <source>Overheads</source>
+        <translation>Micros aéreos</translation>
+    </message>
+    <message>
+        <source>Room</source>
+        <translation>Sala</translation>
+    </message>
+    <message>
         <source>Cannot separate grace notes from their main beat.</source>
         <translation>No se pueden separar las notas de adorno de su golpe principal.</translation>
     </message>
@@ -28848,6 +28879,10 @@
     <message>
         <source>Change recording tuning</source>
         <translation>Cambiar afinación de la grabación</translation>
+    </message>
+    <message>
+        <source>Change percussion mix</source>
+        <translation>Cambiar la mezcla de percusión</translation>
     </message>
     <message>
         <source>Change recording</source>

@@ -15,6 +15,9 @@ Item {
     property int tight: 0
     property real toolRoom: 10000
     signal audition(int midi)
+    /// The groups of microphones of the sampled kit that plays, and a fader of one moving.
+    property var microphones: []
+    signal microphoneMoved(int controller, int level)
     property int chosen: -1
     property int preset: 0
     property int design: 0
@@ -286,9 +289,19 @@ Item {
     }
     Component {
         id: mixer
-        PercussionMixer {
-            editor: kit
-            playing: root.playing
+        Item {
+            PercussionMicrophones {
+                id: volumes
+                width: parent.width
+                editor: kit
+                microphones: root.microphones
+                onMoved: (controller, level) => root.microphoneMoved(controller, level)
+            }
+            PercussionMixer {
+                anchors { fill: parent; topMargin: volumes.height }
+                editor: kit
+                playing: root.playing
+            }
         }
     }
 }

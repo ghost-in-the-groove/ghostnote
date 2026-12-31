@@ -1,23 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Sampled drum kits on the percussion tracks (ADR-0507): the key a stroke plays,
 // what a choke stops, and the levels of the track's own kit.
+#include <ghostnote/audio/player.hpp>
 #include <ghostnote/audio/sequence.hpp>
 #include <ghostnote/audio/sfz.hpp>
 #include <ghostnote/audio/sfz_bank.hpp>
 #include <ghostnote/audio/sound_bank.hpp>
 #include <ghostnote/audio/sound_bank_chain.hpp>
+#include <ghostnote/core/document.hpp>
 #include <ghostnote/core/instrument.hpp>
 #include <ghostnote/core/percussion.hpp>
+#include <ghostnote/core/percussion_edit.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -40,6 +45,13 @@ std::shared_ptr<const audio::SfzBank> kitOf(std::string_view text) {
     REQUIRE(bank);
     return *std::move(bank);
 }
+
+// A snare by two groups of microphones, the room off, and a kick with none.
+constexpr std::string_view kMicrophones =
+    "<control> label_cc23=Close microphones set_cc23=127 label_cc25=Room set_cc25=0\n"
+    "<region> sample=*sine key=38 amplitude_oncc23=40 loop_mode=one_shot\n"
+    "<region> sample=*sine key=38 amplitude_oncc25=80 loop_mode=one_shot\n"
+    "<region> sample=*sine key=36 amplitude=50\n";
 
 struct Sides {
     int left = 0;
@@ -165,6 +177,134 @@ TEST_CASE("SFZ kit: the track's levels and pans go by the stroke", "[audio][sfz]
     CHECK(heard(*sound) == Sides{.left = 0, .right = 80});
     CHECK(struck(*sound, 92) == 10);
     CHECK(struck(*sound, 91) == 0);
+}
+
+TEST_CASE("SFZ kit: the microphones are as loud as the track has them",
+          "[audio][sfz][percussion]") {
+    const auto kit = kitOf(kMicrophones);
+    const auto presented = kit->choose(kDrums).microphones;
+    CHECK(std::vector(presented.begin(), presented.end()) ==
+          std::vector<audio::KitMicrophone>{
+              {.controller = 23, .level = 127, .full = 0.4, .name = "Close microphones"},
+              {.controller = 25, .level = 0, .full = 0.8, .name = "Room"}});
+    CHECK(kit->choose({.kind = core::InstrumentKind::Fretted}).microphones.empty());
+
+    // As the kit has them, the room off: it takes no voice.
+    const auto sound = kit->sound(kDrums, kRate);
+    sound->noteOn({38, 127});
+    CHECK(sound->activeVoices() == 1);
+    CHECK(heard(*sound).left == 40);
+
+    // Turned up in the song, from the first stroke.
+    core::DrumKit set;
+    set.microphones = {{.controller = 25, .level = 127}};
+    const core::Instrument roomy{.kind = core::InstrumentKind::Percussion,
+                                 .kit = core::SharedOptional<core::DrumKit>(set)};
+    const auto both = kit->sound(roomy, kRate);
+    both->noteOn({38, 127});
+    CHECK(both->activeVoices() == 2);
+    CHECK(heard(*both).left == 120);
+
+    // What rings follows a fader within a hundredth of a second, in no step
+    // larger than the tone's own, and so does what is struck next.
+    const std::vector<core::DrumMicrophone> off{{.controller = 23, .level = 0},
+                                                {.controller = 25, .level = 127}};
+    both->setMicrophones(off);
+    std::vector<float> left(480, 0.0f);
+    std::vector<float> right(480, 0.0f);
+    both->renderStereo(left, right);
+    float jump = 0.0f;
+    for (std::size_t i = 1; i < left.size(); ++i) {
+        jump = std::max(jump, std::abs(left[i] - left[i - 1]));
+    }
+    CHECK(jump < 0.01f);
+    CHECK(heard(*both).left == 80);
+    both->reset();
+    CHECK(struck(*both, 38) == 80);
+
+    // Without them the kit has its own again; the drum without microphones
+    // never moved.
+    both->reset();
+    both->setMicrophones({});
+    CHECK(struck(*both, 38) == 40);
+    // One raised from nothing is in the very next stroke.
+    both->setMicrophones(set.microphones);
+    CHECK(struck(*both, 38) == 120);
+    both->reset();
+    CHECK(struck(*both, 36) == 50);
+}
+
+TEST_CASE("SFZ kit: a stroke with two volumes of the kit follows both",
+          "[audio][sfz][percussion]") {
+    const auto sound =
+        kitOf("<control> label_cc20=Snare set_cc20=127 label_cc25=Room set_cc25=127\n"
+              "<region> sample=*sine key=38 amplitude_oncc20=100 "
+              "amplitude_oncc25=80 loop_mode=one_shot\n")
+            ->sound(kDrums, kRate);
+    CHECK(struck(*sound, 38) == 80);
+    for (const auto& [snare, room, peak] : {std::array{64, 127, 40}, std::array{64, 64, 20},
+                                            std::array{127, 0, 0}, std::array{127, 127, 80}}) {
+        sound->setMicrophones(std::vector<core::DrumMicrophone>{{.controller = 20, .level = snare},
+                                                                {.controller = 25, .level = room}});
+        heard(*sound); // the glide
+        CHECK(std::abs(heard(*sound).left - peak) <= 1);
+    }
+}
+
+TEST_CASE("SFZ kit: a split of the render does not move a fader's glide",
+          "[audio][sfz][percussion]") {
+    const auto played = [](std::size_t block) {
+        const auto sound = kitOf(kMicrophones)->sound(kDrums, kRate);
+        sound->noteOn({38, 127});
+        std::vector<float> left(960, 0.0f);
+        std::vector<float> right(960, 0.0f);
+        sound->setMicrophones(std::vector<core::DrumMicrophone>{{.controller = 23, .level = 30}});
+        for (std::size_t at = 0; at < left.size(); at += block) {
+            const std::size_t frames = std::min(block, left.size() - at);
+            sound->renderStereo(std::span(left).subspan(at, frames),
+                                std::span(right).subspan(at, frames));
+        }
+        return left;
+    };
+    CHECK(played(960) == played(7));
+}
+
+TEST_CASE("SFZ kit: a player moves the microphones and keeps what rings",
+          "[audio][sfz][percussion]") {
+    core::Song song;
+    song.addTrack(core::Track("Drums", kDrums, {core::Staff(core::Clef::Percussion)}));
+    song.appendMeasures(1);
+    song.track(0).staff(0).measure(0).voices[0].beats = {
+        core::Beat{.duration = core::Duration(core::NoteValue::Whole),
+                   .notes = {core::Note{.pitch = core::Pitch::fromMidi(38)}}}};
+    audio::Player player(kRate);
+    player.setSoundBank(kitOf(kMicrophones));
+    player.load(song, audio::Sequence(song));
+    player.play();
+    const auto peak = [&player] {
+        std::vector<float> left(960, 0.0f);
+        std::vector<float> right(960, 0.0f);
+        player.render(left, right);
+        // The last hundredth of a second: past the glide.
+        return std::ranges::max(std::span(left).last(480), {}, [](float x) { return std::abs(x); });
+    };
+    const float before = std::abs(peak());
+    REQUIRE(before > 0.0f);
+    const auto half = [&] {
+        return std::abs(peak()) / before;
+    };
+
+    // A fader that moves, one let go as an edit, and the same song loaded again.
+    player.updateMicrophones(0, std::vector<core::DrumMicrophone>{{.controller = 23, .level = 64}});
+    CHECK(std::abs(half() - 64.0f / 127.0f) < 0.01f);
+    core::Document doc(song);
+    doc.execute(core::mixMicrophone(doc.song(), 0, 23, 32));
+    player.updateMix(doc.song());
+    CHECK(std::abs(half() - 32.0f / 127.0f) < 0.01f);
+    player.load(doc.song(), audio::Sequence(doc.song()));
+    player.seek(0.0);
+    player.play();
+    CHECK(std::abs(half() - 32.0f / 127.0f) < 0.01f);
 }
 
 TEST_CASE("SFZ kit: a drum's takes come shuffled, none twice running", "[audio][sfz][percussion]") {

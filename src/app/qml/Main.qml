@@ -5333,6 +5333,8 @@ ApplicationWindow {
                         scoreView.revealCaret(true);
                 }
                 drumKeys: audio.drumKeys
+                drumMicrophones: audio.drumMicrophones
+                onMicrophoneMoved: (controller, level) => audio.previewMicrophone(controller, level)
                 onNoteAuditionRequested: (midi, ofKit) => caretEditor.caretOnDrums ? audio.auditionDrum(midi, ofKit)
                                                                                    : audio.auditionMidi(midi)
                 onInstrumentNoteRequested: (midi, string, fret, rings, soft) => audio.auditionNote(midi, string, fret, rings, soft)

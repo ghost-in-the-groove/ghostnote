@@ -20,6 +20,8 @@ constexpr std::array kEditNames{
     // App-only edits
     Translation{"Reading options",
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Reading options")},
+    Translation{"Change percussion mix",
+                QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Change percussion mix")},
     Translation{"Scale velocities",
                 QT_TRANSLATE_NOOP("ghostnote::app::ScoreDocument", "Scale velocities")},
     Translation{"Offset velocities",

@@ -972,6 +972,9 @@ writes songs.
   synthesizer.
 - A sampled drum kit reads the samples the song plays and leaves the rest on disk: it opens
   sooner and takes less memory. A note written while the song plays comes with its sound.
+- A sampled drum kit recorded with several groups of microphones has a fader for each in
+  the percussion panel, under Mix: more room, or the close ones alone. They are heard as they
+  move, also while the song plays.
 - An instrument chosen for the guitars and the basses is read once, and one replaced
   while it opens stops being read. The sampled instruments open together may take 2 GiB
   of memory.

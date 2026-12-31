@@ -768,6 +768,21 @@ const std::vector<Feature>& kFeatures() {
                 });
             }));
         push(songFeature(
+            "drum microphones", {"mixer"},
+            [](Song& song) {
+                addDrumsWithKit(song, [](core::DrumKit& kit) {
+                    kit.microphones = {{.controller = 23, .level = 0},
+                                       {.controller = 25, .level = 126}};
+                });
+            },
+            [](const Song& song) {
+                return drumKitHas(song, [](const core::DrumKit& kit) {
+                    return kit.microphones ==
+                           std::vector<core::DrumMicrophone>{{.controller = 23, .level = 0},
+                                                             {.controller = 25, .level = 126}};
+                });
+            }));
+        push(songFeature(
             "drum brushes", {"brushes"},
             [](Song& song) {
                 addDrumsWithKit(song, [](core::DrumKit& kit) { kit.brushes = true; });
@@ -1581,8 +1596,8 @@ auto partsOf(const core::Instrument& instrument) {
 }
 
 auto partsOf(const core::DrumKit& kit) {
-    const auto& [sources, levels, brushes] = kit;
-    return std::make_tuple(sources, levels, brushes);
+    const auto& [sources, levels, brushes, microphones] = kit;
+    return std::make_tuple(sources, levels, brushes, microphones);
 }
 
 auto partsOf(const core::Measure& measure) {
@@ -1717,6 +1732,11 @@ auto partsOf(const core::DrumLevel& level) {
     return std::make_tuple(volume, pan, mute, solo);
 }
 
+auto partsOf(const core::DrumMicrophone& microphone) {
+    const auto& [controller, level] = microphone;
+    return std::make_tuple(controller, level);
+}
+
 auto partsOf(const core::ChordSymbol& chord) {
     const auto& [name, diagram] = chord;
     return std::make_tuple(name, diagram);
@@ -1796,6 +1816,9 @@ struct Coverage {
                 }
                 for (const core::DrumLevel& level : drums->levels) {
                     list("DrumLevel", level);
+                }
+                for (const core::DrumMicrophone& microphone : drums->microphones) {
+                    list("DrumMicrophone", microphone);
                 }
             }
         }
@@ -1887,7 +1910,7 @@ TEST_CASE("Conformance: every member of the model belongs to a feature", "[io][c
                   << seen.missing());
         CHECK(seen.missing().empty());
     }
-    CHECK(coverage.listed.size() == 20); // a kind no feature has is not here at all
+    CHECK(coverage.listed.size() == 21); // a kind no feature has is not here at all
 }
 
 namespace {

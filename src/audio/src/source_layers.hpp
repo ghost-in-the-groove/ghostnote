@@ -216,6 +216,7 @@ public:
     void position(std::int64_t frame) noexcept override;
     void setLevel(float gain) noexcept override;
     void goLive() noexcept override;
+    void setMicrophones(std::span<const core::DrumMicrophone> levels) noexcept override;
     void render(std::span<float> out) noexcept override;
     [[nodiscard]] bool stereo() const noexcept override { return stereo_; }
     void renderStereo(std::span<float> left, std::span<float> right) noexcept override;

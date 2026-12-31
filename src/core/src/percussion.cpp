@@ -378,6 +378,19 @@ int drumChoice(int laneKey, int digit) noexcept {
     }
     return digit == 1 ? piece : -1;
 }
+std::span<const DrumMicrophone> drumMicrophones(const Instrument& instrument) noexcept {
+    if (!instrument.kit) {
+        return {};
+    }
+    return instrument.kit->microphones;
+}
+bool sameDrumsButMicrophones(const Instrument& a, const Instrument& b) noexcept {
+    static const DrumKit kNothingSet;
+    const DrumKit& one = a.kit ? *a.kit : kNothingSet;
+    const DrumKit& other = b.kit ? *b.kit : kNothingSet;
+    return one.sources == other.sources && one.levels == other.levels &&
+           one.brushes == other.brushes;
+}
 DrumLevel drumMix(const Instrument& instrument, int id) noexcept {
     if (!instrument.kit) {
         return {};

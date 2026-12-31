@@ -245,7 +245,8 @@ inline void reportDrumKitDropped(const core::Track& track, Warnings& warnings) {
     if (!kit) {
         return;
     }
-    if (std::ranges::any_of(
+    if (!kit->microphones.empty() ||
+        std::ranges::any_of(
             kit->levels, [](const core::DrumLevel& level) { return level != core::DrumLevel{}; })) {
         warnings.add(track.name(), "drum kit mixer dropped", 0);
     }

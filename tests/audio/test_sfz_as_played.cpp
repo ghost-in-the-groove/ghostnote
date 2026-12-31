@@ -8,6 +8,7 @@
 #include <ghostnote/audio/sfz_bank.hpp>
 #include <ghostnote/audio/sound_level.hpp>
 #include <ghostnote/audio/wav_writer.hpp>
+#include <ghostnote/core/percussion.hpp>
 #include <ghostnote/core/song.hpp>
 
 #include "../temporary_path.hpp"
@@ -285,6 +286,36 @@ TEST_CASE("Samples as played: a player has those of each edit before it plays it
     publish(player, loud);
     CHECK(bank->sampleCount() == before + (2 * kTakes));
     CHECK(played(player, 1.5) == played(eager, 1.5));
+    CHECK(bank->missedStrokes() == 0);
+}
+
+TEST_CASE("Samples as played: microphones at nothing have theirs for a fader that raises them",
+          "[audio][player][sfz][percussion]") {
+    const KitFolder folder("ghostnote-as-played-microphones");
+    std::ofstream(folder.path / "kit.sfz", std::ios::binary)
+        << "<control> label_cc23=Close microphones set_cc23=127 label_cc25=Room set_cc25=0\n"
+           "<global> loop_mode=one_shot key=36\n"
+           "<region> sample=kick-0-0.wav hivel=100 amplitude_oncc23=100\n"
+           "<region> sample=kick-0-1.wav hivel=100 amplitude_oncc25=100\n"
+           "<region> sample=kick-2-0.wav lovel=101 amplitude_oncc23=100\n"
+           "<region> sample=kick-2-1.wav lovel=101 amplitude_oncc25=100\n";
+    const core::Song song = drums(core::Dynamic::FFF);
+    const auto raised = [&song](const std::shared_ptr<const audio::SfzBank>& bank, int room) {
+        audio::Player player(kRate);
+        player.setSoundBank(bank);
+        player.load(song, audio::Sequence(song));
+        player.play();
+        std::vector<float> out = played(player, 0.3);
+        player.updateMicrophones(
+            0, std::vector<core::DrumMicrophone>{{.controller = 25, .level = room}});
+        const std::vector<float> after = played(player, 1.0);
+        out.insert(out.end(), after.begin(), after.end());
+        return out;
+    };
+    const auto bank = folder.open(true);
+    const auto whole = folder.open(false);
+    CHECK(raised(bank, 127) == raised(whole, 127));
+    CHECK(raised(bank, 127) != raised(whole, 0));
     CHECK(bank->missedStrokes() == 0);
 }
 

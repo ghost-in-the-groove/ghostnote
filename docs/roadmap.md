@@ -2303,7 +2303,8 @@ repository. Every reader is bounded and fuzzed from its first pull request.
       groups and the piano roll has a row for each key of the kit
       (ADR-0507); each hi-hat sets the kit's controller, as far open as it is
       (ADR-0508), and moves it while it rings (ADR-0511). Only the samples
-      its song plays are in memory (ADR-0512).
+      its song plays are in memory (ADR-0512). A track sets how loud each
+      group of its microphones is (ADR-0515).
 - [ ] **SL-12** AIFF samples through a bounded reader of Ghostnote's own,
       fuzzed; Ogg Vorbis samples through the libsndfile backend.
 - [ ] **SL-25** LFOs and envelopes at the standing controller values: pitch,

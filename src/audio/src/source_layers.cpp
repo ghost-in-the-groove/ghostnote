@@ -898,6 +898,12 @@ void LayeredSound::goLive() noexcept {
     }
 }
 
+void LayeredSound::setMicrophones(std::span<const core::DrumMicrophone> levels) noexcept {
+    for (const Member& m : members_) {
+        m.sound->setMicrophones(levels);
+    }
+}
+
 void LayeredSound::renderStereo(std::span<float> left, std::span<float> right) noexcept {
     if (!stereo_) {
         renderInMiddle(*this, left, right);

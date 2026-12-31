@@ -319,6 +319,7 @@ std::vector<Example> examples() {
         {.step = "percussion extract 2", .setup = {kDrums, "percussion hit 42"}},
         {.step = "percussion mix 9 75 -25 0 0", .setup = {kDrums}},
         {.step = "percussion brushes 1", .setup = {kDrums}},
+        {.step = "percussion microphone 25 90", .setup = {kDrums}},
         {.step = "percussion assign 1 46", .setup = {kDrums}},
         {.step = "drum 38", .setup = {kDrums}},
         {.step = "effect palm-mute"},

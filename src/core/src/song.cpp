@@ -265,7 +265,8 @@ std::size_t approximateBytes(const Track& track) noexcept {
                         detail::heapBytes(track.shortName()) + detail::heapBytes(track.icon()) +
                         detail::heapBytes(track.instrument().name);
     if (const auto& kit = track.instrument().kit) {
-        bytes += sizeof(DrumKit) + detail::heapBytes(kit->sources);
+        bytes +=
+            sizeof(DrumKit) + detail::heapBytes(kit->sources) + detail::heapBytes(kit->microphones);
         for (const auto& item : kit->sources) {
             bytes += detail::heapBytes(item.piece) + detail::heapBytes(item.technique);
         }

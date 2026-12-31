@@ -135,7 +135,8 @@ own name, program, clef, tuning and written offset untouched.
 - Map searches by family, source name, stroke or number. Type the full
   stroke number and press Enter to audition it or toggle it with Edit on.
   Assign source changes the interpretation of that source throughout the track.
-- Mix provides mute, solo, volume and pan per group. Brushes soften the
+- Mix provides mute, solo, volume and pan per group, and first a fader for each
+  group of microphones a sampled kit names (ADR-0515). Brushes soften the
   built-in snare. Extract previews the voices, hits and measures that will
   move to a new adjacent track. Shared effects will process each part
   independently. Undo restores the whole operation in one step.

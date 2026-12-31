@@ -150,6 +150,10 @@ class AudioController : public QObject {
     /// "stroke" it is a take of (0 for none known) and the "name" the kit gives
     /// it besides; empty when they play no sampled kit (ADR-0507).
     Q_PROPERTY(QVariantList drumKeys READ drumKeys NOTIFY drumKeysChanged)
+    /// The groups of microphones that kit was recorded with (ADR-0515), each a map
+    /// of its "controller", the "level" the kit has it at, 0 to 127, its gain
+    /// "full" and its "name".
+    Q_PROPERTY(QVariantList drumMicrophones READ drumMicrophones NOTIFY drumMicrophonesChanged)
     Q_PROPERTY(bool loadingSoundFont READ loadingSoundFont NOTIFY loadingSoundFontChanged)
     Q_PROPERTY(bool rememberSound MEMBER rememberSound_ NOTIFY rememberSoundChanged)
     // The format an audio export in one click writes (ADR-0252).
@@ -349,6 +353,7 @@ public:
     [[nodiscard]] QString bassSfzName() const;
     [[nodiscard]] QString drumSfzName() const;
     [[nodiscard]] QVariantList drumKeys() const { return drumKeys_; }
+    [[nodiscard]] QVariantList drumMicrophones() const { return drumMicrophones_; }
     /// The SoundFont that comes with Ghostnote's packages, which the tracks play
     /// through until another sound is chosen; empty when there is none.
     [[nodiscard]] QString includedSoundFont() const { return includedSoundFont_; }
@@ -527,6 +532,9 @@ public:
     /// Plays a drum of the caret's track, when stopped: the stroke `id`, or that
     /// key of its kit with `ofKit`.
     Q_INVOKABLE void auditionDrum(int id, bool ofKit = false);
+    /// A fader of the microphones of the caret's kit moves: playback hears it at
+    /// once. The song keeps it with PercussionEditor::mixMicrophone().
+    Q_INVOKABLE void previewMicrophone(int controller, int level);
     /// Plays one note as the caret's track sounds (notePhrase()), at half its
     /// strength when `soft`, unless the song plays.
     Q_INVOKABLE void auditionNote(int midi, int string, int fret, bool rings, bool soft);
@@ -582,6 +590,7 @@ signals:
     void soundFontChanged();
     void sfzChanged();
     void drumKeysChanged();
+    void drumMicrophonesChanged();
     void loadingSoundFontChanged();
     void masterVolumeChanged();
     void rememberSoundChanged();
@@ -802,6 +811,7 @@ private:
     bool pendingTestTone_ = false;
     int pendingDrum_ = -1;
     QVariantList drumKeys_;
+    QVariantList drumMicrophones_;
     bool instrumentAuditioning_ = false;
     bool instrumentSounding_ = false;
     QTimer instrumentAuditionTimer_;

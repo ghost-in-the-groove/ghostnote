@@ -217,6 +217,7 @@ struct SfzData {
     std::vector<KitKey> kit; ///< the keys a percussion track can play
     /// Those of the places a drummer who chooses strikes (ADR-0514), -1 for one it has not.
     int hatEdge = -1, rimshot = -1, offCentre = -1;
+    std::vector<KitMicrophone> microphones; ///< the volumes it has besides, by controller
 
     /// The sample of `region`, null while it has not been read.
     [[nodiscard]] const SfzSample* sampleOf(std::uint32_t region) const noexcept {
@@ -246,6 +247,7 @@ constexpr std::uint32_t kMostShuffled = 32; // takes of one drum; more go by tur
 constexpr double kSilent = 1e-4;            // -80 dB: a release ends here
 constexpr double kFastOff = 0.006;          // seconds a voice silenced by its group takes
 constexpr double kChoke = 0.05;             // ...and a cymbal a hand stops
+constexpr double kFaderMoves = 0.01;        // seconds for what rings to follow a fader
 constexpr double kHatMoves = 0.03;          // ...and one opening of a hi-hat to become another
 constexpr double kHatBlow = 0.03;           // seconds of a hat's sample that are the stick's
 constexpr double kHatHeard = 0.02;          // ...and over which its level is taken
@@ -408,6 +410,11 @@ struct Voice {
     double releaseCoefficient = 0.0;
     float fade = 1.0f;     ///< the power it has of its own as one sound takes over from another
     float fadeStep = 0.0f; ///< ...and what it gains each frame, below 0 as it leaves
+    // Its gain as a fader of its microphones moves it (ADR-0515).
+    float whole = 0.0f;          ///< with their controllers full
+    float gainTo = 0.0f;         ///< where it goes...
+    float gainStep = 0.0f;       ///< ...what it gains each frame
+    std::int64_t gainFrames = 0; ///< ...and for how many
     // A touch: a damping that shortens the note and a low-pass that darkens it.
     double damp = 1.0;
     double dampCoefficient = 1.0;
@@ -479,6 +486,26 @@ public:
             const core::DrumSound hit = core::drumSound(id);
             stroke.chokes = hit.silent && stroke.key == hit.output;
         }
+        if (!data_->microphones.empty()) {
+            microphones_ = std::make_unique<MicrophoneLevels>();
+            setMicrophones(core::drumMicrophones(instrument));
+            for (const KitMicrophone& microphone : data_->microphones) {
+                const auto cc = static_cast<std::size_t>(microphone.controller);
+                cc_[cc] = (*microphones_)[cc].load(std::memory_order_relaxed);
+            }
+        }
+    }
+    void setMicrophones(std::span<const core::DrumMicrophone> levels) noexcept override {
+        if (!microphones_) {
+            return;
+        }
+        for (const KitMicrophone& microphone : data_->microphones) {
+            const auto set =
+                std::ranges::find(levels, microphone.controller, &core::DrumMicrophone::controller);
+            (*microphones_)[static_cast<std::size_t>(microphone.controller)].store(
+                core::clampMidi(set != levels.end() ? set->level : microphone.level),
+                std::memory_order_relaxed);
+        }
     }
     void setLevel(float gain) noexcept override { level_ = gain; }
     void goLive() noexcept override { live_ = true; }
@@ -488,6 +515,7 @@ public:
             InstrumentSound::renderStereo(left, right);
             return;
         }
+        followMicrophones();
         for (Voice& voice : voices_) {
             if (voice.stage == Stage::Off) {
                 continue;
@@ -509,6 +537,7 @@ public:
         if (!core::isMidi(note.key)) {
             return;
         }
+        followMicrophones(); // one raised from nothing is in this stroke
         // A key of the kit's own, when this is a kit that has it.
         const bool own = drums_ && note.string > 0 && !data_->program.percussion &&
                          (core::drumKitKey(note.string) || data_->hatController >= 0) &&
@@ -884,6 +913,8 @@ public:
         for (Voice* voice : taking) {
             voice->position += age * voice->step;
             voice->gain *= static_cast<float>(gain);
+            voice->whole *= static_cast<float>(gain);
+            voice->gainTo *= static_cast<float>(gain);
         }
     }
 
@@ -1025,6 +1056,7 @@ public:
     }
 
     void render(std::span<float> out) noexcept override {
+        followMicrophones();
         for (Voice& voice : voices_) {
             if (voice.stage == Stage::Off) {
                 continue;
@@ -1830,6 +1862,11 @@ private:
             gain *= level.mute ? 0.0 : level.volume * 0.01;
         }
         voice.gain = level_ * static_cast<float>(gain);
+        if (microphones_) {
+            const float up = microphonesUp(region); // over 0: it would not be heard otherwise
+            voice.whole = voice.gain / up;
+            voice.gainTo = voice.whole * up;
+        }
         if (t60 > 0.0) {
             voice.dampCoefficient = coefficient(1e-3, t60 * rate_);
         }
@@ -2010,7 +2047,52 @@ private:
     static bool settled(const Voice& voice) noexcept {
         return voice.stage > Stage::Attack && voice.glide <= 0 && !(voice.lowPass < 1.0f) &&
                voice.dampCoefficient == 1.0 && voice.fadeStep == 0.0f && voice.joinPhase >= 1.0 &&
-               voice.fallStep == 0.0;
+               voice.fallStep == 0.0 && voice.gainFrames == 0;
+    }
+
+    // The microphones a fader moved: what is struck from now on is as loud as
+    // they are now, and what rings goes there in a straight line.
+    void followMicrophones() noexcept {
+        if (!microphones_) {
+            return;
+        }
+        bool moved = false;
+        for (const KitMicrophone& microphone : data_->microphones) {
+            const auto cc = static_cast<std::size_t>(microphone.controller);
+            const int level = (*microphones_)[cc].load(std::memory_order_relaxed);
+            moved |= level != cc_[cc];
+            cc_[cc] = level;
+        }
+        if (!moved) {
+            return;
+        }
+        const std::int64_t frames = std::max<std::int64_t>(1, std::llround(kFaderMoves * rate_));
+        for (Voice& voice : voices_) {
+            if (voice.stage == Stage::Off) {
+                continue;
+            }
+            const float to =
+                std::min(voice.whole * microphonesUp(data_->program.regions[voice.region]),
+                         static_cast<float>(kMaxGain));
+            if (to != voice.gainTo) {
+                voice.gainTo = to;
+                voice.gainStep = (to - voice.gain) / static_cast<float>(frames);
+                voice.gainFrames = frames;
+            }
+        }
+    }
+
+    // How far up the microphones of `region` are; 1 for one with none.
+    [[nodiscard]] float microphonesUp(const SfzRegion& region) const noexcept {
+        float up = 1.0f;
+        for (const SfzCcModulation& modulation : region.ccModulations) {
+            if (modulation.target == SfzTarget::Amplitude &&
+                std::ranges::contains(data_->microphones, modulation.cc,
+                                      &KitMicrophone::controller)) {
+                up *= static_cast<float>(cc_[static_cast<std::size_t>(modulation.cc)]) / 127.0f;
+            }
+        }
+        return up;
     }
 
     // The next frames of a settled voice, four at a time; how many of `out` it
@@ -2208,6 +2290,9 @@ private:
                 }
                 level *= voice.slidOff ? voice.falling * voice.falling : voice.falling;
             }
+            if (voice.gainFrames > 0) [[unlikely]] {
+                voice.gain = --voice.gainFrames == 0 ? voice.gainTo : voice.gain + voice.gainStep;
+            }
             float value = at(voice, voice.left, voice.position, looping) * voice.gain *
                           static_cast<float>(level * voice.damp);
             float other = 0.0f;
@@ -2272,6 +2357,11 @@ private:
     bool alternate_ = false;
     std::vector<std::uint32_t> sequence_; ///< per region: notes it has matched
     std::array<int, core::kMidiValues> cc_{};
+    // How loud each group of microphones is to be, by controller: written by the
+    // control thread, read by the audio thread before each stroke and render. Null for a
+    // kit without them.
+    using MicrophoneLevels = std::array<std::atomic<int>, core::kMidiValues>;
+    std::unique_ptr<MicrophoneLevels> microphones_;
     int switch_ = -1;
     NoteTable<Held> notes_; ///< the notes held
     std::int64_t frame_ = 0;
@@ -2717,6 +2807,34 @@ std::vector<KitKey> kitOf(const SfzProgram& program,
     return kit;
 }
 
+// The groups of microphones of `program`, by controller: each controller it
+// names that turns the amplitude of some region up (`label_cc25=Room` and
+// `amplitude_oncc25`), where it has them. The hi-hat's pedal, `hat`, is none.
+std::vector<KitMicrophone> microphonesOf(const SfzProgram& program, int hat) {
+    std::vector<KitMicrophone> found;
+    for (int cc = 0; core::isMidi(cc); ++cc) {
+        const auto at = static_cast<std::size_t>(cc);
+        if (program.ccLabels[at].empty() || cc == hat) {
+            continue;
+        }
+        double depth = 0.0; // of the region it turns up most
+        for (const SfzRegion& region : program.regions) {
+            for (const SfzCcModulation& modulation : region.ccModulations) {
+                if (modulation.cc == cc && modulation.target == SfzTarget::Amplitude) {
+                    depth = std::max(depth, modulation.depth);
+                }
+            }
+        }
+        if (depth > 0.0) {
+            found.push_back({.controller = cc,
+                             .level = program.ccDefaults[at],
+                             .full = depth / 100.0,
+                             .name = program.ccLabels[at]});
+        }
+    }
+    return found;
+}
+
 std::expected<std::shared_ptr<const SfzBank>, std::string>
 finishBank(std::shared_ptr<SfzData> data, SfzProgram kept,
            std::span<const std::uint32_t> sampleOfRegion) {
@@ -2841,6 +2959,7 @@ finishBank(std::shared_ptr<SfzData> data, SfzProgram kept,
             data->offCentre = key.key;
         }
     }
+    data->microphones = microphonesOf(kept, data->hatController);
     data->program = std::move(kept);
     return std::make_shared<const SfzBank>(std::move(data));
 }
@@ -3083,6 +3202,9 @@ SoundChoice SfzBank::choose(const core::Instrument& instrument) const {
             .kit = instrument.kind == core::InstrumentKind::Percussion
                        ? std::span<const KitKey>(data_->kit)
                        : std::span<const KitKey>{},
+            .microphones = instrument.kind == core::InstrumentKind::Percussion
+                               ? std::span<const KitMicrophone>(data_->microphones)
+                               : std::span<const KitMicrophone>{},
             .missingSamples = unreadSamples(),
             .asPlayed = data_->shelf != nullptr,
             .sources = {data_.get()}};

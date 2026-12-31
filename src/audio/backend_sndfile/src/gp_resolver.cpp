@@ -82,13 +82,15 @@ class Resolved final : public SoundBank {
 public:
     explicit Resolved(Bank base) : base_(std::move(base)) {}
     std::vector<Route> routes;
-    // The levels a track gives its drums choose no sound.
+    // The levels a track gives its drums and their microphones choose no sound.
     static bool sameButLevels(const core::Instrument& a, const core::Instrument& b) {
-        if (!a.kit || !b.kit || a.kit->levels == b.kit->levels) {
+        if (!a.kit || !b.kit ||
+            (a.kit->levels == b.kit->levels && a.kit->microphones == b.kit->microphones)) {
             return a == b;
         }
         core::DrumKit kit = *b.kit;
         kit.levels = a.kit->levels;
+        kit.microphones = a.kit->microphones;
         core::Instrument levelled = b;
         levelled.kit = core::SharedOptional(std::move(kit));
         return a == levelled;

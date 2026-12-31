@@ -69,8 +69,9 @@ struct Player::KeptSound {
     [[nodiscard]] bool sameSound(const core::Instrument& other, const std::vector<int>& played,
                                  const std::vector<const void*>& from,
                                  bool drivenToo) const noexcept {
-        return sound && other.kind == instrument.kind && other.kit == instrument.kit &&
-               played == programs && from == sources && drivenToo == driven;
+        return sound && other.kind == instrument.kind &&
+               core::sameDrumsButMicrophones(other, instrument) && played == programs &&
+               from == sources && drivenToo == driven;
     }
 };
 
@@ -602,6 +603,7 @@ PreparedSong::Parts prepareSong(const std::vector<Player::KeptSound>& keptBefore
                 keptBefore[t].fits(instrument, programs, sources, driven, layers)) {
                 kept[t] = keptBefore[t];
                 kept[t].bank = bank; // lets the bank before go
+                kept[t].sound->setMicrophones(core::drumMicrophones(instrument)); // atomics too
                 if (kept[t].layered != nullptr) {
                     // Its levels and the pedal's position by hand, as atomics.
                     kept[t].layered->take(layers);
@@ -881,6 +883,11 @@ void Player::updateMix(const core::Song& song) noexcept {
             loaded->setFader(t, song.track(t).mix(), song.audible(t));
         }
     }
+    if (kept_.size() == song.trackCount()) {
+        for (std::size_t t = 0; t < song.trackCount(); ++t) {
+            updateMicrophones(t, core::drumMicrophones(song.track(t).instrument()));
+        }
+    }
 }
 
 void Player::updateMix(std::span<const core::TrackMix> mixes) noexcept {
@@ -893,6 +900,13 @@ void Player::updateMix(std::span<const core::TrackMix> mixes) noexcept {
         for (std::size_t t = 0; t < mixes.size(); ++t) {
             loaded->setFader(t, mixes[t], mixes[t].audible(anySolo));
         }
+    }
+}
+
+void Player::updateMicrophones(std::size_t track,
+                               std::span<const core::DrumMicrophone> levels) noexcept {
+    if (track < kept_.size() && kept_[track].sound) {
+        kept_[track].sound->setMicrophones(levels);
     }
 }
 

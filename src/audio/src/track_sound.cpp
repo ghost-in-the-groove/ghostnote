@@ -45,6 +45,8 @@ void InstrumentSound::changeProgram(int /*program*/) noexcept {}
 
 void InstrumentSound::position(std::int64_t /*frame*/) noexcept {}
 
+void InstrumentSound::setMicrophones(std::span<const core::DrumMicrophone> /*levels*/) noexcept {}
+
 bool InstrumentSound::stereo() const noexcept {
     return false;
 }
@@ -145,6 +147,10 @@ void WrappedSound::setLevel(float gain) noexcept {
 
 void WrappedSound::goLive() noexcept {
     sound_->goLive();
+}
+
+void WrappedSound::setMicrophones(std::span<const core::DrumMicrophone> levels) noexcept {
+    sound_->setMicrophones(levels);
 }
 
 std::size_t WrappedSound::activeVoices() const noexcept {
@@ -393,6 +399,12 @@ void SoundSet::setLevel(float gain) noexcept {
 void SoundSet::goLive() noexcept {
     for (const auto& sound : sounds_) {
         sound->goLive();
+    }
+}
+
+void SoundSet::setMicrophones(std::span<const core::DrumMicrophone> levels) noexcept {
+    for (const auto& sound : sounds_) {
+        sound->setMicrophones(levels);
     }
 }
 

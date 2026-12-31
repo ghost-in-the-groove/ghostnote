@@ -2,6 +2,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -49,10 +50,20 @@ struct DrumSource {
     int id = 38;
     friend bool operator==(const DrumSource&, const DrumSource&) = default;
 };
+/// How loud a song plays one group of the microphones of a sampled kit (ADR-0515): the value, 0
+/// to 127, of the controller the kit gives that group.
+struct DrumMicrophone {
+    int controller = 0;
+    int level = 0;
+    friend bool operator==(const DrumMicrophone&, const DrumMicrophone&) = default;
+};
 struct DrumKit {
     std::vector<DrumSource> sources{};
     std::array<DrumLevel, kDrumGroups> levels{};
     bool brushes = false;
+    /// The groups of microphones the song moves, by controller, each once. The others are as
+    /// loud as the kit has them.
+    std::vector<DrumMicrophone> microphones{};
     friend bool operator==(const DrumKit&, const DrumKit&) = default;
 };
 /// The head a stroke is written with. Side stick is a circled x in a drum map;
@@ -166,6 +177,12 @@ void strikeDrumKey(Note& note, int key, int stroke);
 /// that has none.
 [[nodiscard]] std::size_t drumLaneOrder(const Note& note) noexcept;
 [[nodiscard]] int drumChoice(int laneKey, int digit) noexcept;
+/// The microphones `instrument` moves; none for one without a kit.
+[[nodiscard]] std::span<const DrumMicrophone>
+drumMicrophones(const Instrument& instrument) noexcept;
+/// Whether the kits of two drum tracks are the same but for their microphones, which a sound
+/// takes as it plays. No kit is as one with nothing set.
+[[nodiscard]] bool sameDrumsButMicrophones(const Instrument& a, const Instrument& b) noexcept;
 [[nodiscard]] DrumLevel drumMix(const Instrument& instrument, int id) noexcept;
 /// A choke stops the sound of its piece and plays none (`drumSound(id).silent`).
 [[nodiscard]] bool drumChoke(int id) noexcept;

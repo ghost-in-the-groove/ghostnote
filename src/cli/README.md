@@ -1376,7 +1376,10 @@ token including JSON, with one eighth reserved for the answer (ADR-0452).
 
 The caret accepts `percussion hit <id>`, `percussion extract <group>`,
 `percussion mix <group> <volume> <pan> <mute> <solo>`,
-`percussion brushes <0|1>` and `percussion assign <source> <id>`.
+`percussion brushes <0|1>`, `percussion assign <source> <id>` and
+`percussion microphone <controller> [level]`: how loud, 0 to 127, a sampled
+kit plays the microphones of that controller; as the kit has them with no level
+(ADR-0515).
 In compact notation, `d46/hit=92/src=2` keeps MIDI 46, the half-open
 hi-hat and the second entry of the track's source kit.
 

@@ -84,6 +84,10 @@ Rectangle {
     signal noteAuditionRequested(int midi, bool ofKit)
     /// The keys of the sampled kit the drums play (AudioController.drumKeys).
     property var drumKeys: []
+    /// Its groups of microphones (AudioController.drumMicrophones).
+    property var drumMicrophones: []
+    /// The fader of one moves.
+    signal microphoneMoved(int controller, int level)
     /// A note pressed on the instrument is to sound as its track does.
     signal instrumentNoteRequested(int midi, int string, int fret, bool rings, bool soft)
 
@@ -1861,6 +1865,8 @@ Rectangle {
             document: root.document
             position: root.playing && root.cursorSeconds >= 0 ? root.cursorSeconds * root.cursorSpeed : -1
             onAudition: midi => root.noteAuditionRequested(midi, false)
+            microphones: root.drumMicrophones
+            onMicrophoneMoved: (controller, level) => root.microphoneMoved(controller, level)
         }
     }
 

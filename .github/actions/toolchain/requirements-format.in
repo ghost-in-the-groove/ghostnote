@@ -1,1 +1,1 @@
-clang-format>=23,<24
+clang-format>=23.1.8,<24
